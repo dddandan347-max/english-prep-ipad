@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   BookOpenCheck,
   Hand,
+  Microscope,
 } from 'lucide-react';
 import { db } from '@/db/database';
 import type {
@@ -38,6 +39,7 @@ import { InteractiveParagraph } from './InteractiveParagraph';
 import { WordDetailPopover } from './WordDetailPopover';
 import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
+import { IntensiveReadingView } from './IntensiveReadingView';
 import { captureAndRecognizeHandwriting } from '@/services/ocrService';
 import { gradeSubjectiveQuestion, askReadingTutor } from '@/services/deepseekService';
 import { exportBatchApkg } from '@/services/ankiService';
@@ -240,8 +242,23 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [tutorReplies, setTutorReplies] = useState<Record<string, string>>({});
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
+  const [intensiveMode, setIntensiveMode] = useState<boolean>(false);
 
   const paraRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  const evidenceParaIndices = useMemo(() => {
+    const s = new Set<number>();
+    for (const q of currentSection?.questions || []) {
+      if (typeof q.evidenceParaIndex === 'number') s.add(q.evidenceParaIndex);
+    }
+    return s;
+  }, [currentSection?.questions]);
+
+  useEffect(() => {
+    if (!isReviewMode && currentAttempt?.mode === 'strict') {
+      setIntensiveMode(false);
+    }
+  }, [isReviewMode, currentAttempt?.mode, currentSection?.id]);
 
   // Compute Objective Score Stats (kept above early return to satisfy Rules of Hooks)
   const objectiveStats = useMemo(() => {
@@ -451,11 +468,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   };
 
   const jumpToEvidenceParagraph = (paraIdx: number) => {
+    setIntensiveMode(false);
     setHighlightedParaIdx(paraIdx);
-    const el = paraRefs.current[paraIdx];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    window.setTimeout(() => {
+      const el = paraRefs.current[paraIdx];
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }, 60);
     window.setTimeout(() => {
       setHighlightedParaIdx((prev) => (prev === paraIdx ? null : prev));
     }, 3200);
@@ -610,6 +630,21 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   <span>自由练习 (点词即查)</span>
                 </>
               )}
+            </button>
+          )}
+
+          {!isReviewMode && currentAttempt.mode === 'practice' && (
+            <button
+              type="button"
+              onClick={() => setIntensiveMode((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+                intensiveMode
+                  ? 'bg-indigo-600 text-white'
+                  : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+              }`}
+            >
+              <Microscope className="h-3.5 w-3.5" />
+              <span>{intensiveMode ? '原卷视图' : '逐句精读'}</span>
             </button>
           )}
 
@@ -819,21 +854,38 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             </span>
           </div>
 
-          {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
-            <button
-              type="button"
-              disabled={batchExporting}
-              onClick={() => void handleHarvestBlindWordsToApkg()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95"
-            >
-              <BookmarkCheck className="h-4 w-4" />
-              <span>
-                {batchExporting
-                  ? '正在生成 .apkg…'
-                  : `一键收割 ${currentAttempt.blindMarkedWords.length} 个盲标词 → Anki (.apkg)`}
-              </span>
-            </button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {(isReviewMode || currentAttempt.mode === 'practice') && (
+              <button
+                type="button"
+                onClick={() => setIntensiveMode((v) => !v)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
+                  intensiveMode
+                    ? 'bg-indigo-600 text-white'
+                    : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                }`}
+              >
+                <Microscope className="h-4 w-4" />
+                <span>{intensiveMode ? '切回原卷手写纸' : '开启逐句精读模式'}</span>
+              </button>
+            )}
+
+            {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
+              <button
+                type="button"
+                disabled={batchExporting}
+                onClick={() => void handleHarvestBlindWordsToApkg()}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95"
+              >
+                <BookmarkCheck className="h-4 w-4" />
+                <span>
+                  {batchExporting
+                    ? '正在生成 .apkg…'
+                    : `一键收割 ${currentAttempt.blindMarkedWords.length} 个盲标词 → Anki (.apkg)`}
+                </span>
+              </button>
+            )}
+          </div>
         </div>
       )}
 
@@ -922,6 +974,18 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             )}
 
             {/* Unified Full-Sheet Passage + Pure-Handwriting Margin Pad (drawable between & across paragraphs!) */}
+            {intensiveMode ? (
+              <IntensiveReadingView
+                section={currentSection}
+                category={paper.category}
+                blindMarkedLemmas={blindMarkedSet}
+                fontSizePx={fontSizePx}
+                evidenceParaIndices={evidenceParaIndices}
+                onTapWord={(p) => void handleTapWord(p)}
+                onRequestSentenceXray={(sent) => setXraySentence(sent)}
+                onToast={showToast}
+              />
+            ) : (
             <InkAnchorOverlay
               paperId={paper.id}
               sectionId={currentSection.id}
@@ -971,6 +1035,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 ))}
               </div>
             </InkAnchorOverlay>
+            )}
           </div>
         </div>
 

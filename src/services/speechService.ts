@@ -25,7 +25,6 @@ export async function playWordPronunciation(
     await audio.play();
     return;
   } catch {
-    // Offline fallback to iPadOS native SpeechSynthesis
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
@@ -33,5 +32,33 @@ export async function playWordPronunciation(
       utter.rate = 0.92;
       window.speechSynthesis.speak(utter);
     }
+  }
+}
+
+export async function playSentencePronunciation(sentence: string, rate = 0.92): Promise<void> {
+  const clean = sentence.replace(/\[\d+\]|\(\d+\)/g, '').trim();
+  if (!clean || !('speechSynthesis' in window)) return;
+
+  const settings = await getAppSettings();
+  const accent = settings.pronunciationAccent || 'us';
+
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  window.speechSynthesis.cancel();
+  const utter = new SpeechSynthesisUtterance(clean);
+  utter.lang = accent === 'uk' ? 'en-GB' : 'en-US';
+  utter.rate = rate;
+  window.speechSynthesis.speak(utter);
+}
+
+export function stopAllSpeech(): void {
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel();
   }
 }

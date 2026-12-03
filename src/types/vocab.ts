@@ -54,3 +54,25 @@ export interface SentenceXrayAnalysis {
   keyPhrases: { phrase: string; meaning: string }[];
   createdAt: number;
 }
+
+export interface IntensiveSentenceNote {
+  sentenceKey: string;       // `${paraIndex}-${sentIndex}`
+  sentence: string;
+  logicRole: string;         // e.g. '段落主旨' | '转折态度' | '例证细节' | '因果结论' | '背景引入'
+  mainTrunk: string;         // 主谓宾核心主干
+  translation: string;       // 精准中文译文
+  highlights: string;        // 本句熟词僻义 / 核心搭配 / 长难句切分点
+}
+
+export interface PassageIntensiveCache {
+  sectionId: string;
+  notesBySentenceKey: Record<string, IntensiveSentenceNote>;
+  updatedAt: number;
+}
+
+export interface SentenceMasteryRecord {
+  id: string;                // `${sectionId}::${paraIndex}-${sentIndex}`
+  sectionId: string;
+  status: 'mastered' | 'vocab_hard' | 'syntax_hard';
+  updatedAt: number;
+}

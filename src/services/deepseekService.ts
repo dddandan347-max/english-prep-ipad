@@ -1,5 +1,9 @@
 import { db, getAppSettings } from '@/db/database';
-import type { ContextAiWordAnalysis, SentenceXrayAnalysis } from '@/types/vocab';
+import type {
+  ContextAiWordAnalysis,
+  SentenceXrayAnalysis,
+  IntensiveSentenceNote,
+} from '@/types/vocab';
 import type { ExamCategory, ExamPaper, QuestionItem, SubjectiveFeedback } from '@/types/exam';
 
 interface ChatMessage {
@@ -360,4 +364,80 @@ ${rawText.slice(0, 14000)}
     { useReasoner: false, jsonMode: true, temperature: 0.1 }
   );
   return extractJsonObject<ExamPaper>(raw);
+}
+
+export async function generateParagraphIntensiveNotes(params: {
+  sectionId: string;
+  paraIndex: number;
+  sentences: string[];
+  category: ExamCategory;
+}): Promise<Record<string, IntensiveSentenceNote>> {
+  const { sectionId, paraIndex, sentences, category } = params;
+  const examName = category === 'kaoyan1' ? '考研英语（一）' : '大学英语六级';
+  const numbered = sentences.map((s, idx) => `[${idx}] ${s}`).join('\n');
+
+  const prompt = `你是${examName}精读名师。请对下面这一段中的每一句进行逐句精读拆解，帮助考生真正吃透长难句、熟词僻义与行文逻辑。严格返回 JSON 对象：
+
+段落（共 ${sentences.length} 句）：
+${numbered}
+
+严格按以下 JSON 格式返回：
+{
+  "notes": [
+    {
+      "idx": 0,
+      "logicRole": "从【段落主旨 / 转折态度 / 例证细节 / 因果结论 / 引用观点 / 背景引入】中选一个",
+      "mainTrunk": "用中文标出核心英文主谓宾主干，例如：The study found (that)...（25字以内）",
+      "translation": "整句准确地道的中文精译",
+      "highlights": "点明本句最值得注意的1-2个熟词僻义、核心固定搭配或语法切分难点（50字以内）"
+    }
+  ]
+}`;
+
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你只输出合法紧凑的 JSON 对象。' },
+      { role: 'user', content: prompt },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.2 }
+  );
+
+  const parsed = extractJsonObject<{
+    notes: {
+      idx: number;
+      logicRole: string;
+      mainTrunk: string;
+      translation: string;
+      highlights: string;
+    }[];
+  }>(raw);
+
+  const result: Record<string, IntensiveSentenceNote> = {};
+  for (const n of parsed.notes || []) {
+    const sIdx = Number(n.idx);
+    if (Number.isNaN(sIdx) || !sentences[sIdx]) continue;
+    const key = `${paraIndex}-${sIdx}`;
+    result[key] = {
+      sentenceKey: key,
+      sentence: sentences[sIdx],
+      logicRole: n.logicRole || '例证细节',
+      mainTrunk: n.mainTrunk || '',
+      translation: n.translation || '',
+      highlights: n.highlights || '',
+    };
+  }
+
+  // Merge into IndexedDB cache cleanly
+  const existing = await db.intensiveCache.get(sectionId);
+  const merged = {
+    ...(existing?.notesBySentenceKey || {}),
+    ...result,
+  };
+  await db.intensiveCache.put({
+    sectionId,
+    notesBySentenceKey: merged,
+    updatedAt: Date.now(),
+  });
+
+  return result;
 }
