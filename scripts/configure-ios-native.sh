@@ -110,7 +110,17 @@ if [ -f "ios/App/App/Base.lproj/Main.storyboard" ]; then
   sed -i '' 's/customClass="CAPBridgeViewController"/customClass="EngPrepBridgeViewController"/g' ios/App/App/Base.lproj/Main.storyboard || true
 fi
 
-ruby -e '
+POD_RUBY=$(head -n 1 "$(which pod 2>/dev/null || true)" 2>/dev/null | sed 's/^#!//' | awk '{print $1}' || true)
+if [ -n "$POD_RUBY" ] && [ -x "$POD_RUBY" ] && "$POD_RUBY" -e 'require "xcodeproj"' 2>/dev/null; then
+  RUBY_BIN="$POD_RUBY"
+else
+  RUBY_BIN="ruby"
+  if ! "$RUBY_BIN" -e 'require "xcodeproj"' 2>/dev/null; then
+    gem install --user-install --no-document xcodeproj || true
+  fi
+fi
+
+"$RUBY_BIN" -e '
 require "xcodeproj"
 proj_path = "ios/App/App.xcodeproj"
 project = Xcodeproj::Project.open(proj_path)
