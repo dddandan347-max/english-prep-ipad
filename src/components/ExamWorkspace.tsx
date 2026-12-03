@@ -23,8 +23,15 @@ import {
   BookOpenCheck,
   Hand,
   Microscope,
+  Trash2,
+  BookOpen,
+  AlertTriangle,
 } from 'lucide-react';
-import { db } from '@/db/database';
+import {
+  db,
+  deleteAttemptWithStrokes,
+  reopenAttemptRecord,
+} from '@/db/database';
 import type {
   ExamPaper,
   ExamSection,
@@ -40,6 +47,7 @@ import { WordDetailPopover } from './WordDetailPopover';
 import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
 import { IntensiveReadingView } from './IntensiveReadingView';
+import { ReviewNotesPane } from './ReviewNotesPane';
 import { captureAndRecognizeHandwriting } from '@/services/ocrService';
 import {
   gradeSubjectiveQuestion,
@@ -63,6 +71,8 @@ const ERROR_REASON_OPTIONS: ErrorReasonTag[] = [
 interface ExamWorkspaceProps {
   paper: ExamPaper;
   initialSectionId?: string; // undefined = 整套连考, defined = 单篇即刷即改
+  initialAttemptId?: string;
+  initialViewMode?: 'exam' | 'review_notes';
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onBack: () => void;
@@ -71,6 +81,8 @@ interface ExamWorkspaceProps {
 export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   paper,
   initialSectionId,
+  initialAttemptId,
+  initialViewMode = 'exam',
   settings,
   onUpdateSettings,
   onBack,
@@ -93,7 +105,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     [activeSections, currentSectionId]
   );
 
-  // Load all attempts for this paper + mode scope
+  // Load all attempts for this paper + mode scope (omit default so undefined = loading)
   const allMatchingAttempts = useLiveQuery(
     async () => {
       const list = await db.attempts.where('paperId').equals(paper.id).toArray();
@@ -103,16 +115,20 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         )
         .sort((a, b) => a.round - b.round);
     },
-    [paper.id, initialSectionId, isSingleSectionMode],
-    []
+    [paper.id, initialSectionId, isSingleSectionMode]
   );
 
-  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
+  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(initialAttemptId || null);
+  const autoCreatedScopeRef = useRef<string | null>(null);
 
-  // Create Round 1 attempt automatically if none exists
+  // Create Round 1 attempt automatically only after IndexedDB finishes loading and finds none
   useEffect(() => {
     if (allMatchingAttempts === undefined) return;
-    if (allMatchingAttempts.length === 0 && !activeAttemptId) {
+    const scopeKey = `${paper.id}::${initialSectionId || 'full'}`;
+
+    if (allMatchingAttempts.length === 0) {
+      if (autoCreatedScopeRef.current === scopeKey) return;
+      autoCreatedScopeRef.current = scopeKey;
       const newId = `att_${paper.id}_${initialSectionId || 'full'}_r1_${Date.now()}`;
       const fresh: ExamAttempt = {
         id: newId,
@@ -131,11 +147,23 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         marginNotes: {},
       };
       void db.attempts.put(fresh).then(() => setActiveAttemptId(newId));
-    } else if (allMatchingAttempts.length > 0 && !activeAttemptId) {
-      // Pick latest round
-      setActiveAttemptId(allMatchingAttempts[allMatchingAttempts.length - 1].id);
+      return;
     }
-  }, [allMatchingAttempts, activeAttemptId, paper.id, initialSectionId]);
+
+    const hasActive = activeAttemptId && allMatchingAttempts.some((a) => a.id === activeAttemptId);
+    if (!hasActive) {
+      if (initialAttemptId && allMatchingAttempts.some((a) => a.id === initialAttemptId)) {
+        setActiveAttemptId(initialAttemptId);
+      } else if (initialViewMode === 'review_notes') {
+        const latestSubmitted = [...allMatchingAttempts]
+          .reverse()
+          .find((a) => a.status === 'submitted');
+        setActiveAttemptId((latestSubmitted || allMatchingAttempts[allMatchingAttempts.length - 1]).id);
+      } else {
+        setActiveAttemptId(allMatchingAttempts[allMatchingAttempts.length - 1].id);
+      }
+    }
+  }, [allMatchingAttempts, activeAttemptId, paper.id, initialSectionId, initialAttemptId, initialViewMode]);
 
   const currentAttempt = useMemo(
     () => allMatchingAttempts?.find((a) => a.id === activeAttemptId) || allMatchingAttempts?.[allMatchingAttempts.length - 1],
@@ -248,7 +276,12 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [tutorReplies, setTutorReplies] = useState<Record<string, string>>({});
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
-  const [intensiveMode, setIntensiveMode] = useState<boolean>(false);
+  const [intensiveMode, setIntensiveMode] = useState<boolean>(initialViewMode === 'review_notes');
+  const [reviewRightMode, setReviewRightMode] = useState<'questions' | 'notes'>(
+    initialViewMode === 'review_notes' ? 'notes' : 'questions'
+  );
+  const [showSubmitConfirm, setShowSubmitConfirm] = useState<boolean>(false);
+  const [deleteTargetAttempt, setDeleteTargetAttempt] = useState<ExamAttempt | null>(null);
   const [highlightSignals, setHighlightSignals] = useState<boolean>(false);
   const [synonymLoadingQid, setSynonymLoadingQid] = useState<string | null>(null);
   const [synonymAddedQids, setSynonymAddedQids] = useState<Record<string, boolean>>({});
@@ -412,7 +445,38 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       status: 'submitted',
       submittedAt: Date.now(),
     });
+    setShowSubmitConfirm(false);
     showToast('🎉 已交卷进入批改精读模式！画笔已自动切换为复盘红笔图层');
+  };
+
+  const handleReopenAttempt = async () => {
+    await reopenAttemptRecord(currentAttempt.id);
+    setIntensiveMode(false);
+    setReviewRightMode('questions');
+    showToast('↩️ 已撤回为继续作答状态（原答案与笔迹均已保留）');
+  };
+
+  const handleConfirmDeleteAttempt = async () => {
+    if (!deleteTargetAttempt) return;
+    const target = deleteTargetAttempt;
+    const isCurrent = target.id === currentAttempt.id;
+    const remaining = (allMatchingAttempts || []).filter((a) => a.id !== target.id);
+    const scopeIds = isSingleSectionMode && initialSectionId
+      ? [initialSectionId]
+      : paper.sections.map((s) => s.id);
+
+    await deleteAttemptWithStrokes(target, scopeIds);
+    setDeleteTargetAttempt(null);
+
+    if (remaining.length > 0 && isCurrent) {
+      setActiveAttemptId(remaining[remaining.length - 1].id);
+    } else if (remaining.length === 0) {
+      autoCreatedScopeRef.current = null;
+      setActiveAttemptId(null);
+      setIntensiveMode(false);
+      setReviewRightMode('questions');
+    }
+    showToast(`🗑️ 已删除第 ${target.round} 刷记录`);
   };
 
   const handleStartNewBrushRound = async () => {
@@ -590,22 +654,44 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           <div>
             <div className="flex items-center gap-2">
               <span className="text-sm font-bold">{paper.title}</span>
-              {/* Multi-round switcher */}
-              <div className="flex items-center gap-1">
-                {(allMatchingAttempts || []).map((att) => (
-                  <button
-                    key={att.id}
-                    type="button"
-                    onClick={() => setActiveAttemptId(att.id)}
-                    className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition-colors ${
-                      att.id === currentAttempt.id
-                        ? 'bg-blue-600 text-white'
-                        : 'bg-stone-500/15 text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    第{att.round}刷
-                  </button>
-                ))}
+              {/* Multi-round switcher + delete */}
+              <div className="flex flex-wrap items-center gap-1">
+                {(allMatchingAttempts || []).map((att) => {
+                  const isActive = att.id === currentAttempt.id;
+                  return (
+                    <div
+                      key={att.id}
+                      className={`inline-flex items-center overflow-hidden rounded-lg text-[11px] font-bold transition-colors ${
+                        isActive
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-stone-500/15 text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setActiveAttemptId(att.id)}
+                        className="px-2 py-0.5 hover:opacity-90"
+                      >
+                        第{att.round}刷{att.status === 'submitted' ? ' ✓' : ''}
+                      </button>
+                      <button
+                        type="button"
+                        title={`删除第${att.round}刷记录`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDeleteTargetAttempt(att);
+                        }}
+                        className={`px-1.5 py-0.5 transition-colors ${
+                          isActive
+                            ? 'hover:bg-blue-700 text-white/85 hover:text-white'
+                            : 'hover:bg-rose-500/20 hover:text-rose-600'
+                        }`}
+                      >
+                        <Trash2 className="h-3 w-3" />
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -677,20 +763,31 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           {!isReviewMode ? (
             <button
               type="button"
-              onClick={() => void handleSubmitExam()}
+              onClick={() => setShowSubmitConfirm(true)}
               className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 active:scale-95"
             >
               交卷并进入批改精读
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={() => void handleStartNewBrushRound()}
-              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span>无痕开启第 {(allMatchingAttempts?.length || 1) + 1} 刷</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                title="误交卷了？点此撤回为作答中状态"
+                onClick={() => void handleReopenAttempt()}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:border-amber-500"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>撤回继续做</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleStartNewBrushRound()}
+                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
+              >
+                <RotateCcw className="h-3.5 w-3.5" />
+                <span>无痕开启第 {(allMatchingAttempts?.[allMatchingAttempts.length - 1]?.round || 1) + 1} 刷</span>
+              </button>
+            </div>
           )}
         </div>
       </header>
@@ -910,18 +1007,57 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
           <div className="flex flex-wrap items-center gap-2">
             {(isReviewMode || currentAttempt.mode === 'practice') && (
-              <button
-                type="button"
-                onClick={() => setIntensiveMode((v) => !v)}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
-                  intensiveMode
-                    ? 'bg-indigo-600 text-white'
-                    : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-                }`}
-              >
-                <Microscope className="h-4 w-4" />
-                <span>{intensiveMode ? '切回原卷手写纸' : '开启逐句精读模式'}</span>
-              </button>
+              <>
+                {isReviewMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIntensiveMode(true);
+                      setReviewRightMode('notes');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
+                      intensiveMode && reviewRightMode === 'notes'
+                        ? 'bg-emerald-600 text-white'
+                        : 'border border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
+                    }`}
+                  >
+                    <BookOpen className="h-4 w-4" />
+                    <span>📖 复习版（精读 + 笔记）</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIntensiveMode(true);
+                    setReviewRightMode('questions');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
+                    intensiveMode && reviewRightMode === 'questions'
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                  }`}
+                >
+                  <Microscope className="h-4 w-4" />
+                  <span>逐句精读 + 原题</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIntensiveMode(false);
+                    setReviewRightMode('questions');
+                  }}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
+                    !intensiveMode && reviewRightMode === 'questions'
+                      ? 'bg-stone-800 text-white dark:bg-stone-100 dark:text-stone-900'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <PenTool className="h-3.5 w-3.5" />
+                  <span>原卷手写批注</span>
+                </button>
+              </>
             )}
 
             {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
@@ -1108,11 +1244,26 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           <div className="h-12 w-1 rounded-full bg-stone-400/60 group-hover:bg-blue-600" />
         </div>
 
-        {/* RIGHT PANE: Questions, Answer Sheet, AI Grading & Tutor */}
+        {/* RIGHT PANE: Review Notes Digest OR Questions, Answer Sheet, AI Grading & Tutor */}
         <div
           style={{ width: `${100 - splitRatio}%` }}
           className="ipad-scroll h-full bg-[var(--bg-app)] p-5"
         >
+          {isReviewMode && reviewRightMode === 'notes' ? (
+            <ReviewNotesPane
+              paper={paper}
+              section={currentSection}
+              attempt={currentAttempt}
+              strokes={sectionStrokes || []}
+              synonymRecords={sectionSynonyms || []}
+              objectiveStats={objectiveStats}
+              onSwitchLeftToPaperInk={() => setIntensiveMode(false)}
+              onSwitchLeftToIntensive={() => setIntensiveMode(true)}
+              onInspectWord={(word, lemma, sentence) =>
+                setSelectedWordPopup({ word, lemma, sentence })
+              }
+            />
+          ) : (
           <InkAnchorOverlay
             paperId={paper.id}
             sectionId={currentSection.id}
@@ -1681,8 +1832,109 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             })}
           </div>
           </InkAnchorOverlay>
+          )}
         </div>
       </div>
+
+      {/* Submit Confirmation Modal (prevents accidental submit) */}
+      {showSubmitConfirm && (() => {
+        const allQs = activeSections.flatMap((s) => s.questions);
+        const answeredCount = allQs.filter(
+          (q) =>
+            Boolean(currentAttempt.userAnswers[q.id]?.trim()) ||
+            Boolean(photoPreviews[q.id])
+        ).length;
+        const unanswered = allQs.length - answeredCount;
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+            <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xl space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600">
+                  <AlertTriangle className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-extrabold">确认交卷并进入批改精读？</h3>
+                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
+                    当前为 <b>第 {currentRound} 刷</b> · 已作答{' '}
+                    <b>
+                      {answeredCount} / {allQs.length}
+                    </b>{' '}
+                    题 · 用时 {fmtClock(currentAttempt.elapsedSeconds || 0)}
+                  </p>
+                </div>
+              </div>
+
+              {unanswered > 0 && (
+                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
+                  ⚠️ 检测到还有 <b>{unanswered}</b> 题尚未填写答案。如果是误触交卷，可点下方「继续做题」；若已写完手写纸上也可随时撤回重改。
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setShowSubmitConfirm(false)}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold"
+                >
+                  继续做题
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleSubmitExam()}
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700"
+                >
+                  确认交卷批改
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Delete Attempt Confirmation Modal */}
+      {deleteTargetAttempt && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-500/15 text-rose-600">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold">
+                  删除「第 {deleteTargetAttempt.round} 刷」记录？
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-[var(--text-secondary)]">
+                  将永久删除这一次刷题的选项记录、AI 主观批改和该次手写笔迹。
+                  {(allMatchingAttempts?.length || 0) <= 1
+                    ? '删除后将自动重置为干净的第 1 刷。'
+                    : ''}
+                  <br />
+                  <span className="text-emerald-700 dark:text-emerald-300 font-medium">
+                    放心：全篇逐句精读拆解、逻辑骨架图与 Anki 生词本都会保留！
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteTargetAttempt(null)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteAttempt()}
+                className="rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-rose-700"
+              >
+                确认删除第 {deleteTargetAttempt.round} 刷
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toastMsg && (

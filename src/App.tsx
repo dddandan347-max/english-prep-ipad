@@ -12,10 +12,19 @@ import {
   CheckCircle2,
   Sparkles,
   Search,
+  History,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { BUILTIN_PAPERS } from './data';
-import { db, DEFAULT_SETTINGS, getAppSettings, updateAppSettings } from './db/database';
-import type { ExamCategory, ExamPaper, SectionType } from './types/exam';
+import {
+  db,
+  DEFAULT_SETTINGS,
+  getAppSettings,
+  updateAppSettings,
+  deleteAttemptWithStrokes,
+} from './db/database';
+import type { ExamAttempt, ExamCategory, ExamPaper, SectionType } from './types/exam';
 import type { AppSettings } from './types/anki';
 import { ExamWorkspace } from './components/ExamWorkspace';
 import { AnkiBasketDrawer } from './components/AnkiBasketDrawer';
@@ -45,6 +54,8 @@ export const App: React.FC = () => {
   const [activeSession, setActiveSession] = useState<{
     paperId: string;
     sectionId?: string;
+    attemptId?: string;
+    viewMode?: 'exam' | 'review_notes';
   } | null>(null);
 
   // Modals
@@ -52,6 +63,12 @@ export const App: React.FC = () => {
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [historyPaperId, setHistoryPaperId] = useState<string | null>(null);
+  const [bookshelfDeleteTarget, setBookshelfDeleteTarget] = useState<{
+    attempt: ExamAttempt;
+    label: string;
+    scopeSectionIds: string[];
+  } | null>(null);
   const [callbackBanner, setCallbackBanner] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,14 +114,40 @@ export const App: React.FC = () => {
   }, [allPapers, activeCategory, searchQuery, sectionFilter]);
 
   const attemptsByKey = useMemo(() => {
-    const map = new Map<string, { rounds: number; submitted: boolean }>();
+    const map = new Map<
+      string,
+      {
+        rounds: number;
+        submitted: boolean;
+        latestSubmitted?: ExamAttempt;
+        list: ExamAttempt[];
+      }
+    >();
     for (const att of allAttempts || []) {
       const key = `${att.paperId}::${att.sectionId || 'full'}`;
-      const prev = map.get(key) || { rounds: 0, submitted: false };
+      const prev = map.get(key) || { rounds: 0, submitted: false, list: [] };
+      const list = [...prev.list, att].sort((a, b) => a.round - b.round);
+      const latestSubmitted = [...list].reverse().find((x) => x.status === 'submitted');
       map.set(key, {
         rounds: Math.max(prev.rounds, att.round),
-        submitted: prev.submitted || att.status === 'submitted',
+        submitted: Boolean(latestSubmitted),
+        latestSubmitted,
+        list,
       });
+    }
+    return map;
+  }, [allAttempts]);
+
+  const attemptsByPaperId = useMemo(() => {
+    const map = new Map<string, ExamAttempt[]>();
+    for (const att of allAttempts || []) {
+      const list = map.get(att.paperId) || [];
+      list.push(att);
+      map.set(att.paperId, list);
+    }
+    for (const [pid, list] of map.entries()) {
+      list.sort((a, b) => (b.submittedAt || b.startedAt) - (a.submittedAt || a.startedAt));
+      map.set(pid, list);
     }
     return map;
   }, [allAttempts]);
@@ -130,6 +173,8 @@ export const App: React.FC = () => {
         <ExamWorkspace
           paper={openPaper}
           initialSectionId={activeSession.sectionId}
+          initialAttemptId={activeSession.attemptId}
+          initialViewMode={activeSession.viewMode}
           settings={settings}
           onUpdateSettings={(patch) => void handleSaveSettings(patch)}
           onBack={() => setActiveSession(null)}
@@ -263,6 +308,7 @@ export const App: React.FC = () => {
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 lg:grid-cols-2">
               {filteredPapers.map((paper) => {
                 const fullStatus = attemptsByKey.get(`${paper.id}::full`);
+                const paperAttempts = attemptsByPaperId.get(paper.id) || [];
                 const visibleSecs =
                   sectionFilter === 'all'
                     ? paper.sections
@@ -274,7 +320,7 @@ export const App: React.FC = () => {
                     className="flex flex-col justify-between rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs transition-shadow hover:shadow-md"
                   >
                     <div>
-                      <div className="flex items-start justify-between gap-3">
+                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <div className="flex items-center gap-2">
                             <span className="rounded-lg bg-blue-600/15 px-2.5 py-0.5 font-mono text-xs font-extrabold text-blue-700 dark:text-blue-300">
@@ -283,7 +329,7 @@ export const App: React.FC = () => {
                             </span>
                             <h2 className="text-base font-extrabold">{paper.title}</h2>
                           </div>
-                          <p className="mt-1 flex items-center gap-3 text-xs text-[var(--text-secondary)]">
+                          <p className="mt-1 flex flex-wrap items-center gap-3 text-xs text-[var(--text-secondary)]">
                             <span className="inline-flex items-center gap-1">
                               <Clock className="h-3.5 w-3.5" /> 全卷限时 {paper.durationMinutes} 分钟
                             </span>
@@ -296,50 +342,102 @@ export const App: React.FC = () => {
                           </p>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => setActiveSession({ paperId: paper.id })}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 active:scale-95"
-                        >
-                          <Play className="h-3.5 w-3.5" />
-                          <span>整套模考</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {fullStatus?.latestSubmitted && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setActiveSession({
+                                  paperId: paper.id,
+                                  attemptId: fullStatus.latestSubmitted?.id,
+                                  viewMode: 'review_notes',
+                                })
+                              }
+                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-emerald-500/40 bg-emerald-500/12 px-3 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-500/20 active:scale-95 dark:text-emerald-300"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              <span>整卷复习版</span>
+                            </button>
+                          )}
+
+                          {paperAttempts.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setHistoryPaperId(paper.id)}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-xs font-semibold hover:border-blue-500 active:scale-95"
+                            >
+                              <History className="h-3.5 w-3.5" />
+                              <span>记录({paperAttempts.length})</span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => setActiveSession({ paperId: paper.id })}
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700 active:scale-95"
+                          >
+                            <Play className="h-3.5 w-3.5" />
+                            <span>整套模考</span>
+                          </button>
+                        </div>
                       </div>
 
-                      {/* Single-Section Quick Practice Pills ("单篇即刷即改") */}
+                      {/* Single-Section Quick Practice Pills ("单篇即刷即改" + 直达复习版) */}
                       <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
                         <div className="mb-2 text-[11px] font-bold text-[var(--text-secondary)]">
-                          ⚡ 单篇碎片化即刷即改（自动匹配单篇建议倒计时，做完立判分精读导 Anki）：
+                          ⚡ 单篇碎片化即刷即改（做完可点「📖复习版」直接看逐句精读与手写笔记）：
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {visibleSecs.map((sec) => {
                             const secStat = attemptsByKey.get(`${paper.id}::${sec.id}`);
                             return (
-                              <button
+                              <div
                                 key={sec.id}
-                                type="button"
-                                onClick={() =>
-                                  setActiveSession({ paperId: paper.id, sectionId: sec.id })
-                                }
-                                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-all active:scale-95 ${
+                                className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-semibold transition-all ${
                                   secStat?.submitted
                                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                                     : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-blue-500'
                                 }`}
                               >
-                                {secStat?.submitted && (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                                )}
-                                <span>{sec.title}</span>
-                                <span className="text-[10px] opacity-65">
-                                  {sec.suggestedMinutes}m
-                                </span>
-                                {secStat && secStat.rounds > 1 && (
-                                  <span className="rounded bg-indigo-500/20 px-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                                    {secStat.rounds}刷
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setActiveSession({ paperId: paper.id, sectionId: sec.id })
+                                  }
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 hover:bg-black/[0.03] active:scale-95"
+                                >
+                                  {secStat?.submitted && (
+                                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                                  )}
+                                  <span>{sec.title}</span>
+                                  <span className="text-[10px] opacity-65">
+                                    {sec.suggestedMinutes}m
                                   </span>
+                                  {secStat && secStat.rounds > 1 && (
+                                    <span className="rounded bg-indigo-500/20 px-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                                      {secStat.rounds}刷
+                                    </span>
+                                  )}
+                                </button>
+
+                                {secStat?.latestSubmitted && (
+                                  <button
+                                    type="button"
+                                    title="直接进入精读与手写笔记复习版"
+                                    onClick={() =>
+                                      setActiveSession({
+                                        paperId: paper.id,
+                                        sectionId: sec.id,
+                                        attemptId: secStat.latestSubmitted?.id,
+                                        viewMode: 'review_notes',
+                                      })
+                                    }
+                                    className="border-l border-emerald-500/30 bg-emerald-600/12 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200"
+                                  >
+                                    📖 复习版
+                                  </button>
                                 )}
-                              </button>
+                              </div>
                             );
                           })}
                         </div>
@@ -381,6 +479,191 @@ export const App: React.FC = () => {
           onSave={handleSaveSettings}
           onClose={() => setShowSettings(false)}
         />
+      )}
+
+      {/* Attempt History & Delete / Review Version Modal */}
+      {historyPaperId && (() => {
+        const targetPaper = allPapers.find((p) => p.id === historyPaperId);
+        if (!targetPaper) return null;
+        const list = attemptsByPaperId.get(targetPaper.id) || [];
+        return (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
+            <div className="flex max-h-[82vh] w-full max-w-2xl flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl">
+              <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-5 py-3.5">
+                <div>
+                  <h3 className="text-sm font-extrabold">📋 刷题记录与复习版入口</h3>
+                  <p className="text-xs text-[var(--text-secondary)]">{targetPaper.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setHistoryPaperId(null)}
+                  className="rounded-lg p-1.5 hover:bg-stone-500/15"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="ipad-scroll flex-1 space-y-2.5 p-4">
+                {list.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-[var(--text-secondary)]">
+                    本卷暂无刷题记录
+                  </p>
+                ) : (
+                  list.map((att) => {
+                    const sec = att.sectionId
+                      ? targetPaper.sections.find((s) => s.id === att.sectionId)
+                      : undefined;
+                    const scopeTitle = sec ? sec.title : '整套模考（全卷）';
+                    const qs = sec
+                      ? sec.questions
+                      : targetPaper.sections.flatMap((s) => s.questions);
+                    const objQs = qs.filter(
+                      (q) =>
+                        Boolean(q.options?.length) ||
+                        Boolean(
+                          (sec || targetPaper.sections.find((s) => s.questions.some((x) => x.id === q.id)))
+                            ?.wordBank?.length
+                        )
+                    );
+                    const correctCount = objQs.filter(
+                      (q) =>
+                        (att.userAnswers[q.id] || '').trim().toUpperCase() ===
+                        q.answer.trim().toUpperCase()
+                    ).length;
+                    const timeStr = new Date(att.submittedAt || att.startedAt).toLocaleString(
+                      'zh-CN',
+                      { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }
+                    );
+                    const label = `${scopeTitle} · 第${att.round}刷`;
+                    const scopeIds = sec
+                      ? [sec.id]
+                      : targetPaper.sections.map((s) => s.id);
+
+                    return (
+                      <div
+                        key={att.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2.5 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-bold">{label}</span>
+                            <span
+                              className={`rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                                att.status === 'submitted'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                              }`}
+                            >
+                              {att.status === 'submitted' ? '已交卷' : '作答中'}
+                            </span>
+                            {att.status === 'submitted' && objQs.length > 0 && (
+                              <span className="font-mono font-semibold text-blue-700 dark:text-blue-300">
+                                {correctCount}/{objQs.length} 对
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {timeStr} · 用时 {Math.floor((att.elapsedSeconds || 0) / 60)}m{' '}
+                            {(att.elapsedSeconds || 0) % 60}s · 盲标 {att.blindMarkedWords?.length || 0} 词
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {att.status === 'submitted' && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setHistoryPaperId(null);
+                                setActiveSession({
+                                  paperId: targetPaper.id,
+                                  sectionId: att.sectionId,
+                                  attemptId: att.id,
+                                  viewMode: 'review_notes',
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white"
+                            >
+                              <BookOpen className="h-3 w-3" /> 复习版
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setHistoryPaperId(null);
+                              setActiveSession({
+                                paperId: targetPaper.id,
+                                sectionId: att.sectionId,
+                                attemptId: att.id,
+                              });
+                            }}
+                            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold"
+                          >
+                            {att.status === 'submitted' ? '看原卷' : '继续做'}
+                          </button>
+
+                          <button
+                            type="button"
+                            title="删除该次记录"
+                            onClick={() =>
+                              setBookshelfDeleteTarget({
+                                attempt: att,
+                                label,
+                                scopeSectionIds: scopeIds,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                          >
+                            <Trash2 className="h-3 w-3" /> 删除
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Bookshelf Delete Confirmation Modal */}
+      {bookshelfDeleteTarget && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xl space-y-4">
+            <h3 className="text-sm font-extrabold">
+              确认删除「{bookshelfDeleteTarget.label}」？
+            </h3>
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">
+              将清除这次刷题的答案记录、AI 批改评语与对应手写笔迹；已生成的逐句精读拆解和 Anki 词卡库会继续保留。
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setBookshelfDeleteTarget(null)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5 text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = bookshelfDeleteTarget;
+                  void deleteAttemptWithStrokes(target.attempt, target.scopeSectionIds).then(
+                    () => {
+                      setBookshelfDeleteTarget(null);
+                      setCallbackBanner(`🗑️ 已删除 ${target.label}`);
+                      window.setTimeout(() => setCallbackBanner(null), 2600);
+                    }
+                  );
+                }}
+                className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                确认删除
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

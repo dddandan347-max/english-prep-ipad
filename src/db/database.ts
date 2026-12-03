@@ -109,6 +109,35 @@ export async function updateAppSettings(patch: Partial<AppSettings>): Promise<Ap
   return updated;
 }
 
+export async function deleteAttemptWithStrokes(
+  attempt: { id: string; paperId: string; sectionId?: string; round: number },
+  scopeSectionIds?: string[]
+): Promise<void> {
+  await db.transaction('rw', db.attempts, db.inkStrokes, async () => {
+    await db.attempts.delete(attempt.id);
+    const paperStrokes = await db.inkStrokes
+      .where('paperId')
+      .equals(attempt.paperId)
+      .toArray();
+    const strokes = paperStrokes.filter((s) => s.round === attempt.round);
+    const targetIds = scopeSectionIds
+      ? strokes.filter((s) => scopeSectionIds.includes(s.sectionId)).map((s) => s.id)
+      : attempt.sectionId
+      ? strokes.filter((s) => s.sectionId === attempt.sectionId).map((s) => s.id)
+      : strokes.map((s) => s.id);
+    if (targetIds.length > 0) {
+      await db.inkStrokes.bulkDelete(targetIds);
+    }
+  });
+}
+
+export async function reopenAttemptRecord(attemptId: string): Promise<void> {
+  await db.attempts.update(attemptId, {
+    status: 'in_progress',
+    submittedAt: undefined,
+  });
+}
+
 export async function exportFullBackupJson(): Promise<string> {
   const [
     customPapers,
