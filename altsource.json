@@ -15,6 +15,14 @@
       "category": "education",
       "versions": [
         {
+          "version": "1.0.2",
+          "date": "2026-12-03T12:24:24Z",
+          "localizedDescription": "自动云编译版本 v1.0.2：同步最新代码与题库优化。",
+          "downloadURL": "https://github.com/dddandan347-max/english-prep-ipad/releases/download/v1.0.2/EngPrepPro.ipa",
+          "size": 4078748,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "1.0.0",
           "date": "2026-12-03T12:15:52.782Z",
           "localizedDescription": "自动云编译版本 v1.0.0：同步最新代码与题库优化。",
