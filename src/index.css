@@ -1,0 +1,63 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overscroll-behavior: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  /* Paper themes tailored for iPad reading comfort */
+  [data-paper="warm"] {
+    --bg-app: #f6f1e3;
+    --bg-panel: #fbf8ef;
+    --bg-card: #f2ebd9;
+    --text-primary: #26221b;
+    --text-secondary: #685f50;
+    --border-subtle: #e2d9c5;
+    --accent: #1d4ed8;
+  }
+
+  [data-paper="pure"] {
+    --bg-app: #f3f4f6;
+    --bg-panel: #ffffff;
+    --bg-card: #f8fafc;
+    --text-primary: #111827;
+    --text-secondary: #4b5563;
+    --border-subtle: #e5e7eb;
+    --accent: #2563eb;
+  }
+
+  [data-paper="dark"] {
+    --bg-app: #14171c;
+    --bg-panel: #1c2026;
+    --bg-card: #252b33;
+    --text-primary: #e5e7eb;
+    --text-secondary: #9ca3af;
+    --border-subtle: #313844;
+    --accent: #60a5fa;
+  }
+}
+
+/* Smooth momentum scrolling for iPad touch containers */
+.ipad-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
+
+/* Custom thin scrollbars */
+.ipad-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+.ipad-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 113, 108, 0.28);
+  border-radius: 999px;
+}

@@ -1,0 +1,1446 @@
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import {
+  ArrowLeft,
+  Clock,
+  PenTool,
+  Highlighter,
+  Eraser,
+  Undo2,
+  Eye,
+  EyeOff,
+  Columns2,
+  CheckCircle2,
+  XCircle,
+  Sparkles,
+  Camera,
+  Image as ImageIcon,
+  MapPin,
+  RotateCcw,
+  Send,
+  BookmarkCheck,
+  ShieldAlert,
+  BookOpenCheck,
+  Hand,
+} from 'lucide-react';
+import { db } from '@/db/database';
+import type {
+  ExamPaper,
+  ExamSection,
+  ExamAttempt,
+  ErrorReasonTag,
+  QuestionItem,
+} from '@/types/exam';
+import type { AppSettings, AnkiQueueItem } from '@/types/anki';
+import type { InkStroke } from '@/types/ink';
+import { InkAnchorOverlay, type ActiveInkConfig } from './InkAnchorOverlay';
+import { InteractiveParagraph } from './InteractiveParagraph';
+import { WordDetailPopover } from './WordDetailPopover';
+import { SentenceXrayModal } from './SentenceXrayModal';
+import { ListeningPlayerBar } from './ListeningPlayerBar';
+import { captureAndRecognizeHandwriting } from '@/services/ocrService';
+import { gradeSubjectiveQuestion, askReadingTutor } from '@/services/deepseekService';
+import { exportBatchApkg } from '@/services/ankiService';
+import { lookupLocalVocab } from '@/services/vocabIndexService';
+
+const ERROR_REASON_OPTIONS: ErrorReasonTag[] = [
+  '熟词僻义',
+  '长难句误读',
+  '定位偏差',
+  '过度推理',
+  '选项词汇不识',
+  '张冠李戴',
+  '正反混淆',
+];
+
+interface ExamWorkspaceProps {
+  paper: ExamPaper;
+  initialSectionId?: string; // undefined = 整套连考, defined = 单篇即刷即改
+  settings: AppSettings;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onBack: () => void;
+}
+
+export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
+  paper,
+  initialSectionId,
+  settings,
+  onUpdateSettings,
+  onBack,
+}) => {
+  const isSingleSectionMode = Boolean(initialSectionId);
+  const activeSections = useMemo(
+    () =>
+      isSingleSectionMode
+        ? paper.sections.filter((s) => s.id === initialSectionId)
+        : paper.sections,
+    [paper.sections, initialSectionId, isSingleSectionMode]
+  );
+
+  const [currentSectionId, setCurrentSectionId] = useState<string>(
+    activeSections[0]?.id || paper.sections[0]?.id || ''
+  );
+
+  const currentSection: ExamSection | undefined = useMemo(
+    () => activeSections.find((s) => s.id === currentSectionId) || activeSections[0],
+    [activeSections, currentSectionId]
+  );
+
+  // Load all attempts for this paper + mode scope
+  const allMatchingAttempts = useLiveQuery(
+    async () => {
+      const list = await db.attempts.where('paperId').equals(paper.id).toArray();
+      return list
+        .filter((a) =>
+          isSingleSectionMode ? a.sectionId === initialSectionId : !a.sectionId
+        )
+        .sort((a, b) => a.round - b.round);
+    },
+    [paper.id, initialSectionId, isSingleSectionMode],
+    []
+  );
+
+  const [activeAttemptId, setActiveAttemptId] = useState<string | null>(null);
+
+  // Create Round 1 attempt automatically if none exists
+  useEffect(() => {
+    if (allMatchingAttempts === undefined) return;
+    if (allMatchingAttempts.length === 0 && !activeAttemptId) {
+      const newId = `att_${paper.id}_${initialSectionId || 'full'}_r1_${Date.now()}`;
+      const fresh: ExamAttempt = {
+        id: newId,
+        paperId: paper.id,
+        sectionId: initialSectionId,
+        round: 1,
+        mode: 'strict',
+        status: 'in_progress',
+        startedAt: Date.now(),
+        elapsedSeconds: 0,
+        userAnswers: {},
+        excludedOptions: {},
+        errorTags: {},
+        blindMarkedWords: [],
+        aiFeedbacks: {},
+        marginNotes: {},
+      };
+      void db.attempts.put(fresh).then(() => setActiveAttemptId(newId));
+    } else if (allMatchingAttempts.length > 0 && !activeAttemptId) {
+      // Pick latest round
+      setActiveAttemptId(allMatchingAttempts[allMatchingAttempts.length - 1].id);
+    }
+  }, [allMatchingAttempts, activeAttemptId, paper.id, initialSectionId]);
+
+  const currentAttempt = useMemo(
+    () => allMatchingAttempts?.find((a) => a.id === activeAttemptId) || allMatchingAttempts?.[allMatchingAttempts.length - 1],
+    [allMatchingAttempts, activeAttemptId]
+  );
+
+  const isReviewMode = currentAttempt?.status === 'submitted';
+  const currentRound = currentAttempt?.round || 1;
+
+  // Apple Pencil Ink Configuration
+  const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
+    enabled: true,
+    tool: 'pen',
+    color: '#1d4ed8',
+    size: 3.2,
+    allowTouchOrMouseDraw: false,
+    showExamLayer: true,
+    showReviewLayer: true,
+  });
+
+  // Automatically switch pen color to Review Red when entering Review Mode
+  useEffect(() => {
+    if (isReviewMode) {
+      setInkConfig((prev) => ({
+        ...prev,
+        tool: prev.tool === 'eraser' ? 'pen' : prev.tool,
+        color: '#dc2626',
+      }));
+    } else {
+      setInkConfig((prev) => ({
+        ...prev,
+        color: prev.color === '#dc2626' ? '#1d4ed8' : prev.color,
+      }));
+    }
+  }, [isReviewMode]);
+
+  // Live query strokes for current section & round
+  const sectionStrokes = useLiveQuery(
+    async () => {
+      if (!currentSection) return [] as InkStroke[];
+      return db.inkStrokes
+        .where('[sectionId+round]')
+        .equals([currentSection.id, currentRound])
+        .toArray();
+    },
+    [currentSection?.id, currentRound],
+    [] as InkStroke[]
+  );
+
+  const strokesByAnchor = useMemo(() => {
+    const map: Record<string, InkStroke[]> = {};
+    for (const s of sectionStrokes || []) {
+      if (!map[s.anchorId]) map[s.anchorId] = [];
+      map[s.anchorId].push(s);
+    }
+    return map;
+  }, [sectionStrokes]);
+
+  // Timer tick while attempt is in_progress
+  const [timerPaused, setTimerPaused] = useState(false);
+  useEffect(() => {
+    if (!currentAttempt || currentAttempt.status !== 'in_progress' || timerPaused) return;
+    const id = window.setInterval(() => {
+      void db.attempts.update(currentAttempt.id, {
+        elapsedSeconds: (currentAttempt.elapsedSeconds || 0) + 1,
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [currentAttempt?.id, currentAttempt?.status, currentAttempt?.elapsedSeconds, timerPaused]);
+
+  // Split Pane Resize
+  const [splitRatio, setSplitRatio] = useState<number>(settings.splitRatio || 56);
+  const draggingSplit = useRef(false);
+
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      if (!draggingSplit.current) return;
+      const pct = Math.min(72, Math.max(34, (e.clientX / window.innerWidth) * 100));
+      setSplitRatio(Math.round(pct));
+    };
+    const onUp = () => {
+      if (draggingSplit.current) {
+        draggingSplit.current = false;
+        onUpdateSettings({ splitRatio });
+      }
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+  }, [splitRatio, onUpdateSettings]);
+
+  // Popovers & Modals state
+  const [selectedWordPopup, setSelectedWordPopup] = useState<{
+    word: string;
+    lemma: string;
+    sentence: string;
+  } | null>(null);
+  const [xraySentence, setXraySentence] = useState<string | null>(null);
+  const [highlightedParaIdx, setHighlightedParaIdx] = useState<number | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [gradingQid, setGradingQid] = useState<string | null>(null);
+  const [ocrLoadingQid, setOcrLoadingQid] = useState<string | null>(null);
+  const [tutorOpenQid, setTutorOpenQid] = useState<string | null>(null);
+  const [tutorInput, setTutorInput] = useState<string>('');
+  const [tutorLoading, setTutorLoading] = useState<boolean>(false);
+  const [tutorReplies, setTutorReplies] = useState<Record<string, string>>({});
+  const [batchExporting, setBatchExporting] = useState<boolean>(false);
+
+  const paraRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    window.setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 2400);
+  };
+
+  if (!currentSection || !currentAttempt) {
+    return (
+      <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">
+        正在加载考场卷面…
+      </div>
+    );
+  }
+
+  const sourceLabel = `${paper.year} ${paper.category === 'kaoyan1' ? '考研英一' : '六级'} · ${currentSection.title}`;
+
+  const blindMarkedSet = new Set(
+    (currentAttempt.blindMarkedWords || []).map((b) => b.lemma.toLowerCase())
+  );
+
+  const handleTapWord = async (payload: {
+    word: string;
+    lemma: string;
+    sentence: string;
+    paraIndex: number;
+  }) => {
+    // In Strict Exam mode BEFORE submission -> Blind-mark word without spoiling meaning!
+    if (!isReviewMode && currentAttempt.mode === 'strict') {
+      const existing = currentAttempt.blindMarkedWords || [];
+      const existsIdx = existing.findIndex(
+        (x) => x.lemma.toLowerCase() === payload.lemma.toLowerCase()
+      );
+      let nextList;
+      if (existsIdx >= 0) {
+        nextList = existing.filter((_, i) => i !== existsIdx);
+        showToast(`已取消盲标: ${payload.lemma}`);
+      } else {
+        nextList = [
+          ...existing,
+          {
+            word: payload.word,
+            lemma: payload.lemma,
+            sentence: payload.sentence,
+            sectionId: currentSection.id,
+            sectionTitle: currentSection.title,
+            paperTitle: paper.title,
+            paraIndex: payload.paraIndex,
+            createdAt: Date.now(),
+          },
+        ];
+        showToast(`⭐ 已盲标生词「${payload.lemma}」· 交卷后可一键收割进 Anki`);
+      }
+      await db.attempts.update(currentAttempt.id, { blindMarkedWords: nextList });
+      return;
+    }
+
+    // Practice Mode or Review Mode -> Immediately open dual-layer smart dictionary popover!
+    setSelectedWordPopup({
+      word: payload.word,
+      lemma: payload.lemma,
+      sentence: payload.sentence,
+    });
+  };
+
+  const handleSelectOption = async (questionId: string, optionKey: string) => {
+    if (isReviewMode) return;
+    const nextAnswers = { ...currentAttempt.userAnswers, [questionId]: optionKey };
+    await db.attempts.update(currentAttempt.id, { userAnswers: nextAnswers });
+  };
+
+  const handleToggleExcludeOption = async (questionId: string, optionKey: string) => {
+    if (isReviewMode) return;
+    const cur = currentAttempt.excludedOptions?.[questionId] || [];
+    const next = cur.includes(optionKey)
+      ? cur.filter((k) => k !== optionKey)
+      : [...cur, optionKey];
+    await db.attempts.update(currentAttempt.id, {
+      excludedOptions: { ...currentAttempt.excludedOptions, [questionId]: next },
+    });
+  };
+
+  const handleToggleErrorTag = async (questionId: string, tag: ErrorReasonTag) => {
+    const cur = currentAttempt.errorTags?.[questionId] || [];
+    const next = cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag];
+    await db.attempts.update(currentAttempt.id, {
+      errorTags: { ...currentAttempt.errorTags, [questionId]: next },
+    });
+  };
+
+  const handleUndoLastStroke = async () => {
+    const activeLayer = isReviewMode ? 'review' : 'exam';
+    const layerStrokes = (sectionStrokes || [])
+      .filter((s) => s.layer === activeLayer)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    if (layerStrokes.length > 0) {
+      await db.inkStrokes.delete(layerStrokes[0].id);
+    }
+  };
+
+  const handleSubmitExam = async () => {
+    await db.attempts.update(currentAttempt.id, {
+      status: 'submitted',
+      submittedAt: Date.now(),
+    });
+    showToast('🎉 已交卷进入批改精读模式！画笔已自动切换为复盘红笔图层');
+  };
+
+  const handleStartNewBrushRound = async () => {
+    const nextRound = (allMatchingAttempts?.[allMatchingAttempts.length - 1]?.round || 1) + 1;
+    const newId = `att_${paper.id}_${initialSectionId || 'full'}_r${nextRound}_${Date.now()}`;
+    const fresh: ExamAttempt = {
+      id: newId,
+      paperId: paper.id,
+      sectionId: initialSectionId,
+      round: nextRound,
+      mode: 'strict',
+      status: 'in_progress',
+      startedAt: Date.now(),
+      elapsedSeconds: 0,
+      userAnswers: {},
+      excludedOptions: {},
+      errorTags: {},
+      blindMarkedWords: [],
+      aiFeedbacks: {},
+      marginNotes: {},
+    };
+    await db.attempts.put(fresh);
+    setActiveAttemptId(newId);
+    showToast(`✨ 已开启无痕第 ${nextRound} 刷！历史笔迹与旧答案已隔离隐藏`);
+  };
+
+  const handleHarvestBlindWordsToApkg = async () => {
+    const marks = currentAttempt.blindMarkedWords || [];
+    if (marks.length === 0) {
+      showToast('本篇暂无盲标生词，可直接点击文中任意单词制卡');
+      return;
+    }
+    setBatchExporting(true);
+    try {
+      const deckName =
+        paper.category === 'kaoyan1'
+          ? settings.ankiKaoyanVocabDeck
+          : settings.ankiCet6VocabDeck;
+      const items: AnkiQueueItem[] = marks.map((m, idx) => {
+        const local = lookupLocalVocab(m.lemma);
+        const entry = local.entry;
+        const dictMeanings = entry
+          ? entry.meanings.map((x) => `${x.pos} ${x.def}`).join('；')
+          : '待结合语境补充';
+        const confusablesHtml = entry?.confusables?.length
+          ? entry.confusables.map((c) => `<div><b>${c.word}</b>: ${c.meaning}</div>`).join('')
+          : '';
+        return {
+          id: `anki_blind_${m.lemma}_${Date.now()}_${idx}`,
+          kind: 'vocab_context',
+          deckName,
+          tags: [
+            `${paper.year}_${m.sectionTitle.replace(/\s+/g, '')}`,
+            ...(entry?.polysemy ? ['熟词僻义'] : []),
+          ],
+          word: m.word,
+          lemma: m.lemma,
+          phonetic: entry?.usPhonetic || entry?.ukPhonetic || '',
+          contextSentence: m.sentence,
+          contextMeaning: entry?.polysemy?.examMeaning || dictMeanings,
+          isPolysemy: Boolean(entry?.polysemy),
+          polysemyNote: entry?.polysemy
+            ? `熟义：${entry.polysemy.commonMeaning} → 考研常考僻义：${entry.polysemy.examMeaning}`
+            : '',
+          dictMeanings,
+          confusablesHtml,
+          sourceLabel: `${paper.year} ${paper.category === 'kaoyan1' ? '考研英一' : '六级'} · ${m.sectionTitle}`,
+          exportedToAnki: true,
+          createdAt: Date.now(),
+        };
+      });
+      const res = await exportBatchApkg(items);
+      showToast(`✅ 已打包导出 ${res.count} 张盲标生词卡 (${res.filename})`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '导出 .apkg 失败');
+    } finally {
+      setBatchExporting(false);
+    }
+  };
+
+  const jumpToEvidenceParagraph = (paraIdx: number) => {
+    setHighlightedParaIdx(paraIdx);
+    const el = paraRefs.current[paraIdx];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    window.setTimeout(() => {
+      setHighlightedParaIdx((prev) => (prev === paraIdx ? null : prev));
+    }, 3200);
+  };
+
+  const handleSubjectiveOcr = async (q: QuestionItem, source: 'camera' | 'photos') => {
+    setOcrLoadingQid(q.id);
+    try {
+      const res = await captureAndRecognizeHandwriting(source);
+      if (res.text.trim()) {
+        const prev = currentAttempt.userAnswers[q.id] || '';
+        const merged = prev ? `${prev}\n${res.text}` : res.text;
+        await db.attempts.update(currentAttempt.id, {
+          userAnswers: { ...currentAttempt.userAnswers, [q.id]: merged },
+        });
+        showToast('📷 iOS 本地离线 OCR 识别成功，请核对文字后点击 DeepSeek 批改');
+      } else {
+        showToast('桌面预览模式已读取照片（在 iPad 真机 .ipa 中将自动调用苹果离线 Vision 引擎转文字）');
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '拍照识别取消或失败');
+    } finally {
+      setOcrLoadingQid(null);
+    }
+  };
+
+  const handleGradeSubjective = async (q: QuestionItem) => {
+    const ans = (currentAttempt.userAnswers[q.id] || '').trim();
+    if (!ans) {
+      showToast('请先输入或拍照识别你的作答内容');
+      return;
+    }
+    if (
+      currentSection.type !== 'translation_sentences' &&
+      currentSection.type !== 'translation_passage' &&
+      currentSection.type !== 'writing'
+    ) {
+      return;
+    }
+    setGradingQid(q.id);
+    try {
+      const fb = await gradeSubjectiveQuestion({
+        category: paper.category,
+        sectionType: currentSection.type,
+        question: q,
+        userAnswer: ans,
+        contextPassage: currentSection.paragraphs.join('\n'),
+      });
+      await db.attempts.update(currentAttempt.id, {
+        aiFeedbacks: { ...currentAttempt.aiFeedbacks, [q.id]: fb },
+      });
+      showToast(`✨ 批改完成！得分：${fb.scoreAwarded} / ${fb.maxScore}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'DeepSeek 批改失败');
+    } finally {
+      setGradingQid(null);
+    }
+  };
+
+  // Compute Objective Score Stats
+  const objectiveStats = useMemo(() => {
+    let totalObj = 0;
+    let correctObj = 0;
+    let earnedScore = 0;
+    let maxObjScore = 0;
+    for (const sec of activeSections) {
+      for (const q of sec.questions) {
+        if (q.options || sec.wordBank) {
+          totalObj++;
+          maxObjScore += q.score;
+          const u = (currentAttempt.userAnswers[q.id] || '').trim().toUpperCase();
+          if (u && u === q.answer.trim().toUpperCase()) {
+            correctObj++;
+            earnedScore += q.score;
+          }
+        }
+      }
+    }
+    return { totalObj, correctObj, earnedScore, maxObjScore };
+  }, [activeSections, currentAttempt.userAnswers]);
+
+  // Suggested target seconds
+  const targetMinutes = isSingleSectionMode
+    ? currentSection.suggestedMinutes
+    : paper.durationMinutes;
+  const remainingSec = targetMinutes * 60 - (currentAttempt.elapsedSeconds || 0);
+  const fmtClock = (sec: number) => {
+    const abs = Math.abs(sec);
+    const m = Math.floor(abs / 60);
+    const s = abs % 60;
+    return `${sec < 0 ? '+' : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
+  const usedMatchKeys = new Set(
+    currentSection.questions
+      .map((q) => currentAttempt.userAnswers[q.id])
+      .filter(Boolean)
+  );
+
+  const fontSizePx = Math.round(17 * (settings.fontSizeScale || 1));
+
+  return (
+    <div className="flex h-full w-full flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
+      {/* Top Bar */}
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 shadow-2xs">
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>书架</span>
+          </button>
+
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-bold">{paper.title}</span>
+              {/* Multi-round switcher */}
+              <div className="flex items-center gap-1">
+                {(allMatchingAttempts || []).map((att) => (
+                  <button
+                    key={att.id}
+                    type="button"
+                    onClick={() => setActiveAttemptId(att.id)}
+                    className={`rounded-lg px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                      att.id === currentAttempt.id
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-stone-500/15 text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    第{att.round}刷
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Center Controls: Timer + Strict/Practice Switch */}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setTimerPaused((p) => !p)}
+            title="点击暂停/继续计时"
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-bold ${
+              remainingSec < 0
+                ? 'border-red-400/50 bg-red-500/10 text-red-600'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>
+              {isReviewMode
+                ? `用时 ${fmtClock(currentAttempt.elapsedSeconds)}`
+                : `${timerPaused ? '已暂停 ' : '剩余 '}${fmtClock(remainingSec)}`}
+            </span>
+          </button>
+
+          {!isReviewMode && (
+            <button
+              type="button"
+              onClick={() =>
+                void db.attempts.update(currentAttempt.id, {
+                  mode: currentAttempt.mode === 'strict' ? 'practice' : 'strict',
+                })
+              }
+              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+                currentAttempt.mode === 'strict'
+                  ? 'bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/40 dark:text-amber-300'
+                  : 'bg-emerald-500/15 text-emerald-800 ring-1 ring-emerald-500/40 dark:text-emerald-300'
+              }`}
+            >
+              {currentAttempt.mode === 'strict' ? (
+                <>
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                  <span>严格模考 (点词盲标)</span>
+                </>
+              ) : (
+                <>
+                  <BookOpenCheck className="h-3.5 w-3.5" />
+                  <span>自由练习 (点词即查)</span>
+                </>
+              )}
+            </button>
+          )}
+
+          {!isReviewMode ? (
+            <button
+              type="button"
+              onClick={() => void handleSubmitExam()}
+              className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 active:scale-95"
+            >
+              交卷并进入批改精读
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void handleStartNewBrushRound()}
+              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span>无痕开启第 {(allMatchingAttempts?.length || 1) + 1} 刷</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Secondary Bar: Section Switcher (if full paper) + Apple Pencil Ink Kit */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          {activeSections.map((sec) => (
+            <button
+              key={sec.id}
+              type="button"
+              onClick={() => setCurrentSectionId(sec.id)}
+              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                sec.id === currentSection.id
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {sec.title}
+            </button>
+          ))}
+        </div>
+
+        {/* Apple Pencil Floating Palette */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
+              isReviewMode
+                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+            }`}
+          >
+            {isReviewMode ? '🖊️ 复盘红笔图层' : '✏️ 做题笔迹图层'}
+          </span>
+
+          {/* Pen Tool */}
+          <button
+            type="button"
+            onClick={() => setInkConfig((c) => ({ ...c, tool: 'pen', size: 3.0 }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
+              inkConfig.tool === 'pen'
+                ? 'bg-stone-800 text-white dark:bg-white dark:text-stone-900'
+                : 'bg-[var(--bg-panel)]'
+            }`}
+          >
+            <PenTool className="h-3.5 w-3.5" /> 钢笔
+          </button>
+
+          {/* Highlighter Tool */}
+          <button
+            type="button"
+            onClick={() =>
+              setInkConfig((c) => ({
+                ...c,
+                tool: 'highlighter',
+                color: '#eab308',
+                size: 6.5,
+              }))
+            }
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
+              inkConfig.tool === 'highlighter'
+                ? 'bg-amber-400 text-stone-950 font-bold'
+                : 'bg-[var(--bg-panel)]'
+            }`}
+          >
+            <Highlighter className="h-3.5 w-3.5" /> 荧光笔
+          </button>
+
+          {/* Color Swatches */}
+          {[
+            { c: '#1f2937', label: '黑' },
+            { c: '#1d4ed8', label: '蓝' },
+            { c: '#dc2626', label: '红' },
+            { c: '#eab308', label: '黄荧光' },
+            { c: '#10b981', label: '绿荧光' },
+          ].map((sw) => (
+            <button
+              key={sw.c}
+              type="button"
+              title={sw.label}
+              onClick={() => setInkConfig((prev) => ({ ...prev, color: sw.c }))}
+              style={{ backgroundColor: sw.c }}
+              className={`h-5 w-5 rounded-full border-2 transition-transform ${
+                inkConfig.color === sw.c ? 'scale-115 border-white ring-2 ring-blue-500' : 'border-transparent opacity-80'
+              }`}
+            />
+          ))}
+
+          {/* Eraser */}
+          <button
+            type="button"
+            onClick={() => setInkConfig((c) => ({ ...c, tool: 'eraser' }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
+              inkConfig.tool === 'eraser'
+                ? 'bg-rose-600 text-white'
+                : 'bg-[var(--bg-panel)]'
+            }`}
+          >
+            <Eraser className="h-3.5 w-3.5" /> 橡皮
+          </button>
+
+          {/* Undo */}
+          <button
+            type="button"
+            title="撤销上一笔"
+            onClick={() => void handleUndoLastStroke()}
+            className="rounded-lg bg-[var(--bg-panel)] p-1.5 hover:bg-stone-500/15"
+          >
+            <Undo2 className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Layer Visibility */}
+          <button
+            type="button"
+            title="显示/隐藏全部手写笔迹"
+            onClick={() =>
+              setInkConfig((c) => ({
+                ...c,
+                showExamLayer: !c.showExamLayer,
+                showReviewLayer: !c.showExamLayer,
+              }))
+            }
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs"
+          >
+            {inkConfig.showExamLayer ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+            <span>笔迹</span>
+          </button>
+
+          {/* Toggle Margin Notes Column */}
+          <button
+            type="button"
+            onClick={() => onUpdateSettings({ showMarginNotes: !settings.showMarginNotes })}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
+              settings.showMarginNotes
+                ? 'bg-indigo-500/15 font-semibold text-indigo-700 dark:text-indigo-300'
+                : 'bg-[var(--bg-panel)]'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            <span>段意边栏</span>
+          </button>
+
+          {/* Optional Finger/Mouse Draw Toggle (for testing on Windows or when Pencil is charging) */}
+          <button
+            type="button"
+            title="iPad 默认落笔即画、手指滑屏查词；开启此项可用手指或电脑鼠标直接画线"
+            onClick={() =>
+              setInkConfig((c) => ({ ...c, allowTouchOrMouseDraw: !c.allowTouchOrMouseDraw }))
+            }
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
+              inkConfig.allowTouchOrMouseDraw
+                ? 'bg-purple-600 text-white font-semibold'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <Hand className="h-3.5 w-3.5" />
+            <span>{inkConfig.allowTouchOrMouseDraw ? '手绘开' : '手笔分离'}</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Review Summary Banner (Visible after submitting) */}
+      {isReviewMode && (
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/25 bg-emerald-500/[0.08] px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-4">
+            {objectiveStats.totalObj > 0 && (
+              <span className="font-bold text-emerald-800 dark:text-emerald-300">
+                📊 客观题正确率：{objectiveStats.correctObj} / {objectiveStats.totalObj}（
+                {Math.round((objectiveStats.correctObj / objectiveStats.totalObj) * 100)}% · 得分{' '}
+                {objectiveStats.earnedScore}/{objectiveStats.maxObjScore}）
+              </span>
+            )}
+            <span className="text-[var(--text-secondary)]">
+              本篇盲标生词：<b>{currentAttempt.blindMarkedWords?.length || 0}</b> 个（现在点击文中任意词可直接查熟词僻义）
+            </span>
+          </div>
+
+          {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
+            <button
+              type="button"
+              disabled={batchExporting}
+              onClick={() => void handleHarvestBlindWordsToApkg()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95"
+            >
+              <BookmarkCheck className="h-4 w-4" />
+              <span>
+                {batchExporting
+                  ? '正在生成 .apkg…'
+                  : `一键收割 ${currentAttempt.blindMarkedWords.length} 个盲标词 → Anki (.apkg)`}
+              </span>
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Split View Container */}
+      <div className="relative flex flex-1 overflow-hidden">
+        {/* LEFT PANE: Source Passage / Cartoon / Listening Player + Margin Notes */}
+        <div
+          style={{ width: `${splitRatio}%` }}
+          className="ipad-scroll h-full border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+        >
+          <div className="mx-auto max-w-4xl space-y-4 pb-20">
+            <div className="flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-2">
+              <div>
+                <h2 className="text-lg font-extrabold">{currentSection.title}</h2>
+                {currentSection.subtitle && (
+                  <p className="text-xs text-[var(--text-secondary)]">{currentSection.subtitle}</p>
+                )}
+              </div>
+              <span className="text-xs text-[var(--text-secondary)]">
+                建议用时 {currentSection.suggestedMinutes} 分钟
+              </span>
+            </div>
+
+            {currentSection.directions && (
+              <div className="rounded-xl bg-[var(--bg-card)] px-3.5 py-2.5 text-xs italic text-[var(--text-secondary)]">
+                {currentSection.directions}
+              </div>
+            )}
+
+            {/* Listening Player Bar for CET-6 */}
+            {currentSection.type === 'listening' && (
+              <ListeningPlayerBar
+                sectionId={currentSection.id}
+                audioUrl={currentSection.audioUrl}
+                segments={currentSection.transcriptSegments}
+                isReviewMode={isReviewMode}
+              />
+            )}
+
+            {/* Cartoon / Picture Prompt Box for Kaoyan Writing Part B */}
+            {currentSection.imageDesc && (
+              <div className="rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/[0.06] p-4">
+                <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  🖼️ 考研英一图画作文（Part B）画面描述还原：
+                </div>
+                {currentSection.imageSvg && (
+                  <div
+                    className="my-3 flex justify-center"
+                    dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }}
+                  />
+                )}
+                <p className="mt-1 text-sm leading-relaxed">{currentSection.imageDesc}</p>
+              </div>
+            )}
+
+            {/* Shared Word Bank / 7-Choose-5 Options Card */}
+            {currentSection.wordBank && currentSection.wordBank.length > 0 && (
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
+                <div className="mb-2 text-xs font-bold text-[var(--text-secondary)] uppercase">
+                  📌 备选词库 / 选项池（已选选项自动半透明防重选，支持点击单词查词）
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {currentSection.wordBank.map((wb) => {
+                    const isUsed = usedMatchKeys.has(wb.key);
+                    return (
+                      <div
+                        key={wb.key}
+                        className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs transition-opacity ${
+                          isUsed ? 'line-through opacity-45' : ''
+                        }`}
+                      >
+                        <b className="mr-1.5 text-blue-600 dark:text-blue-400">[{wb.key}]</b>
+                        <InteractiveParagraph
+                          text={wb.text}
+                          paraIndex={99}
+                          blindMarkedLemmas={blindMarkedSet}
+                          showSentenceXrayButton={false}
+                          fontSizePx={fontSizePx - 2}
+                          onTapWord={(p) => void handleTapWord(p)}
+                        />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Passage Paragraphs + Optional Right-Side Margin Notes Column */}
+            <div className="space-y-3">
+              {currentSection.paragraphs.map((para, pIdx) => (
+                <div
+                  key={pIdx}
+                  ref={(el) => {
+                    paraRefs.current[pIdx] = el;
+                  }}
+                  className="flex items-stretch gap-3"
+                >
+                  <InkAnchorOverlay
+                    paperId={paper.id}
+                    sectionId={currentSection.id}
+                    anchorId={`para-${pIdx}`}
+                    round={currentRound}
+                    currentLayer={isReviewMode ? 'review' : 'exam'}
+                    inkConfig={inkConfig}
+                    strokes={strokesByAnchor[`para-${pIdx}`] || []}
+                    className="flex-1"
+                  >
+                    <InteractiveParagraph
+                      text={para}
+                      paraIndex={pIdx}
+                      blindMarkedLemmas={blindMarkedSet}
+                      isHighlightedEvidence={highlightedParaIdx === pIdx}
+                      showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
+                      fontSizePx={fontSizePx}
+                      onTapWord={(p) => void handleTapWord(p)}
+                      onRequestSentenceXray={(sent) => setXraySentence(sent)}
+                    />
+                  </InkAnchorOverlay>
+
+                  {settings.showMarginNotes && (
+                    <InkAnchorOverlay
+                      paperId={paper.id}
+                      sectionId={currentSection.id}
+                      anchorId={`margin-${pIdx}`}
+                      round={currentRound}
+                      currentLayer={isReviewMode ? 'review' : 'exam'}
+                      inkConfig={inkConfig}
+                      strokes={strokesByAnchor[`margin-${pIdx}`] || []}
+                      className="w-36 shrink-0 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2"
+                    >
+                      <textarea
+                        rows={3}
+                        placeholder={`¶${pIdx + 1} 段意/逻辑手写或简记…`}
+                        value={currentAttempt.marginNotes?.[`para-${pIdx}`] || ''}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          void db.attempts.update(currentAttempt.id, {
+                            marginNotes: {
+                              ...currentAttempt.marginNotes,
+                              [`para-${pIdx}`]: val,
+                            },
+                          });
+                        }}
+                        className="h-full w-full resize-none bg-transparent text-xs leading-snug text-[var(--text-secondary)] placeholder:opacity-50 focus:outline-none"
+                      />
+                    </InkAnchorOverlay>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* DRAGGABLE DIVIDER HANDLE */}
+        <div
+          onPointerDown={() => {
+            draggingSplit.current = true;
+          }}
+          title="左右拖拽调节原文与答题卡宽度比"
+          className="group z-20 flex w-3 cursor-col-resize items-center justify-center bg-[var(--bg-card)] hover:bg-blue-500/20 active:bg-blue-500/30"
+        >
+          <div className="h-12 w-1 rounded-full bg-stone-400/60 group-hover:bg-blue-600" />
+        </div>
+
+        {/* RIGHT PANE: Questions, Answer Sheet, AI Grading & Tutor */}
+        <div
+          style={{ width: `${100 - splitRatio}%` }}
+          className="ipad-scroll h-full bg-[var(--bg-app)] p-5"
+        >
+          <div className="mx-auto max-w-2xl space-y-5 pb-24">
+            {currentSection.questions.map((q) => {
+              const userAns = currentAttempt.userAnswers[q.id] || '';
+              const excluded = currentAttempt.excludedOptions?.[q.id] || [];
+              const isObjective = Boolean(q.options?.length || currentSection.wordBank?.length);
+              const isCorrect =
+                isObjective && userAns.trim().toUpperCase() === q.answer.trim().toUpperCase();
+              const aiFb = currentAttempt.aiFeedbacks?.[q.id];
+              const qErrorTags = currentAttempt.errorTags?.[q.id] || [];
+
+              return (
+                <InkAnchorOverlay
+                  key={q.id}
+                  paperId={paper.id}
+                  sectionId={currentSection.id}
+                  anchorId={`q-${q.id}`}
+                  round={currentRound}
+                  currentLayer={isReviewMode ? 'review' : 'exam'}
+                  inkConfig={inkConfig}
+                  strokes={strokesByAnchor[`q-${q.id}`] || []}
+                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs"
+                >
+                  {/* Question Stem */}
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex-1">
+                      <span className="mr-2 inline-flex items-center justify-center rounded-lg bg-blue-600 px-2 py-0.5 font-mono text-xs font-bold text-white">
+                        #{q.number}
+                      </span>
+                      <span className="text-xs font-medium text-[var(--text-secondary)]">
+                        ({q.score} 分)
+                      </span>
+                      <div className="mt-1.5">
+                        <InteractiveParagraph
+                          text={q.stem}
+                          paraIndex={0}
+                          blindMarkedLemmas={blindMarkedSet}
+                          showSentenceXrayButton={
+                            currentSection.type === 'translation_sentences' &&
+                            (isReviewMode || currentAttempt.mode === 'practice')
+                          }
+                          fontSizePx={fontSizePx - 1}
+                          onTapWord={(p) => void handleTapWord(p)}
+                          onRequestSentenceXray={(sent) => setXraySentence(sent)}
+                        />
+                      </div>
+                    </div>
+
+                    {isReviewMode && isObjective && (
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                          isCorrect
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-red-500/15 text-red-600 dark:text-red-400'
+                        }`}
+                      >
+                        {isCorrect ? (
+                          <>
+                            <CheckCircle2 className="h-4 w-4" /> 正确
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-4 w-4" /> 选 {userAns || '空'} · 正解 {q.answer}
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Multi-round Historical Answer Comparison */}
+                  {isReviewMode && (allMatchingAttempts?.length || 0) > 1 && isObjective && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-[var(--bg-card)] px-2.5 py-1.5 text-[11px]">
+                      <span className="font-bold text-[var(--text-secondary)]">历次对比：</span>
+                      {(allMatchingAttempts || []).map((att) => {
+                        const histAns = att.userAnswers[q.id] || '未填';
+                        const ok = histAns.toUpperCase() === q.answer.toUpperCase();
+                        return (
+                          <span
+                            key={att.id}
+                            className={`rounded px-1.5 py-0.5 font-semibold ${
+                              ok
+                                ? 'bg-emerald-500/15 text-emerald-700'
+                                : 'bg-red-500/15 text-red-600'
+                            }`}
+                          >
+                            第{att.round}刷: {histAns} {ok ? '✓' : '✗'}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Standard A/B/C/D Options */}
+                  {q.options && q.options.length > 0 && (
+                    <div className="mt-3 space-y-2">
+                      {q.options.map((opt) => {
+                        const isSelected = userAns === opt.key;
+                        const isRightOpt = q.answer.trim().toUpperCase() === opt.key;
+                        const isCrossed = excluded.includes(opt.key);
+
+                        let borderCls = 'border-[var(--border-subtle)] bg-[var(--bg-card)]/60';
+                        if (isReviewMode) {
+                          if (isRightOpt) {
+                            borderCls = 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500/40';
+                          } else if (isSelected && !isRightOpt) {
+                            borderCls = 'border-red-500 bg-red-500/15';
+                          }
+                        } else if (isSelected) {
+                          borderCls = 'border-blue-600 bg-blue-600/12 ring-1 ring-blue-600/40';
+                        }
+
+                        return (
+                          <div
+                            key={opt.key}
+                            onClick={() => void handleSelectOption(q.id, opt.key)}
+                            className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 transition-all cursor-pointer ${borderCls} ${
+                              isCrossed && !isReviewMode ? 'opacity-45 line-through' : ''
+                            }`}
+                          >
+                            <div className="flex flex-1 items-start gap-2.5">
+                              <span
+                                className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
+                                  isSelected
+                                    ? 'bg-blue-600 text-white'
+                                    : 'bg-[var(--bg-panel)] border border-[var(--border-subtle)]'
+                                }`}
+                              >
+                                {opt.key}
+                              </span>
+                              <div className="flex-1 text-sm leading-relaxed">{opt.text}</div>
+                            </div>
+
+                            {!isReviewMode && (
+                              <button
+                                type="button"
+                                title="排除此干扰项"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  void handleToggleExcludeOption(q.id, opt.key);
+                                }}
+                                className="rounded-md px-1.5 py-0.5 text-[11px] text-[var(--text-secondary)] hover:bg-stone-500/15"
+                              >
+                                {isCrossed ? '恢复' : '排除'}
+                              </button>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Word Bank / Paragraph Matching Pill Selector (A-G or A-O) */}
+                  {!q.options?.length && currentSection.wordBank && (
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {currentSection.wordBank.map((wb) => {
+                        const isSelected = userAns === wb.key;
+                        const usedElsewhere = !isSelected && usedMatchKeys.has(wb.key);
+                        return (
+                          <button
+                            key={wb.key}
+                            type="button"
+                            onClick={() => void handleSelectOption(q.id, wb.key)}
+                            className={`h-8 min-w-9 rounded-lg border px-2 font-mono text-xs font-bold transition-all ${
+                              isSelected
+                                ? 'border-blue-600 bg-blue-600 text-white'
+                                : usedElsewhere
+                                ? 'border-[var(--border-subtle)] opacity-35'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                            }`}
+                          >
+                            {wb.key}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Subjective Input + Apple Pencil Scribble + Camera Offline OCR */}
+                  {!isObjective && (
+                    <div className="mt-3 space-y-2.5">
+                      <textarea
+                        rows={currentSection.type === 'writing' ? 8 : 4}
+                        placeholder="支持键盘输入、Apple Pencil 系统「随手写 Scribble」直接手写转字，或点击下方「纸质手写拍照 OCR」…"
+                        value={userAns}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          void db.attempts.update(currentAttempt.id, {
+                            userAnswers: { ...currentAttempt.userAnswers, [q.id]: v },
+                          });
+                        }}
+                        className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
+                      />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={ocrLoadingQid === q.id}
+                            onClick={() => void handleSubjectiveOcr(q, 'camera')}
+                            className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold active:scale-95"
+                          >
+                            <Camera className="h-3.5 w-3.5 text-blue-600" />
+                            <span>
+                              {ocrLoadingQid === q.id ? '识别中…' : '纸质手写拍照 → 离线 OCR'}
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            disabled={ocrLoadingQid === q.id}
+                            onClick={() => void handleSubjectiveOcr(q, 'photos')}
+                            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-medium active:scale-95"
+                          >
+                            <ImageIcon className="h-3.5 w-3.5" />
+                            <span>相册选图</span>
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          disabled={gradingQid === q.id}
+                          onClick={() => void handleGradeSubjective(q)}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 disabled:opacity-60"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" />
+                          <span>
+                            {gradingQid === q.id ? 'DeepSeek 阅卷中…' : 'DeepSeek 考纲采分精批'}
+                          </span>
+                        </button>
+                      </div>
+
+                      {/* AI Subjective Grading Report */}
+                      {aiFb && (
+                        <div className="mt-3 space-y-2.5 rounded-xl border border-indigo-500/30 bg-indigo-500/[0.06] p-3.5 text-xs">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300">
+                              🎯 AI 阅卷得分：{aiFb.scoreAwarded} / {aiFb.maxScore} 分
+                            </span>
+                          </div>
+                          <p className="leading-relaxed">{aiFb.summary}</p>
+
+                          {aiFb.rubricHits.length > 0 && (
+                            <div className="space-y-1">
+                              <div className="font-bold text-[var(--text-secondary)]">采分点核验：</div>
+                              {aiFb.rubricHits.map((r, idx) => (
+                                <div key={idx} className="flex items-start gap-1.5">
+                                  <span>{r.hit ? '✅' : '❌'}</span>
+                                  <span>
+                                    <b>{r.point}</b>：{r.comment}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          {aiFb.corrections.length > 0 && (
+                            <div className="space-y-1.5">
+                              <div className="font-bold text-[var(--text-secondary)]">逐句升格修改：</div>
+                              {aiFb.corrections.map((c, idx) => (
+                                <div key={idx} className="rounded-lg bg-[var(--bg-panel)] p-2">
+                                  <div>
+                                    <span className="line-through text-red-500">{c.original}</span>{' '}
+                                    → <b className="text-emerald-600">{c.improved}</b>
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                                    原因：{c.reason}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+
+                          <div className="rounded-lg bg-[var(--bg-panel)] p-2.5">
+                            <div className="font-bold text-emerald-700 dark:text-emerald-300">
+                              🌟 满分背诵范本：
+                            </div>
+                            <div className="mt-1 whitespace-pre-wrap leading-relaxed">
+                              {aiFb.modelAnswer}
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Official Answer, Evidence Jump, Error Reason Tags & AI Tutor (Review Mode) */}
+                  {isReviewMode && (
+                    <div className="mt-3.5 space-y-2.5 border-t border-[var(--border-subtle)] pt-3 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                          ✅ 参考答案：{isObjective ? q.answer : '见下方标准译文/范文'}
+                        </span>
+
+                        {typeof q.evidenceParaIndex === 'number' && (
+                          <button
+                            type="button"
+                            onClick={() => jumpToEvidenceParagraph(q.evidenceParaIndex!)}
+                            className="inline-flex items-center gap-1 rounded-lg bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-800 active:scale-95 dark:text-amber-300"
+                          >
+                            <MapPin className="h-3.5 w-3.5" />
+                            <span>定位至原文第 {q.evidenceParaIndex + 1} 段</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {!isObjective && (
+                        <div className="rounded-xl bg-[var(--bg-card)] p-2.5 leading-relaxed whitespace-pre-wrap">
+                          {q.answer}
+                        </div>
+                      )}
+
+                      <div className="leading-relaxed text-[var(--text-secondary)]">
+                        <b className="text-[var(--text-primary)]">命题解析：</b>
+                        {q.analysis}
+                      </div>
+
+                      {/* Error Reason Tagging */}
+                      {(!isCorrect || !isObjective) && (
+                        <div className="space-y-1.5 pt-1">
+                          <span className="text-[11px] font-bold text-[var(--text-secondary)]">
+                            🏷️ 归档本题错因（自动汇总至学情薄弱雷达）：
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {ERROR_REASON_OPTIONS.map((tag) => {
+                              const active = qErrorTags.includes(tag);
+                              return (
+                                <button
+                                  key={tag}
+                                  type="button"
+                                  onClick={() => void handleToggleErrorTag(q.id, tag)}
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                                    active
+                                      ? 'bg-rose-600 text-white'
+                                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                                  }`}
+                                >
+                                  #{tag}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* DeepSeek Interactive Tutor */}
+                      {isObjective && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setTutorOpenQid((prev) => (prev === q.id ? null : q.id))
+                            }
+                            className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                          >
+                            🤖 没想通？追问 DeepSeek R1 解题逻辑与干扰项陷阱
+                          </button>
+
+                          {tutorOpenQid === q.id && (
+                            <div className="mt-2 space-y-2 rounded-xl border border-blue-500/25 bg-blue-500/[0.05] p-3">
+                              <div className="flex gap-2">
+                                <input
+                                  type="text"
+                                  value={tutorInput}
+                                  onChange={(e) => setTutorInput(e.target.value)}
+                                  placeholder={`例如：为什么我选的 ${userAns || 'B'} 属于过度推理？`}
+                                  className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  disabled={tutorLoading}
+                                  onClick={async () => {
+                                    const qPrompt =
+                                      tutorInput.trim() ||
+                                      `请详细对比为什么选 ${q.answer} 而不选 ${userAns || '其他干扰项'}，指出原文同义替换句。`;
+                                    setTutorLoading(true);
+                                    try {
+                                      const reply = await askReadingTutor({
+                                        passageText: currentSection.paragraphs.join('\n\n'),
+                                        question: q,
+                                        userAnswer: userAns,
+                                        userPrompt: qPrompt,
+                                      });
+                                      setTutorReplies((prev) => ({ ...prev, [q.id]: reply }));
+                                    } catch (err) {
+                                      setTutorReplies((prev) => ({
+                                        ...prev,
+                                        [q.id]:
+                                          err instanceof Error ? err.message : '追问请求失败',
+                                      }));
+                                    } finally {
+                                      setTutorLoading(false);
+                                    }
+                                  }}
+                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white"
+                                >
+                                  <Send className="h-3 w-3" />
+                                  <span>{tutorLoading ? '思考中…' : '提问'}</span>
+                                </button>
+                              </div>
+
+                              {tutorReplies[q.id] && (
+                                <div className="whitespace-pre-wrap rounded-lg bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed">
+                                  {tutorReplies[q.id]}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </InkAnchorOverlay>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Toast Notification */}
+      {toastMsg && (
+        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-stone-900/92 px-4 py-2 text-xs font-semibold text-white shadow-lg">
+          {toastMsg}
+        </div>
+      )}
+
+      {/* Word Detail Popover */}
+      {selectedWordPopup && (
+        <WordDetailPopover
+          word={selectedWordPopup.word}
+          lemma={selectedWordPopup.lemma}
+          sentence={selectedWordPopup.sentence}
+          category={paper.category}
+          sourceLabel={sourceLabel}
+          onClose={() => setSelectedWordPopup(null)}
+        />
+      )}
+
+      {/* Sentence X-Ray Modal */}
+      {xraySentence && (
+        <SentenceXrayModal
+          sentence={xraySentence}
+          sourceLabel={sourceLabel}
+          onClose={() => setXraySentence(null)}
+        />
+      )}
+    </div>
+  );
+};

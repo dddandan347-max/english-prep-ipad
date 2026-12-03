@@ -1,0 +1,152 @@
+import Dexie, { type EntityTable } from 'dexie';
+import type { ExamPaper, ExamAttempt } from '@/types/exam';
+import type { InkStroke } from '@/types/ink';
+import type { ContextAiWordAnalysis, SentenceXrayAnalysis } from '@/types/vocab';
+import type { AnkiQueueItem, AppSettings } from '@/types/anki';
+
+export interface CachedAudioItem {
+  sectionId: string;
+  audioUrl: string;
+  base64DataUrl: string;
+  cachedAt: number;
+}
+
+class EngPrepDatabase extends Dexie {
+  customPapers!: EntityTable<ExamPaper, 'id'>;
+  attempts!: EntityTable<ExamAttempt, 'id'>;
+  inkStrokes!: EntityTable<InkStroke, 'id'>;
+  aiWordCache!: EntityTable<ContextAiWordAnalysis, 'cacheKey'>;
+  sentenceXrayCache!: EntityTable<SentenceXrayAnalysis, 'cacheKey'>;
+  ankiQueue!: EntityTable<AnkiQueueItem, 'id'>;
+  settings!: EntityTable<AppSettings, 'id'>;
+  cachedAudios!: EntityTable<CachedAudioItem, 'sectionId'>;
+
+  constructor() {
+    super('EngPrepProDB_v1');
+    this.version(1).stores({
+      customPapers: 'id, category, year',
+      attempts: 'id, paperId, sectionId, round, status, startedAt',
+      inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+      aiWordCache: 'cacheKey, lemma, createdAt',
+      sentenceXrayCache: 'cacheKey, createdAt',
+      ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+      settings: 'id',
+      cachedAudios: 'sectionId, cachedAt',
+    });
+  }
+}
+
+export const db = new EngPrepDatabase();
+
+export const DEFAULT_SETTINGS: AppSettings = {
+  id: 'singleton',
+  deepseekApiKey: '',
+  deepseekBaseUrl: 'https://api.deepseek.com',
+  fastModel: 'deepseek-chat',
+  reasoningModel: 'deepseek-reasoner',
+  paperTheme: 'warm',
+  fontSizeScale: 1.0,
+  splitRatio: 56,
+  showMarginNotes: true,
+  ankiKaoyanVocabDeck: '考研英语一::阅读词汇',
+  ankiKaoyanSentenceDeck: '考研英语一::长难句与翻译',
+  ankiCet6VocabDeck: '英语六级::核心词汇',
+  ankiProfileName: '',
+  pronunciationAccent: 'us',
+};
+
+export async function getAppSettings(): Promise<AppSettings> {
+  const existing = await db.settings.get('singleton');
+  if (existing) {
+    return { ...DEFAULT_SETTINGS, ...existing };
+  }
+  await db.settings.put(DEFAULT_SETTINGS);
+  return DEFAULT_SETTINGS;
+}
+
+export async function updateAppSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+  const current = await getAppSettings();
+  const updated = { ...current, ...patch, id: 'singleton' as const };
+  await db.settings.put(updated);
+  return updated;
+}
+
+export async function exportFullBackupJson(): Promise<string> {
+  const [
+    customPapers,
+    attempts,
+    inkStrokes,
+    aiWordCache,
+    sentenceXrayCache,
+    ankiQueue,
+    settings,
+  ] = await Promise.all([
+    db.customPapers.toArray(),
+    db.attempts.toArray(),
+    db.inkStrokes.toArray(),
+    db.aiWordCache.toArray(),
+    db.sentenceXrayCache.toArray(),
+    db.ankiQueue.toArray(),
+    db.settings.toArray(),
+  ]);
+
+  return JSON.stringify(
+    {
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      app: 'EngPrepPro',
+      data: {
+        customPapers,
+        attempts,
+        inkStrokes,
+        aiWordCache,
+        sentenceXrayCache,
+        ankiQueue,
+        settings,
+      },
+    },
+    null,
+    2
+  );
+}
+
+export async function importFullBackupJson(jsonText: string): Promise<{
+  attemptsCount: number;
+  strokesCount: number;
+  ankiCount: number;
+}> {
+  const parsed = JSON.parse(jsonText);
+  const d = parsed?.data;
+  if (!d) {
+    throw new Error('备份文件格式无效，缺少 data 字段');
+  }
+
+  await db.transaction(
+    'rw',
+    [
+      db.customPapers,
+      db.attempts,
+      db.inkStrokes,
+      db.aiWordCache,
+      db.sentenceXrayCache,
+      db.ankiQueue,
+      db.settings,
+    ],
+    async () => {
+      if (Array.isArray(d.customPapers)) await db.customPapers.bulkPut(d.customPapers);
+      if (Array.isArray(d.attempts)) await db.attempts.bulkPut(d.attempts);
+      if (Array.isArray(d.inkStrokes)) await db.inkStrokes.bulkPut(d.inkStrokes);
+      if (Array.isArray(d.aiWordCache)) await db.aiWordCache.bulkPut(d.aiWordCache);
+      if (Array.isArray(d.sentenceXrayCache))
+        await db.sentenceXrayCache.bulkPut(d.sentenceXrayCache);
+      if (Array.isArray(d.ankiQueue)) await db.ankiQueue.bulkPut(d.ankiQueue);
+      if (Array.isArray(d.settings)) await db.settings.bulkPut(d.settings);
+    }
+  );
+
+  return {
+    attemptsCount: d.attempts?.length || 0,
+    strokesCount: d.inkStrokes?.length || 0,
+    ankiCount: d.ankiQueue?.length || 0,
+  };
+}
