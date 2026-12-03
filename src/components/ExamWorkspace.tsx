@@ -147,6 +147,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     color: '#1d4ed8',
     size: 3.2,
     allowTouchOrMouseDraw: false,
+    scribbleToErase: true,
     showExamLayer: true,
     showReviewLayer: true,
   });
@@ -778,6 +779,20 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <Eraser className="h-3.5 w-3.5" /> 橡皮
           </button>
 
+          {/* Scribble-to-Erase Toggle */}
+          <button
+            type="button"
+            title="苹果备忘录风格：不用切橡皮，在写错的字线上快速来回涂抹 3 下即可直接擦除"
+            onClick={() => setInkConfig((c) => ({ ...c, scribbleToErase: !c.scribbleToErase }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
+              inkConfig.scribbleToErase
+                ? 'bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <span>✨ 涂抹擦除</span>
+          </button>
+
           {/* Undo */}
           <button
             type="button"
@@ -994,6 +1009,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               currentLayer={isReviewMode ? 'review' : 'exam'}
               inkConfig={inkConfig}
               strokes={strokesByAnchor['passage-sheet'] || []}
+              onScribbleErased={(cnt) => showToast(`🧽 涂抹擦除了 ${cnt} 笔标注`)}
               className="rounded-2xl py-2"
             >
               <div className="space-y-5">
@@ -1063,6 +1079,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             currentLayer={isReviewMode ? 'review' : 'exam'}
             inkConfig={inkConfig}
             strokes={strokesByAnchor['questions-sheet'] || []}
+            onScribbleErased={(cnt) => showToast(`🧽 涂抹擦除了 ${cnt} 笔标注`)}
             className="mx-auto max-w-2xl pb-24"
           >
           <div className="space-y-5">
