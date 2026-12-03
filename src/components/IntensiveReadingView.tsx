@@ -21,7 +21,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
-import { db, getAppSettings } from '@/db/database';
+import { db, getAppSettings, updateAppSettings } from '@/db/database';
 import { cleanWordToken, splitParagraphIntoSentences } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
@@ -31,7 +31,12 @@ import {
   generatePassageLogicSkeleton,
   imitateSentenceWithAi,
 } from '@/services/deepseekService';
-import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
+import {
+  EDGE_TTS_VOICES,
+  playSentencePronunciation,
+  prefetchSentencePronunciation,
+  stopAllSpeech,
+} from '@/services/speechService';
 import type { ExamCategory, ExamSection } from '@/types/exam';
 import type { SentenceImitationResult, SentenceMasteryRecord } from '@/types/vocab';
 
@@ -134,6 +139,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   const [seqRepeatPerSent, setSeqRepeatPerSent] = useState<1 | 2>(1);
   const seqCancelRef = useRef(false);
   const sentenceCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const appSettings = useLiveQuery(() => getAppSettings(), [], undefined);
 
   const parsedParagraphs = useMemo(() => {
     return section.paragraphs
@@ -162,25 +168,9 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     };
   }, [section.id]);
 
-  const speakSingleUtterance = async (text: string, rate: number): Promise<void> => {
-    if (!('speechSynthesis' in window)) return;
-    const settings = await getAppSettings();
-    const clean = text.replace(/\[\d+\]|\(\d+\)/g, '').trim();
-    if (!clean) return;
-    return new Promise((resolve) => {
-      window.speechSynthesis.cancel();
-      const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = settings.pronunciationAccent === 'uk' ? 'en-GB' : 'en-US';
-      utter.rate = rate;
-      utter.onend = () => resolve();
-      utter.onerror = () => resolve();
-      window.speechSynthesis.speak(utter);
-    });
-  };
-
   const startSequentialListening = async (startFromIdx: number) => {
-    if (!('speechSynthesis' in window) || flatSentences.length === 0) {
-      onToast('当前浏览器不支持语音朗读引擎');
+    if (flatSentences.length === 0) {
+      onToast('当前段落暂无可朗读的英文句子');
       return;
     }
     seqCancelRef.current = false;
@@ -196,9 +186,15 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
         cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
 
+      // Prefetch next sentence neural audio in background so transitions are gapless
+      const nextItem = flatSentences[i + 1];
+      if (nextItem) {
+        void prefetchSentencePronunciation(nextItem.sentence, seqRate);
+      }
+
       for (let rep = 0; rep < seqRepeatPerSent; rep++) {
         if (seqCancelRef.current) break;
-        await speakSingleUtterance(item.sentence, seqRate);
+        await playSentencePronunciation(item.sentence, seqRate);
       }
     }
 
@@ -318,7 +314,9 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
       return;
     }
     setSpeakingKey(sKey);
-    void playSentencePronunciation(sentence, rate);
+    void playSentencePronunciation(sentence, rate).finally(() => {
+      setSpeakingKey((prev) => (prev === sKey ? null : prev));
+    });
   };
 
   return (
@@ -441,6 +439,21 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
           >
             {seqRate}x
           </button>
+
+          <select
+            aria-label="选择精读朗读音色"
+            value={appSettings?.ttsVoice || 'auto'}
+            onChange={(e) => {
+              void updateAppSettings({ ttsVoice: e.target.value });
+            }}
+            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-medium"
+          >
+            {EDGE_TTS_VOICES.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </select>
 
           {seqPlaying && flatSentences[seqIndex] && (
             <span className="font-mono text-[11px] text-blue-600">

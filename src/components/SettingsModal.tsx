@@ -4,6 +4,7 @@ import { shareOrDownloadFile } from '@/services/fileShare';
 import type { AppSettings } from '@/types/anki';
 import { exportFullBackupJson, importFullBackupJson } from '@/db/database';
 import { callDeepSeekChat } from '@/services/deepseekService';
+import { EDGE_TTS_VOICES } from '@/services/speechService';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -239,6 +240,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block font-semibold text-[var(--text-secondary)]">
+                  精读朗读人声（Edge 神经网络音色）
+                </label>
+                <select
+                  value={form.ttsVoice || 'auto'}
+                  onChange={(e) => setForm({ ...form, ttsVoice: e.target.value })}
+                  className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs font-medium"
+                >
+                  {EDGE_TTS_VOICES.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </section>

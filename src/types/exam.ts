@@ -54,6 +54,7 @@ export interface ExamSection {
   paragraphs: string[];     // Clean English/Chinese source paragraphs (use [1]..[20] or (46)..(50) markers)
   wordBank?: OptionItem[];  // Shared options for banked_cloze (A-O) or 7-choose-5 (A-G)
   audioUrl?: string;        // Remote MP3 URL for CET-6 listening (downloaded on-demand)
+  hqAudioUrl?: string;      // Optional 192kbps original exam recording URL (e.g. 0609x/CET46-Resources)
   transcriptSegments?: ListeningSegment[];
   imageDesc?: string;       // Cartoon/picture description for Kaoyan Writing Part B
   imageSvg?: string;        // Optional inline illustrative SVG for Kaoyan Part B cartoon prompt

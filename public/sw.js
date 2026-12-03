@@ -1,6 +1,6 @@
 // Offline-first service worker: precache the app shell, then cache every
 // same-origin asset on first use so the built-in question bank works offline.
-const CACHE = 'engprep-v6';
+const CACHE = 'engprep-v7';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './sql-wasm.wasm', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
@@ -21,6 +21,7 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   // HTML: network first so new deployments show up; fall back to cache offline.
   if (req.mode === 'navigate') {

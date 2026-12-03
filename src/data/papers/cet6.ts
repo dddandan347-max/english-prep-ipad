@@ -61,6 +61,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2025_12_1.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2025.12/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2025%E5%B9%B412%E6%9C%88%E5%85%AD%E7%BA%A7%E5%90%AC%E5%8A%9B%E7%AC%AC1%E5%A5%97.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2025-12-1-seg-1",
@@ -1646,6 +1647,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2025_12_2.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2025.12/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2025%E5%B9%B412%E6%9C%88%E5%85%AD%E7%BA%A7%E5%90%AC%E5%8A%9B%E7%AC%AC2%E5%A5%97.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2025-12-2-seg-1",
@@ -3227,6 +3229,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2025_06_1.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2025.06/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2025%E5%B9%B46%E6%9C%88%E5%85%AD%E7%BA%A7%E9%9F%B3%E9%A2%911.MP3",
         "transcriptSegments": [
           {
             "id": "cet6-2025-06-1-seg-1",
@@ -6402,6 +6405,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2024_12_1.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2024.12/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2024%E5%B9%B412%E6%9C%88%E5%85%AD%E7%BA%A7%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%98%E7%AC%AC1%E5%A5%97.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2024-12-1-seg-1",
@@ -7989,6 +7993,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2024_12_2.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2024.12/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2024%E5%B9%B412%E6%9C%88%E5%85%AD%E7%BA%A7%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%98%E7%AC%AC2%E5%A5%97.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2024-12-2-seg-1",
@@ -15896,6 +15901,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2023_06_1.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2023.06/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2023.06%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98%E7%AC%AC1%E5%A5%97%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2023-06-1-seg-1",
@@ -17476,6 +17482,7 @@ export const CET6_PAPERS: ExamPaper[] = [
           "Section C (Questions 16–25): Three lectures or talks. Questions 16 to 18 are based on Recording One; Questions 19 to 21 on Recording Two; Questions 22 to 25 on Recording Three. Submit your attempt to unlock full bilingual sentence-by-sentence audio looping."
         ],
         "audioUrl": "https://cdn.jsdelivr.net/gh/Drhm1224/cet6-all-in-one@main/Audio/cet6_2023_06_2.mp3",
+        "hqAudioUrl": "https://raw.githubusercontent.com/0609x/CET46-Resources/main/%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98/2023.06/%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91/2023.06%E5%85%AD%E7%BA%A7%E7%9C%9F%E9%A2%98%E7%AC%AC2%E5%A5%97%E5%90%AC%E5%8A%9B%E9%9F%B3%E9%A2%91.mp3",
         "transcriptSegments": [
           {
             "id": "cet6-2023-06-2-seg-1",

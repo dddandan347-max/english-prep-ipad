@@ -48,4 +48,5 @@ export interface AppSettings {
   ankiCet6VocabDeck: string;
   ankiProfileName: string;   // Optional profile parameter for AnkiMobile URL Scheme
   pronunciationAccent: 'us' | 'uk';
+  ttsVoice?: string;         // 'auto' or specific Edge Neural voice shortName
 }

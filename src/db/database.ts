@@ -90,6 +90,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ankiCet6VocabDeck: '英语六级::核心词汇',
   ankiProfileName: '',
   pronunciationAccent: 'us',
+  ttsVoice: 'auto',
 };
 
 export async function getAppSettings(): Promise<AppSettings> {

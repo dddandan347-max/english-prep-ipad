@@ -974,6 +974,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <ListeningPlayerBar
                 sectionId={currentSection.id}
                 audioUrl={currentSection.audioUrl}
+                hqAudioUrl={currentSection.hqAudioUrl}
                 segments={currentSection.transcriptSegments}
                 isReviewMode={isReviewMode}
               />

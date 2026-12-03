@@ -7,3 +7,4 @@ sidestore-tools/
 .DS_Store
 .env
 .env.local
+.cache/

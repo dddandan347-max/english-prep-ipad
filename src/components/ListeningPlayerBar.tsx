@@ -1,22 +1,54 @@
-import React, { useRef, useState, useEffect } from 'react';
-import { Play, Pause, Download, Repeat, Eye, EyeOff, CheckCircle2 } from 'lucide-react';
+import React, { useRef, useState, useEffect, useMemo } from 'react';
+import Hls from 'hls.js';
+import {
+  Play,
+  Pause,
+  Download,
+  Repeat,
+  Eye,
+  EyeOff,
+  CheckCircle2,
+  Sparkles,
+  AlertCircle,
+} from 'lucide-react';
 import { db } from '@/db/database';
 import type { ListeningSegment } from '@/types/exam';
 
 interface ListeningPlayerBarProps {
   sectionId: string;
   audioUrl?: string;
+  hqAudioUrl?: string;
   segments?: ListeningSegment[];
   isReviewMode: boolean;
+}
+
+function normalizeRawGithubUrl(url: string): string {
+  const match = /^https:\/\/cdn\.jsdelivr\.net\/gh\/([^/]+)\/([^@]+)@([^/]+)\/(.+)$/.exec(url);
+  if (!match) return url;
+  return `https://raw.githubusercontent.com/${match[1]}/${match[2]}/${match[3]}/${match[4]}`;
+}
+
+function buildProxiedAudioUrl(primaryUrl: string, fallbackUrl?: string): string {
+  if (!primaryUrl || primaryUrl.endsWith('.m3u8') || primaryUrl.startsWith('data:')) {
+    return primaryUrl;
+  }
+  const normalizedPrimary = normalizeRawGithubUrl(primaryUrl);
+  const params = new URLSearchParams({ url: normalizedPrimary });
+  if (fallbackUrl && !fallbackUrl.endsWith('.m3u8')) {
+    params.set('fallback', normalizeRawGithubUrl(fallbackUrl));
+  }
+  return `./api/cet6-audio?${params.toString()}`;
 }
 
 export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   sectionId,
   audioUrl,
+  hqAudioUrl,
   segments = [],
   isReviewMode,
 }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
+  const hlsRef = useRef<Hls | null>(null);
   const [playing, setPlaying] = useState(false);
   const [rate, setRate] = useState(1.0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -26,20 +58,103 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   const [loopSegId, setLoopSegId] = useState<string | null>(null);
   const [showEnSub, setShowEnSub] = useState(true);
   const [showZhSub, setShowZhSub] = useState(true);
+  const [preferHq, setPreferHq] = useState(true);
+  const [proxyFailed, setProxyFailed] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setLoopSegId(null);
+    setProxyFailed(false);
+    setLoadError(null);
+    setCachedSrc(null);
     void db.cachedAudios.get(sectionId).then((rec) => {
       if (rec?.base64DataUrl) setCachedSrc(rec.base64DataUrl);
     });
   }, [sectionId]);
 
-  const effectiveSrc = cachedSrc || audioUrl || '';
+  const activeRemoteUrl = useMemo(() => {
+    if (hqAudioUrl && preferHq) return hqAudioUrl;
+    return audioUrl || hqAudioUrl || '';
+  }, [audioUrl, hqAudioUrl, preferHq]);
+
+  const effectiveSrc = useMemo(() => {
+    if (cachedSrc) return cachedSrc;
+    if (!activeRemoteUrl) return '';
+    if (activeRemoteUrl.endsWith('.m3u8') || proxyFailed) {
+      return activeRemoteUrl;
+    }
+    const fallback = activeRemoteUrl === hqAudioUrl ? audioUrl : undefined;
+    return buildProxiedAudioUrl(activeRemoteUrl, fallback);
+  }, [cachedSrc, activeRemoteUrl, hqAudioUrl, audioUrl, proxyFailed]);
+
+  useEffect(() => {
+    const el = audioRef.current;
+    if (!el) return;
+
+    if (hlsRef.current) {
+      hlsRef.current.destroy();
+      hlsRef.current = null;
+    }
+
+    setLoadError(null);
+    if (!effectiveSrc) {
+      el.removeAttribute('src');
+      el.load();
+      return;
+    }
+
+    if (effectiveSrc.endsWith('.m3u8') && !el.canPlayType('application/vnd.apple.mpegurl')) {
+      if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: true });
+        hlsRef.current = hls;
+        hls.loadSource(effectiveSrc);
+        hls.attachMedia(el);
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+          if (data.fatal) {
+            setLoadError('当前流媒体音源暂不可用，可点击右侧「导入本地 MP3」');
+            setPlaying(false);
+          }
+        });
+      } else {
+        setLoadError('当前浏览器不支持 HLS (.m3u8) 音频，请用 iPad Safari 或导入本地 MP3');
+      }
+      return () => {
+        if (hlsRef.current) {
+          hlsRef.current.destroy();
+          hlsRef.current = null;
+        }
+      };
+    }
+
+    el.src = effectiveSrc;
+    el.playbackRate = rate;
+  }, [effectiveSrc]);
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = rate;
+    }
+  }, [rate]);
 
   const handleDownloadOffline = async () => {
-    if (!audioUrl) return;
+    if (!activeRemoteUrl || activeRemoteUrl.endsWith('.m3u8')) {
+      alert('HLS 流媒体套题暂不支持一键离线保存，可直接使用「导入本地 MP3」');
+      return;
+    }
     setDownloading(true);
+    setLoadError(null);
     try {
-      const resp = await fetch(audioUrl);
+      const fetchTarget = proxyFailed
+        ? activeRemoteUrl
+        : buildProxiedAudioUrl(
+            activeRemoteUrl,
+            activeRemoteUrl === hqAudioUrl ? audioUrl : undefined
+          );
+      const resp = await fetch(fetchTarget);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const blob = await resp.blob();
       const dataUrl = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
@@ -49,13 +164,13 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       });
       await db.cachedAudios.put({
         sectionId,
-        audioUrl,
+        audioUrl: activeRemoteUrl,
         base64DataUrl: dataUrl,
         cachedAt: Date.now(),
       });
       setCachedSrc(dataUrl);
     } catch {
-      alert('当前音频源暂无法下载，也可在设置或导入中绑定本地音频文件');
+      alert('当前音频源暂无法下载，也可点击右侧「导入本地 MP3」绑定音频文件');
     } finally {
       setDownloading(false);
     }
@@ -78,6 +193,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
           cachedAt: Date.now(),
         });
         setCachedSrc(dataUrl);
+        setLoadError(null);
       };
       reader.readAsDataURL(file);
     };
@@ -92,10 +208,13 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       setPlaying(false);
     } else {
       try {
+        el.playbackRate = rate;
         await el.play();
         setPlaying(true);
+        setLoadError(null);
       } catch {
         setPlaying(false);
+        setLoadError('音频加载中或源异常，可稍候重试、切换音源或导入本地 MP3');
       }
     }
   };
@@ -127,6 +246,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     }
     if (el && effectiveSrc) {
       el.currentTime = seg.startSec;
+      el.playbackRate = rate;
       void el.play();
       setPlaying(true);
     }
@@ -142,10 +262,24 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
       <audio
         ref={audioRef}
-        src={effectiveSrc || undefined}
+        preload="metadata"
         onTimeUpdate={handleTimeUpdate}
-        onLoadedMetadata={() => setDuration(audioRef.current?.duration || 0)}
+        onLoadedMetadata={() => {
+          const el = audioRef.current;
+          if (!el) return;
+          setDuration(el.duration || 0);
+          el.playbackRate = rate;
+          setLoadError(null);
+        }}
         onEnded={() => setPlaying(false)}
+        onError={() => {
+          if (!proxyFailed && !cachedSrc && activeRemoteUrl && !activeRemoteUrl.endsWith('.m3u8')) {
+            setProxyFailed(true);
+            return;
+          }
+          setPlaying(false);
+          setLoadError('音频加载失败，可点击「切换音源」或「导入本地 MP3」');
+        }}
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -170,6 +304,26 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
           >
             {rate}x
           </button>
+
+          {hqAudioUrl && audioUrl && !cachedSrc && (
+            <button
+              type="button"
+              onClick={() => {
+                setPlaying(false);
+                setProxyFailed(false);
+                setPreferHq((v) => !v);
+              }}
+              title="切换 192kbps 高清真题原声 / 轻量压缩对轴版"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                preferHq
+                  ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Sparkles className="h-3 w-3" />
+              <span>{preferHq ? '高清原声 (192k)' : '轻量压缩源'}</span>
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-2">
@@ -177,7 +331,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
               <CheckCircle2 className="h-3.5 w-3.5" /> 已离线缓存本套音频
             </span>
-          ) : audioUrl ? (
+          ) : activeRemoteUrl && !activeRemoteUrl.endsWith('.m3u8') ? (
             <button
               type="button"
               disabled={downloading}
@@ -198,6 +352,13 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
           </button>
         </div>
       </div>
+
+      {loadError && (
+        <div className="flex items-center gap-1.5 rounded-xl bg-amber-500/12 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{loadError}</span>
+        </div>
+      )}
 
       {effectiveSrc && (
         <input
