@@ -1,8 +1,6 @@
 import React, { useState } from 'react';
 import { X, Settings, Download, Upload, CheckCircle2, Smartphone } from 'lucide-react';
-import { Capacitor } from '@capacitor/core';
-import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
+import { shareOrDownloadFile } from '@/services/fileShare';
 import type { AppSettings } from '@/types/anki';
 import { exportFullBackupJson, importFullBackupJson } from '@/db/database';
 import { callDeepSeekChat } from '@/services/deepseekService';
@@ -43,27 +41,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
   const handleBackupExport = async () => {
     const json = await exportFullBackupJson();
     const filename = `EngPrepPro_Backup_${new Date().toISOString().slice(0, 10)}.json`;
-    if (Capacitor.isNativePlatform()) {
-      const saved = await Filesystem.writeFile({
-        path: filename,
-        data: json,
-        directory: Directory.Cache,
-        encoding: Encoding.UTF8,
-      });
-      await Share.share({
-        title: '备份研六精读 Pro 全量学习记录与手写笔迹',
-        url: saved.uri,
-        dialogTitle: '存储到「文件 / iCloud Drive」',
-      });
-    } else {
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
-    }
+    const blob = new Blob([json], { type: 'application/json' });
+    await shareOrDownloadFile(blob, filename, '备份研六精读 Pro 全量学习记录与手写笔迹');
     setStatusMsg('✅ 已生成全量备份文件（含刷题快照、Apple Pencil 笔迹与 Anki 卡片库）');
   };
 
@@ -316,7 +295,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
             </div>
           </section>
 
-          {/* Backup & SideStore Resign Info */}
+          {/* Backup & storage info */}
           <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -345,10 +324,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
 
             <div className="rounded-xl border border-blue-500/20 bg-blue-500/[0.06] p-3 text-[11px] leading-relaxed">
               <div className="flex items-center gap-1 font-bold text-blue-700 dark:text-blue-300">
-                <Smartphone className="h-3.5 w-3.5" /> SideStore 每周免电脑自动续签提示：
+                <Smartphone className="h-3.5 w-3.5" /> 数据保存在 iPad 本地：
               </div>
               <p className="mt-0.5 text-[var(--text-secondary)]">
-                在 iPad「快捷指令 → 自动化」设置每周三/周日定时执行：连接 StosVPN → 等待 3 秒 → SideStore「Refresh All Apps」→ 断开 VPN，即可永久在 iPad 本机静默续满 7 天证书，完整脚本见仓库 <code>docs/SIDESTORE_AUTO_RESIGN.md</code>。
+                请用 Safari 打开本站后点「分享 → 添加到主屏幕」，从主屏幕图标进入使用，刷题记录和笔迹会长期保存在本机。清除 Safari 网站数据会删掉这些记录，建议定期「导出备份」到文件 App / iCloud 云盘。
               </p>
             </div>
           </section>

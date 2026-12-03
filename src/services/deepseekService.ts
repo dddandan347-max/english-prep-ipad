@@ -1,4 +1,3 @@
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { db, getAppSettings } from '@/db/database';
 import type { ContextAiWordAnalysis, SentenceXrayAnalysis } from '@/types/vocab';
 import type { ExamCategory, ExamPaper, QuestionItem, SubjectiveFeedback } from '@/types/exam';
@@ -64,28 +63,6 @@ export async function callDeepSeekChat(
     if (options?.jsonMode) {
       bodyPayload.response_format = { type: 'json_object' };
     }
-  }
-
-  if (Capacitor.isNativePlatform()) {
-    const res = await CapacitorHttp.post({
-      url,
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey}`,
-      },
-      data: bodyPayload,
-      connectTimeout: 60000,
-      readTimeout: 120000,
-    });
-    if (res.status < 200 || res.status >= 300) {
-      const errMsg =
-        typeof res.data === 'string'
-          ? res.data
-          : res.data?.error?.message || JSON.stringify(res.data);
-      throw new Error(`DeepSeek 请求失败 (${res.status}): ${errMsg}`);
-    }
-    const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-    return data?.choices?.[0]?.message?.content || '';
   }
 
   const res = await fetch(url, {

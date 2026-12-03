@@ -437,22 +437,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     }, 3200);
   };
 
+  const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
+
   const handleSubjectiveOcr = async (q: QuestionItem, source: 'camera' | 'photos') => {
     setOcrLoadingQid(q.id);
     try {
       const res = await captureAndRecognizeHandwriting(source);
-      if (res.text.trim()) {
-        const prev = currentAttempt.userAnswers[q.id] || '';
-        const merged = prev ? `${prev}\n${res.text}` : res.text;
-        await db.attempts.update(currentAttempt.id, {
-          userAnswers: { ...currentAttempt.userAnswers, [q.id]: merged },
-        });
-        showToast('📷 iOS 本地离线 OCR 识别成功，请核对文字后点击 DeepSeek 批改');
-      } else {
-        showToast('桌面预览模式已读取照片（在 iPad 真机 .ipa 中将自动调用苹果离线 Vision 引擎转文字）');
-      }
+      setPhotoPreviews((prev) => ({ ...prev, [q.id]: res.previewDataUrl }));
+      showToast('📷 照片已显示在下方：长按照片 → 全选 → 拷贝，再粘贴到答题框');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '拍照识别取消或失败');
+      showToast(err instanceof Error ? err.message : '拍照取消或失败');
     } finally {
       setOcrLoadingQid(null);
     }
@@ -1178,7 +1172,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     <div className="mt-3 space-y-2.5">
                       <textarea
                         rows={currentSection.type === 'writing' ? 8 : 4}
-                        placeholder="支持键盘输入、Apple Pencil 系统「随手写 Scribble」直接手写转字，或点击下方「纸质手写拍照 OCR」…"
+                        placeholder="支持键盘输入、Apple Pencil「随手写」直接手写转字；也可以拍纸质答案，长按照片用「实况文本」拷贝文字粘贴到这里…"
                         value={userAns}
                         onChange={(e) => {
                           const v = e.target.value;
@@ -1199,7 +1193,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                           >
                             <Camera className="h-3.5 w-3.5 text-blue-600" />
                             <span>
-                              {ocrLoadingQid === q.id ? '识别中…' : '纸质手写拍照 → 离线 OCR'}
+                              {ocrLoadingQid === q.id ? '打开相机…' : '拍纸质答案'}
                             </span>
                           </button>
 
@@ -1226,6 +1220,33 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                           </span>
                         </button>
                       </div>
+
+                      {photoPreviews[q.id] && (
+                        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2">
+                          <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                            <span>长按照片 → 全选 → 拷贝，再粘贴到上面的答题框</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPhotoPreviews((prev) => {
+                                  const next = { ...prev };
+                                  delete next[q.id];
+                                  return next;
+                                })
+                              }
+                              className="rounded px-1.5 py-0.5 hover:bg-stone-500/15"
+                            >
+                              关闭
+                            </button>
+                          </div>
+                          <img
+                            src={photoPreviews[q.id]}
+                            alt="纸质答案照片"
+                            className="max-h-96 w-full rounded-lg object-contain select-text"
+                            style={{ WebkitUserSelect: 'text', WebkitTouchCallout: 'default' }}
+                          />
+                        </div>
+                      )}
 
                       {/* AI Subjective Grading Report */}
                       {aiFb && (

@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { App as CapApp } from '@capacitor/app';
 import {
   BookOpen,
   GraduationCap,
@@ -59,18 +58,6 @@ export const App: React.FC = () => {
     void getAppSettings().then(setSettings);
   }, []);
 
-  // Listen for x-callback-url returning from iPad AnkiMobile (`engprep://anki-added`)
-  useEffect(() => {
-    const subPromise = CapApp.addListener('appUrlOpen', (event) => {
-      if (event.url?.startsWith('engprep://')) {
-        setCallbackBanner('✅ 已在 iPad AnkiMobile 成功建卡并自动返回！');
-        window.setTimeout(() => setCallbackBanner(null), 2800);
-      }
-    });
-    return () => {
-      void subPromise.then((h) => h.remove());
-    };
-  }, []);
 
   const customPapers = useLiveQuery(() => db.customPapers.toArray(), [], []);
   const allAttempts = useLiveQuery(() => db.attempts.toArray(), [], []);

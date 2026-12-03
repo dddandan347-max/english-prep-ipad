@@ -1,8 +1,6 @@
 import initSqlJs from 'sql.js';
 import JSZip from 'jszip';
-import { Capacitor } from '@capacitor/core';
-import { Filesystem, Directory } from '@capacitor/filesystem';
-import { Share } from '@capacitor/share';
+import { shareOrDownloadFile } from './fileShare';
 import type { AnkiQueueItem } from '@/types/anki';
 import { db, getAppSettings } from '@/db/database';
 
@@ -170,7 +168,7 @@ ${item.pastExamExamplesHtml ? `<div class="ep-sec"><div class="ep-sec-title">�
 
 /**
  * Channel 1: Direct iPadOS AnkiMobile URL Scheme (`anki://x-callback-url/addnote`)
- * Jumps to AnkiMobile, creates the formatted card in 0.3s, and automatically returns via `x-success=engprep://`
+ * Opens AnkiMobile with the formatted card prefilled; swipe back to the web app afterwards.
  */
 export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promise<void> {
   const settings = await getAppSettings();
@@ -189,7 +187,6 @@ export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promi
   if (tagsStr) {
     params.set('tags', tagsStr);
   }
-  params.set('x-success', 'engprep://anki-added');
 
   const schemeUrl = `anki://x-callback-url/addnote?${params.toString()}`;
   await db.ankiQueue.put({ ...item, exportedToAnki: true });
@@ -465,29 +462,8 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
   const dateTag = new Date().toISOString().slice(0, 10);
   const filename = `EngPrep_Anki_${dateTag}_${items.length}cards.apkg`;
 
-  if (Capacitor.isNativePlatform()) {
-    const base64Zip = await zip.generateAsync({ type: 'base64' });
-    const saved = await Filesystem.writeFile({
-      path: filename,
-      data: base64Zip,
-      directory: Directory.Cache,
-    });
-    await Share.share({
-      title: `导入 ${items.length} 张考研/六级真题卡到 Anki`,
-      url: saved.uri,
-      dialogTitle: '选择「Anki」一键批量导入卡片',
-    });
-  } else {
-    const blob = await zip.generateAsync({ type: 'blob' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }
+  const blob = await zip.generateAsync({ type: 'blob', mimeType: 'application/octet-stream' });
+  await shareOrDownloadFile(blob, filename, `导入 ${items.length} 张考研/六级真题卡到 Anki`);
 
   await db.ankiQueue.bulkPut(items.map((it) => ({ ...it, exportedToAnki: true })));
   return { count: items.length, filename };
