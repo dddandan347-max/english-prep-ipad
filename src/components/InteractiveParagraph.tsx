@@ -2,6 +2,7 @@ import React from 'react';
 import { Microscope } from 'lucide-react';
 import { cleanWordToken, splitParagraphIntoSentences } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
+import { isStylusClickBlocked } from './InkAnchorOverlay';
 
 interface InteractiveParagraphProps {
   text: string;
@@ -96,6 +97,7 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                 <span
                   key={tIdx}
                   onClick={(e) => {
+                    if (isStylusClickBlocked(e)) return;
                     e.stopPropagation();
                     const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
                     onTapWord({
@@ -122,6 +124,7 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                 type="button"
                 title="长难句 X 光主干拆解"
                 onClick={(e) => {
+                  if (isStylusClickBlocked(e)) return;
                   e.stopPropagation();
                   onRequestSentenceXray(sentence);
                 }}

@@ -33,7 +33,7 @@ import type {
 } from '@/types/exam';
 import type { AppSettings, AnkiQueueItem } from '@/types/anki';
 import type { InkStroke } from '@/types/ink';
-import { InkAnchorOverlay, type ActiveInkConfig } from './InkAnchorOverlay';
+import { InkAnchorOverlay, isStylusClickBlocked, type ActiveInkConfig } from './InkAnchorOverlay';
 import { InteractiveParagraph } from './InteractiveParagraph';
 import { WordDetailPopover } from './WordDetailPopover';
 import { SentenceXrayModal } from './SentenceXrayModal';
@@ -655,15 +655,27 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
         {/* Apple Pencil Floating Palette */}
         <div className="flex flex-wrap items-center gap-1.5">
-          <span
-            className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${
-              isReviewMode
-                ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+          {/* Pen Drawing On/Off */}
+          <button
+            type="button"
+            title="开启时：Apple Pencil 落笔即写，手指只管滑屏和点词；关闭时：笔也可直接点选项"
+            onClick={() => setInkConfig((c) => ({ ...c, enabled: !c.enabled }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${
+              inkConfig.enabled
+                ? isReviewMode
+                  ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
             }`}
           >
-            {isReviewMode ? '🖊️ 复盘红笔图层' : '✏️ 做题笔迹图层'}
-          </span>
+            <span>
+              {inkConfig.enabled
+                ? isReviewMode
+                  ? '🖊️ 笔:红笔复盘 | 👆 手:滑屏点词'
+                  : '✏️ 笔:批注 | 👆 手:滑屏点词'
+                : '⏸️ 笔已暂停(可点选)'}
+            </span>
+          </button>
 
           {/* Pen Tool */}
           <button
@@ -909,69 +921,56 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               </div>
             )}
 
-            {/* Passage Paragraphs + Optional Right-Side Margin Notes Column */}
-            <div className="space-y-3">
-              {currentSection.paragraphs.map((para, pIdx) => (
-                <div
-                  key={pIdx}
-                  ref={(el) => {
-                    paraRefs.current[pIdx] = el;
-                  }}
-                  className="flex items-stretch gap-3"
-                >
-                  <InkAnchorOverlay
-                    paperId={paper.id}
-                    sectionId={currentSection.id}
-                    anchorId={`para-${pIdx}`}
-                    round={currentRound}
-                    currentLayer={isReviewMode ? 'review' : 'exam'}
-                    inkConfig={inkConfig}
-                    strokes={strokesByAnchor[`para-${pIdx}`] || []}
-                    className="flex-1"
+            {/* Unified Full-Sheet Passage + Pure-Handwriting Margin Pad (drawable between & across paragraphs!) */}
+            <InkAnchorOverlay
+              paperId={paper.id}
+              sectionId={currentSection.id}
+              anchorId="passage-sheet"
+              round={currentRound}
+              currentLayer={isReviewMode ? 'review' : 'exam'}
+              inkConfig={inkConfig}
+              strokes={strokesByAnchor['passage-sheet'] || []}
+              className="rounded-2xl py-2"
+            >
+              <div className="space-y-5">
+                {currentSection.paragraphs.map((para, pIdx) => (
+                  <div
+                    key={pIdx}
+                    ref={(el) => {
+                      paraRefs.current[pIdx] = el;
+                    }}
+                    className="flex items-stretch gap-3"
                   >
-                    <InteractiveParagraph
-                      text={para}
-                      paraIndex={pIdx}
-                      blindMarkedLemmas={blindMarkedSet}
-                      isHighlightedEvidence={highlightedParaIdx === pIdx}
-                      showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
-                      fontSizePx={fontSizePx}
-                      onTapWord={(p) => void handleTapWord(p)}
-                      onRequestSentenceXray={(sent) => setXraySentence(sent)}
-                    />
-                  </InkAnchorOverlay>
-
-                  {settings.showMarginNotes && (
-                    <InkAnchorOverlay
-                      paperId={paper.id}
-                      sectionId={currentSection.id}
-                      anchorId={`margin-${pIdx}`}
-                      round={currentRound}
-                      currentLayer={isReviewMode ? 'review' : 'exam'}
-                      inkConfig={inkConfig}
-                      strokes={strokesByAnchor[`margin-${pIdx}`] || []}
-                      className="w-36 shrink-0 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2"
-                    >
-                      <textarea
-                        rows={3}
-                        placeholder={`¶${pIdx + 1} 段意/逻辑手写或简记…`}
-                        value={currentAttempt.marginNotes?.[`para-${pIdx}`] || ''}
-                        onChange={(e) => {
-                          const val = e.target.value;
-                          void db.attempts.update(currentAttempt.id, {
-                            marginNotes: {
-                              ...currentAttempt.marginNotes,
-                              [`para-${pIdx}`]: val,
-                            },
-                          });
-                        }}
-                        className="h-full w-full resize-none bg-transparent text-xs leading-snug text-[var(--text-secondary)] placeholder:opacity-50 focus:outline-none"
+                    <div className="flex-1">
+                      <InteractiveParagraph
+                        text={para}
+                        paraIndex={pIdx}
+                        blindMarkedLemmas={blindMarkedSet}
+                        isHighlightedEvidence={highlightedParaIdx === pIdx}
+                        showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
+                        fontSizePx={fontSizePx}
+                        onTapWord={(p) => void handleTapWord(p)}
+                        onRequestSentenceXray={(sent) => setXraySentence(sent)}
                       />
-                    </InkAnchorOverlay>
-                  )}
-                </div>
-              ))}
-            </div>
+                    </div>
+
+                    {settings.showMarginNotes && (
+                      <div
+                        className="w-40 shrink-0 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 p-2.5 select-none"
+                        style={{
+                          backgroundImage:
+                            'repeating-linear-gradient(to bottom, transparent, transparent 23px, rgba(120,113,108,0.16) 24px)',
+                        }}
+                      >
+                        <div className="text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/70">
+                          ¶{pIdx + 1} 手写批注区
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </InkAnchorOverlay>
           </div>
         </div>
 
@@ -991,7 +990,17 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           style={{ width: `${100 - splitRatio}%` }}
           className="ipad-scroll h-full bg-[var(--bg-app)] p-5"
         >
-          <div className="mx-auto max-w-2xl space-y-5 pb-24">
+          <InkAnchorOverlay
+            paperId={paper.id}
+            sectionId={currentSection.id}
+            anchorId="questions-sheet"
+            round={currentRound}
+            currentLayer={isReviewMode ? 'review' : 'exam'}
+            inkConfig={inkConfig}
+            strokes={strokesByAnchor['questions-sheet'] || []}
+            className="mx-auto max-w-2xl pb-24"
+          >
+          <div className="space-y-5">
             {currentSection.questions.map((q) => {
               const userAns = currentAttempt.userAnswers[q.id] || '';
               const excluded = currentAttempt.excludedOptions?.[q.id] || [];
@@ -1002,15 +1011,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               const qErrorTags = currentAttempt.errorTags?.[q.id] || [];
 
               return (
-                <InkAnchorOverlay
+                <div
                   key={q.id}
-                  paperId={paper.id}
-                  sectionId={currentSection.id}
-                  anchorId={`q-${q.id}`}
-                  round={currentRound}
-                  currentLayer={isReviewMode ? 'review' : 'exam'}
-                  inkConfig={inkConfig}
-                  strokes={strokesByAnchor[`q-${q.id}`] || []}
                   className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs"
                 >
                   {/* Question Stem */}
@@ -1104,7 +1106,10 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         return (
                           <div
                             key={opt.key}
-                            onClick={() => void handleSelectOption(q.id, opt.key)}
+                            onClick={(e) => {
+                              if (isStylusClickBlocked(e)) return;
+                              void handleSelectOption(q.id, opt.key);
+                            }}
                             className={`flex items-start justify-between gap-2 rounded-xl border p-2.5 transition-all cursor-pointer ${borderCls} ${
                               isCrossed && !isReviewMode ? 'opacity-45 line-through' : ''
                             }`}
@@ -1127,6 +1132,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                                 type="button"
                                 title="排除此干扰项"
                                 onClick={(e) => {
+                                  if (isStylusClickBlocked(e)) return;
                                   e.stopPropagation();
                                   void handleToggleExcludeOption(q.id, opt.key);
                                 }}
@@ -1151,7 +1157,10 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                           <button
                             key={wb.key}
                             type="button"
-                            onClick={() => void handleSelectOption(q.id, wb.key)}
+                            onClick={(e) => {
+                              if (isStylusClickBlocked(e)) return;
+                              void handleSelectOption(q.id, wb.key);
+                            }}
                             className={`h-8 min-w-9 rounded-lg border px-2 font-mono text-xs font-bold transition-all ${
                               isSelected
                                 ? 'border-blue-600 bg-blue-600 text-white'
@@ -1428,10 +1437,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                       )}
                     </div>
                   )}
-                </InkAnchorOverlay>
+                </div>
               );
             })}
           </div>
+          </InkAnchorOverlay>
         </div>
       </div>
 
