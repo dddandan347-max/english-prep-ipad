@@ -58,11 +58,11 @@ interface IntensiveReadingViewProps {
 }
 
 const CLAUSE_COLOR_CLASSES: Record<string, string> = {
-  blue: 'border-blue-500/60 bg-blue-500/10 text-blue-900 dark:text-blue-200',
-  amber: 'border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200',
-  emerald: 'border-emerald-500/60 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
-  purple: 'border-purple-500/60 bg-purple-500/10 text-purple-900 dark:text-purple-200',
-  rose: 'border-rose-500/60 bg-rose-500/10 text-rose-900 dark:text-rose-200',
+  blue: 'border-blue-600 bg-blue-500/15 text-blue-950 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-100',
+  amber: 'border-amber-600 bg-amber-500/15 text-amber-950 dark:border-amber-400 dark:bg-amber-500/20 dark:text-amber-100',
+  emerald: 'border-emerald-600 bg-emerald-500/15 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-500/20 dark:text-emerald-100',
+  purple: 'border-purple-600 bg-purple-500/15 text-purple-950 dark:border-purple-400 dark:bg-purple-500/20 dark:text-purple-100',
+  rose: 'border-rose-600 bg-rose-500/15 text-rose-950 dark:border-rose-400 dark:bg-rose-500/20 dark:text-rose-100',
 };
 
 const LOGIC_ROLE_STYLE: Record<string, string> = {
@@ -373,6 +373,26 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
             <Filter className="h-3.5 w-3.5" />
             <span>{onlyHardFilter ? '仅看卡壳句/出题段' : '全部句子'}</span>
           </button>
+
+          {flatSentences.length > 0 && (() => {
+            let masteredCnt = 0;
+            let hardCnt = 0;
+            for (const s of flatSentences) {
+              const st = masteryMap.get(`${section.id}::${s.key}`);
+              if (st === 'mastered') masteredCnt++;
+              else if (st === 'vocab_hard' || st === 'syntax_hard') hardCnt++;
+            }
+            return (
+              <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold">
+                <span className="text-emerald-700 dark:text-emerald-300">
+                  已吃透 {masteredCnt}/{flatSentences.length}
+                </span>
+                {hardCnt > 0 && (
+                  <span className="text-rose-700 dark:text-rose-300">· 卡壳 {hardCnt}</span>
+                )}
+              </span>
+            );
+          })()}
         </div>
 
         {/* Full-Passage Audio "磨耳朵" Bar */}
@@ -883,7 +903,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                                   className={`rounded-lg border-l-4 px-2.5 py-1.5 ${cls}`}
                                 >
                                   <div className="flex flex-wrap items-baseline gap-1.5">
-                                    <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold">
+                                    <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-stone-900 shadow-2xs dark:bg-black/40 dark:text-stone-100">
                                       {cl.role}
                                     </span>
                                     <span className="font-semibold">{cl.segment}</span>

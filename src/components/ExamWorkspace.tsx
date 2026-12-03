@@ -223,17 +223,51 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     return map;
   }, [sectionStrokes]);
 
-  // Timer tick while attempt is in_progress
+  // Timer tick purely in memory; flush to IndexedDB every 15s + submit/unmount to eliminate 1s write storms
   const [timerPaused, setTimerPaused] = useState(false);
+  const [liveElapsedSec, setLiveElapsedSec] = useState<number>(0);
+  const liveElapsedRef = useRef<number>(0);
+  const activeAttemptRef = useRef<{ id: string; status: string } | null>(null);
+
+  useEffect(() => {
+    if (!currentAttempt) {
+      activeAttemptRef.current = null;
+      return;
+    }
+    const prev = activeAttemptRef.current;
+    if (prev && prev.id !== currentAttempt.id && prev.status === 'in_progress') {
+      void db.attempts.update(prev.id, { elapsedSeconds: liveElapsedRef.current });
+    }
+    activeAttemptRef.current = { id: currentAttempt.id, status: currentAttempt.status };
+    const initialSec = currentAttempt.elapsedSeconds || 0;
+    liveElapsedRef.current = initialSec;
+    setLiveElapsedSec(initialSec);
+  }, [currentAttempt?.id, currentAttempt?.status]);
+
   useEffect(() => {
     if (!currentAttempt || currentAttempt.status !== 'in_progress' || timerPaused) return;
+    const attemptId = currentAttempt.id;
+    let ticksSinceFlush = 0;
+
     const id = window.setInterval(() => {
-      void db.attempts.update(currentAttempt.id, {
-        elapsedSeconds: (currentAttempt.elapsedSeconds || 0) + 1,
-      });
+      if (document.hidden) return;
+      const next = liveElapsedRef.current + 1;
+      liveElapsedRef.current = next;
+      setLiveElapsedSec(next);
+      ticksSinceFlush++;
+      if (ticksSinceFlush >= 15) {
+        ticksSinceFlush = 0;
+        void db.attempts.update(attemptId, { elapsedSeconds: next });
+      }
     }, 1000);
-    return () => window.clearInterval(id);
-  }, [currentAttempt?.id, currentAttempt?.status, currentAttempt?.elapsedSeconds, timerPaused]);
+
+    return () => {
+      window.clearInterval(id);
+      if (ticksSinceFlush > 0) {
+        void db.attempts.update(attemptId, { elapsedSeconds: liveElapsedRef.current });
+      }
+    };
+  }, [currentAttempt?.id, currentAttempt?.status, timerPaused]);
 
   // Split Pane Resize
   const [splitRatio, setSplitRatio] = useState<number>(settings.splitRatio || 56);
@@ -444,6 +478,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     await db.attempts.update(currentAttempt.id, {
       status: 'submitted',
       submittedAt: Date.now(),
+      elapsedSeconds: liveElapsedRef.current,
     });
     setShowSubmitConfirm(false);
     showToast('🎉 已交卷进入批改精读模式！画笔已自动切换为复盘红笔图层');
@@ -621,7 +656,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const targetMinutes = isSingleSectionMode
     ? currentSection.suggestedMinutes
     : paper.durationMinutes;
-  const remainingSec = targetMinutes * 60 - (currentAttempt.elapsedSeconds || 0);
+  const remainingSec = targetMinutes * 60 - liveElapsedSec;
   const fmtClock = (sec: number) => {
     const abs = Math.abs(sec);
     const m = Math.floor(abs / 60);
@@ -644,7 +679,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         <div className="flex items-center gap-2.5">
           <button
             type="button"
-            onClick={onBack}
+            onClick={() => {
+              if (currentAttempt.status === 'in_progress') {
+                void db.attempts.update(currentAttempt.id, {
+                  elapsedSeconds: liveElapsedRef.current,
+                });
+              }
+              onBack();
+            }}
             className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold active:scale-95"
           >
             <ArrowLeft className="h-4 w-4" />
@@ -1348,8 +1390,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                             key={att.id}
                             className={`rounded px-1.5 py-0.5 font-semibold ${
                               ok
-                                ? 'bg-emerald-500/15 text-emerald-700'
-                                : 'bg-red-500/15 text-red-600'
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-red-500/15 text-red-600 dark:text-red-300'
                             }`}
                           >
                             第{att.round}刷: {histAns} {ok ? '✓' : '✗'}
@@ -1859,7 +1901,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     <b>
                       {answeredCount} / {allQs.length}
                     </b>{' '}
-                    题 · 用时 {fmtClock(currentAttempt.elapsedSeconds || 0)}
+                    题 · 用时 {fmtClock(liveElapsedSec)}
                   </p>
                 </div>
               </div>

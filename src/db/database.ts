@@ -138,6 +138,65 @@ export async function reopenAttemptRecord(attemptId: string): Promise<void> {
   });
 }
 
+export async function cleanupEmptyDuplicateAttempts(paperId?: string): Promise<number> {
+  const attempts = paperId
+    ? await db.attempts.where('paperId').equals(paperId).toArray()
+    : await db.attempts.toArray();
+  const strokes = paperId
+    ? await db.inkStrokes.where('paperId').equals(paperId).toArray()
+    : await db.inkStrokes.toArray();
+
+  const strokeScopeRounds = new Set(
+    strokes.map((s) => `${s.paperId}::${s.sectionId}::${s.round}`)
+  );
+  const paperStrokeRounds = new Set(strokes.map((s) => `${s.paperId}::${s.round}`));
+
+  const byScope = new Map<string, ExamAttempt[]>();
+  for (const att of attempts) {
+    const key = `${att.paperId}::${att.sectionId || 'full'}`;
+    const list = byScope.get(key) || [];
+    list.push(att);
+    byScope.set(key, list);
+  }
+
+  const toDelete: string[] = [];
+  for (const list of byScope.values()) {
+    if (list.length <= 1) continue;
+    const sorted = [...list].sort(
+      (a, b) => (b.submittedAt || b.startedAt) - (a.submittedAt || a.startedAt)
+    );
+    const hasNonEmpty = sorted.some((a) => a.status === 'submitted');
+    let keptOneEmpty = hasNonEmpty;
+
+    for (const att of sorted) {
+      if (att.status === 'submitted') continue;
+      const hasAnswers = Object.values(att.userAnswers || {}).some((v) => Boolean(v?.trim()));
+      const hasMarks = (att.blindMarkedWords?.length || 0) > 0;
+      const hasFeedbacks = Object.keys(att.aiFeedbacks || {}).length > 0;
+      const hasNotes = Object.values(att.marginNotes || {}).some((v) => Boolean(v?.trim()));
+      const hasTime = (att.elapsedSeconds || 0) >= 20;
+      const hasStrokes = att.sectionId
+        ? strokeScopeRounds.has(`${att.paperId}::${att.sectionId}::${att.round}`)
+        : paperStrokeRounds.has(`${att.paperId}::${att.round}`);
+
+      const isEmptyDraft =
+        !hasAnswers && !hasMarks && !hasFeedbacks && !hasNotes && !hasTime && !hasStrokes;
+      if (!isEmptyDraft) continue;
+
+      if (!keptOneEmpty) {
+        keptOneEmpty = true;
+      } else {
+        toDelete.push(att.id);
+      }
+    }
+  }
+
+  if (toDelete.length > 0) {
+    await db.attempts.bulkDelete(toDelete);
+  }
+  return toDelete.length;
+}
+
 export async function exportFullBackupJson(): Promise<string> {
   const [
     customPapers,

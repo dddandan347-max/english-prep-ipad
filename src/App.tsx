@@ -23,6 +23,7 @@ import {
   getAppSettings,
   updateAppSettings,
   deleteAttemptWithStrokes,
+  cleanupEmptyDuplicateAttempts,
 } from './db/database';
 import type { ExamAttempt, ExamCategory, ExamPaper, SectionType } from './types/exam';
 import type { AppSettings } from './types/anki';
@@ -73,6 +74,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void getAppSettings().then(setSettings);
+    void cleanupEmptyDuplicateAttempts();
   }, []);
 
 
@@ -464,7 +466,14 @@ export const App: React.FC = () => {
         <AnalyticsModal
           papers={allPapers}
           onClose={() => setShowAnalytics(false)}
-          onJumpToAttempt={(paperId, sectionId) => setActiveSession({ paperId, sectionId })}
+          onJumpToAttempt={(paperId, sectionId, attemptId) =>
+            setActiveSession({
+              paperId,
+              sectionId,
+              attemptId,
+              viewMode: 'review_notes',
+            })
+          }
         />
       )}
       {showImport && (
@@ -494,13 +503,33 @@ export const App: React.FC = () => {
                   <h3 className="text-sm font-extrabold">📋 刷题记录与复习版入口</h3>
                   <p className="text-xs text-[var(--text-secondary)]">{targetPaper.title}</p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setHistoryPaperId(null)}
-                  className="rounded-lg p-1.5 hover:bg-stone-500/15"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+                <div className="flex items-center gap-2">
+                  {list.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void cleanupEmptyDuplicateAttempts(targetPaper.id).then((removed) => {
+                          setCallbackBanner(
+                            removed > 0
+                              ? `🧹 已清理 ${removed} 条空白重复记录`
+                              : '当前没有多余的空白重复记录'
+                          );
+                          window.setTimeout(() => setCallbackBanner(null), 2600);
+                        });
+                      }}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold hover:border-blue-500"
+                    >
+                      🧹 清理空记录
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setHistoryPaperId(null)}
+                    className="rounded-lg p-1.5 hover:bg-stone-500/15"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
               </div>
 
               <div className="ipad-scroll flex-1 space-y-2.5 p-4">

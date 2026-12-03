@@ -7,7 +7,7 @@ import type { ExamPaper, ErrorReasonTag } from '@/types/exam';
 interface AnalyticsModalProps {
   papers: ExamPaper[];
   onClose: () => void;
-  onJumpToAttempt: (paperId: string, sectionId?: string) => void;
+  onJumpToAttempt: (paperId: string, sectionId?: string, attemptId?: string) => void;
 }
 
 export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
@@ -31,6 +31,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       paperTitle: string;
       paperId: string;
       sectionId?: string;
+      attemptId: string;
       qNumber: number;
       stem: string;
       userAns: string;
@@ -64,6 +65,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 paperTitle: `${paper.year} ${paper.category === 'kaoyan1' ? '考研英一' : '六级'} · ${sec.title}`,
                 paperId: paper.id,
                 sectionId: att.sectionId,
+                attemptId: att.id,
                 qNumber: q.number,
                 stem: q.stem,
                 userAns: u || '未答',
@@ -203,7 +205,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     key={idx}
                     onClick={() => {
                       onClose();
-                      onJumpToAttempt(wr.paperId, wr.sectionId);
+                      onJumpToAttempt(wr.paperId, wr.sectionId, wr.attemptId);
                     }}
                     className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 text-xs cursor-pointer hover:border-blue-500"
                   >
