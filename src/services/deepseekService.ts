@@ -3,6 +3,7 @@ import type {
   ContextAiWordAnalysis,
   SentenceXrayAnalysis,
   IntensiveSentenceNote,
+  SentenceClausePart,
   SynonymPairExtraction,
   PassageLogicSkeleton,
   SentenceImitationResult,
@@ -379,7 +380,7 @@ export async function generateParagraphIntensiveNotes(params: {
   const examName = category === 'kaoyan1' ? '考研英语（一）' : '大学英语六级';
   const numbered = sentences.map((s, idx) => `[${idx}] ${s}`).join('\n');
 
-  const prompt = `你是${examName}精读名师。请对下面这一段中的每一句进行逐句精读拆解，帮助考生真正吃透长难句、熟词僻义与行文逻辑。严格返回 JSON 对象：
+  const prompt = `你是${examName}精读与长难句名师。请对下面这一段中的每一句进行【语法结构色块切分 + 主干提取 + 地道译文 + 考点提点】，让译文与句子结构一目了然。严格返回 JSON 对象：
 
 段落（共 ${sentences.length} 句）：
 ${numbered}
@@ -390,9 +391,17 @@ ${numbered}
     {
       "idx": 0,
       "logicRole": "从【段落主旨 / 转折态度 / 例证细节 / 因果结论 / 引用观点 / 背景引入】中选一个",
-      "mainTrunk": "用中文标出核心英文主谓宾主干，例如：The study found (that)...（25字以内）",
+      "mainTrunk": "提取出的英文主谓宾核心主干 + 一句话中文主干意（30字以内）",
       "translation": "整句准确地道的中文精译",
-      "highlights": "点明本句最值得注意的1-2个熟词僻义、核心固定搭配或语法切分难点（50字以内）"
+      "highlights": "点明本句最值得注意的1-2个熟词僻义、核心固定搭配或易错陷阱（50字以内）",
+      "clauses": [
+        {
+          "segment": "按原句顺序切分出的英文连续片段",
+          "role": "如：核心主干 / 定语从句 / 状语从句 / 同位语 / 非谓语修饰 / 插入语",
+          "color": "从 blue(主干), amber(定语/同位语), emerald(状语), purple(非谓语/介词短语), rose(并列/转折/插入语) 选一",
+          "explanation": "简短说明该块修饰谁或起什么作用（18字以内）"
+        }
+      ]
     }
   ]
 }`;
@@ -412,6 +421,7 @@ ${numbered}
       mainTrunk: string;
       translation: string;
       highlights: string;
+      clauses?: SentenceClausePart[];
     }[];
   }>(raw);
 
@@ -427,22 +437,74 @@ ${numbered}
       mainTrunk: n.mainTrunk || '',
       translation: n.translation || '',
       highlights: n.highlights || '',
+      clauses: Array.isArray(n.clauses) ? n.clauses : [],
     };
   }
 
-  // Merge into IndexedDB cache cleanly
-  const existing = await db.intensiveCache.get(sectionId);
-  const merged = {
-    ...(existing?.notesBySentenceKey || {}),
-    ...result,
-  };
-  await db.intensiveCache.put({
-    sectionId,
-    notesBySentenceKey: merged,
-    updatedAt: Date.now(),
+  // Atomic read-merge-write so parallel paragraph jobs never overwrite each other
+  await db.transaction('rw', db.intensiveCache, async () => {
+    const existing = await db.intensiveCache.get(sectionId);
+    const merged = {
+      ...(existing?.notesBySentenceKey || {}),
+      ...result,
+    };
+    await db.intensiveCache.put({
+      sectionId,
+      notesBySentenceKey: merged,
+      updatedAt: Date.now(),
+    });
   });
 
   return result;
+}
+
+export async function generateFullPassageDeepBreakdown(params: {
+  sectionId: string;
+  paragraphs: string[];
+  parsedParagraphs: { pIdx: number; sentences: string[] }[];
+  category: ExamCategory;
+  existingNotes: Record<string, IntensiveSentenceNote>;
+  onProgress?: (msg: string) => void;
+}): Promise<void> {
+  const { sectionId, paragraphs, parsedParagraphs, category, existingNotes, onProgress } = params;
+
+  const pendingParas = parsedParagraphs.filter((p) =>
+    p.sentences.some((_, sIdx) => {
+      const note = existingNotes[`${p.pIdx}-${sIdx}`];
+      return !note || !note.clauses || note.clauses.length === 0;
+    })
+  );
+
+  let doneCount = 0;
+  const totalSteps = pendingParas.length + 1;
+  onProgress?.(`正在并行精拆全篇结构与 ${pendingParas.length} 个段落…`);
+
+  const skeletonTask = generatePassageLogicSkeleton({
+    sectionId,
+    paragraphs,
+    category,
+  }).then(() => {
+    doneCount++;
+    onProgress?.(`已完成逻辑骨架图 (${doneCount}/${totalSteps})…`);
+  });
+
+  // Concurrency-limited worker pool (3 at a time) for all paragraphs
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(3, Math.max(1, pendingParas.length)) }, async () => {
+    while (cursor < pendingParas.length) {
+      const target = pendingParas[cursor++];
+      await generateParagraphIntensiveNotes({
+        sectionId,
+        paraIndex: target.pIdx,
+        sentences: target.sentences,
+        category,
+      });
+      doneCount++;
+      onProgress?.(`已精拆 ${doneCount}/${totalSteps} 个模块…`);
+    }
+  });
+
+  await Promise.all([skeletonTask, ...workers]);
 }
 
 export async function extractQuestionSynonyms(params: {

@@ -27,6 +27,7 @@ import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
 import {
   generateParagraphIntensiveNotes,
+  generateFullPassageDeepBreakdown,
   generatePassageLogicSkeleton,
   imitateSentenceWithAi,
 } from '@/services/deepseekService';
@@ -50,6 +51,14 @@ interface IntensiveReadingViewProps {
   onRequestSentenceXray: (sentence: string) => void;
   onToast: (msg: string) => void;
 }
+
+const CLAUSE_COLOR_CLASSES: Record<string, string> = {
+  blue: 'border-blue-500/60 bg-blue-500/10 text-blue-900 dark:text-blue-200',
+  amber: 'border-amber-500/60 bg-amber-500/10 text-amber-900 dark:text-amber-200',
+  emerald: 'border-emerald-500/60 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200',
+  purple: 'border-purple-500/60 bg-purple-500/10 text-purple-900 dark:text-purple-200',
+  rose: 'border-rose-500/60 bg-rose-500/10 text-rose-900 dark:text-rose-200',
+};
 
 const LOGIC_ROLE_STYLE: Record<string, string> = {
   段落主旨: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
@@ -100,8 +109,8 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     return m;
   }, [masteryRecords]);
 
-  // Self-test mask & filters
-  const [maskTranslations, setMaskTranslations] = useState(true);
+  // Self-test mask & filters (default false so structure + translation show together immediately)
+  const [maskTranslations, setMaskTranslations] = useState(false);
   const [revealedKeys, setRevealedKeys] = useState<Record<string, boolean>>({});
   const [onlyHardFilter, setOnlyHardFilter] = useState(false);
   const [generatingPara, setGeneratingPara] = useState<number | 'all' | null>(null);
@@ -229,21 +238,21 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   const handleGenerateAll = async () => {
     setGeneratingPara('all');
     try {
-      for (let i = 0; i < parsedParagraphs.length; i++) {
-        const p = parsedParagraphs[i];
-        const allCached = p.sentences.every((_, sIdx) => Boolean(notesMap[`${p.pIdx}-${sIdx}`]));
-        if (allCached) continue;
-        setGenProgress(`正在精析第 ${i + 1}/${parsedParagraphs.length} 段…`);
-        await generateParagraphIntensiveNotes({
-          sectionId: section.id,
-          paraIndex: p.pIdx,
+      await generateFullPassageDeepBreakdown({
+        sectionId: section.id,
+        paragraphs: section.paragraphs,
+        parsedParagraphs: parsedParagraphs.map((p) => ({
+          pIdx: p.pIdx,
           sentences: p.sentences,
-          category,
-        });
-      }
-      onToast('🎉 全篇逐句精读已全部生成并永久离线缓存！');
+        })),
+        category,
+        existingNotes: notesMap,
+        onProgress: (msg) => setGenProgress(msg),
+      });
+      setSkeletonCollapsed(false);
+      onToast('🎉 全篇逻辑骨架 + 所有句子的结构色块与译文已一次拆完并缓存！');
     } catch (err) {
-      onToast(err instanceof Error ? err.message : '批量精读中断（请检查 DeepSeek Key）');
+      onToast(err instanceof Error ? err.message : '全篇精拆中断（请检查 DeepSeek Key）');
     } finally {
       setGeneratingPara(null);
       setGenProgress('');
@@ -321,13 +330,13 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
             type="button"
             disabled={generatingPara !== null}
             onClick={() => void handleGenerateAll()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-indigo-700 disabled:opacity-55"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:from-indigo-700 hover:to-blue-700 disabled:opacity-55"
           >
             <Sparkles className="h-3.5 w-3.5" />
             <span>
               {generatingPara === 'all'
-                ? genProgress || '正在生成全篇精读…'
-                : '✨ AI 逐句精读'}
+                ? genProgress || '正在并行精拆全篇…'
+                : '✨ 一键全篇深度精拆（骨架 + 结构 + 译文）'}
             </span>
           </button>
 
@@ -526,9 +535,10 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
       {/* Sentence Cards by Paragraph */}
       {parsedParagraphs.map(({ pIdx, sentences }) => {
         const isEvidencePara = evidenceParaIndices.has(pIdx);
-        const paraAllCached = sentences.every((_, sIdx) =>
-          Boolean(notesMap[`${pIdx}-${sIdx}`])
-        );
+        const paraAllCached = sentences.every((_, sIdx) => {
+          const n = notesMap[`${pIdx}-${sIdx}`];
+          return Boolean(n && n.clauses && n.clauses.length > 0);
+        });
 
         const visibleSentences = sentences
           .map((sentence, sIdx) => ({ sentence, sIdx }))
@@ -835,41 +845,73 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                     </div>
                   )}
 
-                  {/* AI Sentence Breakdown & Translation */}
+                  {/* AI Unified Structure + Translation + Highlights */}
                   {note && (
-                    <div className="mt-2.5 space-y-1.5 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
-                      <div className="text-[var(--text-primary)]">
-                        <span className="font-bold text-indigo-600 dark:text-indigo-300">
-                          主干：
-                        </span>
-                        <span>{note.mainTrunk}</span>
+                    <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
+                      <div className="rounded-xl bg-[var(--bg-panel)] p-2.5 space-y-2">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <span className="font-bold text-indigo-600 dark:text-indigo-300">
+                              🎯 主干：
+                            </span>
+                            <span className="font-semibold">{note.mainTrunk}</span>
+                          </div>
+                        </div>
+
+                        {/* Inline Color-Coded Syntax Structure Chunks */}
+                        {note.clauses && note.clauses.length > 0 && (
+                          <div className="space-y-1">
+                            {note.clauses.map((cl, cIdx) => {
+                              const cls =
+                                CLAUSE_COLOR_CLASSES[cl.color] || CLAUSE_COLOR_CLASSES.blue;
+                              return (
+                                <div
+                                  key={cIdx}
+                                  className={`rounded-lg border-l-4 px-2.5 py-1.5 ${cls}`}
+                                >
+                                  <div className="flex flex-wrap items-baseline gap-1.5">
+                                    <span className="rounded bg-black/10 px-1.5 py-0.5 text-[10px] font-bold">
+                                      {cl.role}
+                                    </span>
+                                    <span className="font-semibold">{cl.segment}</span>
+                                    {cl.explanation && (
+                                      <span className="text-[11px] opacity-80">
+                                        （{cl.explanation}）
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {isRevealed ? (
+                          <div className="rounded-lg bg-emerald-500/10 px-2.5 py-2 leading-relaxed text-[var(--text-primary)]">
+                            <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                              ✅ 译文：
+                            </span>
+                            <span>{note.translation}</span>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setRevealedKeys((prev) => ({ ...prev, [sKey]: true }))
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-500/10 dark:text-blue-300"
+                          >
+                            <Eye className="h-3 w-3" />
+                            <span>先自己口译一遍，点此揭晓参考译文</span>
+                          </button>
+                        )}
+
+                        {note.highlights && (
+                          <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                            💡 精读提点：{note.highlights}
+                          </div>
+                        )}
                       </div>
-
-                      {isRevealed ? (
-                        <div className="leading-relaxed text-[var(--text-secondary)]">
-                          <span className="font-bold text-emerald-700 dark:text-emerald-300">
-                            译文：
-                          </span>
-                          <span>{note.translation}</span>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedKeys((prev) => ({ ...prev, [sKey]: true }))
-                          }
-                          className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold text-blue-600 hover:bg-blue-500/10 dark:text-blue-300"
-                        >
-                          <Eye className="h-3 w-3" />
-                          <span>先自己口译一遍，点此揭晓参考译文</span>
-                        </button>
-                      )}
-
-                      {note.highlights && (
-                        <div className="text-[11px] text-amber-700 dark:text-amber-300">
-                          💡 精读提点：{note.highlights}
-                        </div>
-                      )}
                     </div>
                   )}
                 </div>

@@ -55,6 +55,13 @@ export interface SentenceXrayAnalysis {
   createdAt: number;
 }
 
+export interface SentenceClausePart {
+  segment: string;
+  role: string;
+  color: 'blue' | 'amber' | 'emerald' | 'purple' | 'rose';
+  explanation: string;
+}
+
 export interface IntensiveSentenceNote {
   sentenceKey: string;       // `${paraIndex}-${sentIndex}`
   sentence: string;
@@ -62,6 +69,7 @@ export interface IntensiveSentenceNote {
   mainTrunk: string;         // 主谓宾核心主干
   translation: string;       // 精准中文译文
   highlights: string;        // 本句熟词僻义 / 核心搭配 / 长难句切分点
+  clauses?: SentenceClausePart[];
 }
 
 export interface PassageIntensiveCache {

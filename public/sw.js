@@ -1,6 +1,6 @@
 // Offline-first service worker: precache the app shell, then cache every
 // same-origin asset on first use so the built-in question bank works offline.
-const CACHE = 'engprep-v5';
+const CACHE = 'engprep-v6';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './sql-wasm.wasm', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
