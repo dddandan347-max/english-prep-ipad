@@ -117,6 +117,10 @@ export async function exportFullBackupJson(): Promise<string> {
     sentenceXrayCache,
     ankiQueue,
     settings,
+    intensiveCache,
+    sentenceMastery,
+    synonymCache,
+    structureCache,
   ] = await Promise.all([
     db.customPapers.toArray(),
     db.attempts.toArray(),
@@ -125,11 +129,15 @@ export async function exportFullBackupJson(): Promise<string> {
     db.sentenceXrayCache.toArray(),
     db.ankiQueue.toArray(),
     db.settings.toArray(),
+    db.intensiveCache.toArray(),
+    db.sentenceMastery.toArray(),
+    db.synonymCache.toArray(),
+    db.structureCache.toArray(),
   ]);
 
   return JSON.stringify(
     {
-      version: 1,
+      version: 2,
       exportedAt: new Date().toISOString(),
       app: 'EngPrepPro',
       data: {
@@ -140,6 +148,10 @@ export async function exportFullBackupJson(): Promise<string> {
         sentenceXrayCache,
         ankiQueue,
         settings,
+        intensiveCache,
+        sentenceMastery,
+        synonymCache,
+        structureCache,
       },
     },
     null,
@@ -168,6 +180,10 @@ export async function importFullBackupJson(jsonText: string): Promise<{
       db.sentenceXrayCache,
       db.ankiQueue,
       db.settings,
+      db.intensiveCache,
+      db.sentenceMastery,
+      db.synonymCache,
+      db.structureCache,
     ],
     async () => {
       if (Array.isArray(d.customPapers)) await db.customPapers.bulkPut(d.customPapers);
@@ -178,6 +194,10 @@ export async function importFullBackupJson(jsonText: string): Promise<{
         await db.sentenceXrayCache.bulkPut(d.sentenceXrayCache);
       if (Array.isArray(d.ankiQueue)) await db.ankiQueue.bulkPut(d.ankiQueue);
       if (Array.isArray(d.settings)) await db.settings.bulkPut(d.settings);
+      if (Array.isArray(d.intensiveCache)) await db.intensiveCache.bulkPut(d.intensiveCache);
+      if (Array.isArray(d.sentenceMastery)) await db.sentenceMastery.bulkPut(d.sentenceMastery);
+      if (Array.isArray(d.synonymCache)) await db.synonymCache.bulkPut(d.synonymCache);
+      if (Array.isArray(d.structureCache)) await db.structureCache.bulkPut(d.structureCache);
     }
   );
 
