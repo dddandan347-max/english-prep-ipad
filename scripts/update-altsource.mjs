@@ -6,7 +6,7 @@ function getArg(flag, fallback = '') {
   return idx !== -1 && args[idx + 1] ? args[idx + 1] : fallback;
 }
 
-const repo = getArg('--repo', 'dddandan347/english-prep-ipad');
+const repo = getArg('--repo', 'dddandan347-max/english-prep-ipad');
 const version = getArg('--version', '1.0.0');
 const size = Number(getArg('--size', '15000000'));
 const date = getArg('--date', new Date().toISOString());
@@ -26,7 +26,7 @@ let source = {
     {
       name: '研六精读 Pro',
       bundleIdentifier: 'com.dddandan347.engprep',
-      developerName: 'dddandan347',
+      developerName: 'dddandan347-max',
       subtitle: '考研英一 & 六级分屏刷题 · Apple Pencil 批注 · Anki 制卡',
       localizedDescription:
         '专为 iPad 横屏备考打造：左文右题分屏、严格模考盲标生词、DeepSeek 语境熟词僻义与长难句拆解、纸质作文拍照离线 OCR、Anki URL Scheme 秒跳回与 .apkg 批量导出。',
@@ -55,6 +55,7 @@ const newVersionEntry = {
   minOSVersion: '15.0',
 };
 
+source.apps[0].iconURL = `https://raw.githubusercontent.com/${repo}/main/public/app-icon.png`;
 source.apps[0].versions = [
   newVersionEntry,
   ...(source.apps[0].versions || []).filter((v) => v.version !== version).slice(0, 9),

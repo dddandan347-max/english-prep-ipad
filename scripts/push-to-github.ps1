@@ -19,9 +19,9 @@ Write-Host "==========================================================" -Foregro
 Write-Host "当前 Git 配置邮箱: $(git config user.email)" -ForegroundColor DarkGray
 Write-Host ""
 
-$GhUser = Read-Host "请输入你用 dddandan347@gmail.com 登录的 GitHub 用户名 (直接回车默认 dddandan347)"
+$GhUser = Read-Host "请输入你用 dddandan347@gmail.com 登录的 GitHub 用户名 (直接回车默认 dddandan347-max)"
 if ([string]::IsNullOrWhiteSpace($GhUser)) {
-    $GhUser = "dddandan347"
+    $GhUser = "dddandan347-max"
 }
 
 $RepoName = Read-Host "请输入已在 GitHub 新建的仓库名 (直接回车默认 english-prep-ipad)"
