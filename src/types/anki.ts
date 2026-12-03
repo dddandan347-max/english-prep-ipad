@@ -1,4 +1,4 @@
-export type AnkiCardKind = 'vocab_context' | 'sentence_xray';
+export type AnkiCardKind = 'vocab_context' | 'sentence_xray' | 'synonym_pair';
 
 export interface AnkiQueueItem {
   id: string;
@@ -23,6 +23,10 @@ export interface AnkiQueueItem {
   clausesHtml?: string;
   translation?: string;
   keyPhrasesHtml?: string;
+  // Fields for 'synonym_pair'
+  questionStem?: string;
+  synonymPairsHtml?: string;
+  distractorTrap?: string;
   // Metadata
   sourceLabel: string;       // e.g. "2023 考研英语一 · Text 1"
   exportedToAnki?: boolean;

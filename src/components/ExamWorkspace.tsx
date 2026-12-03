@@ -41,7 +41,12 @@ import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
 import { IntensiveReadingView } from './IntensiveReadingView';
 import { captureAndRecognizeHandwriting } from '@/services/ocrService';
-import { gradeSubjectiveQuestion, askReadingTutor } from '@/services/deepseekService';
+import {
+  gradeSubjectiveQuestion,
+  askReadingTutor,
+  extractQuestionSynonyms,
+} from '@/services/deepseekService';
+import type { SynonymPairExtraction } from '@/types/vocab';
 import { exportBatchApkg } from '@/services/ankiService';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 
@@ -244,6 +249,26 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
   const [intensiveMode, setIntensiveMode] = useState<boolean>(false);
+  const [highlightSignals, setHighlightSignals] = useState<boolean>(false);
+  const [synonymLoadingQid, setSynonymLoadingQid] = useState<string | null>(null);
+  const [synonymAddedQids, setSynonymAddedQids] = useState<Record<string, boolean>>({});
+
+  const sectionSynonyms = useLiveQuery(
+    async () => {
+      if (!currentSection) return [] as SynonymPairExtraction[];
+      return db.synonymCache.where('sectionId').equals(currentSection.id).toArray();
+    },
+    [currentSection?.id],
+    [] as SynonymPairExtraction[]
+  );
+
+  const synonymsByQid = useMemo(() => {
+    const map: Record<string, SynonymPairExtraction> = {};
+    for (const item of sectionSynonyms || []) {
+      map[item.questionId] = item;
+    }
+    return map;
+  }, [sectionSynonyms]);
 
   const paraRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
@@ -834,6 +859,20 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <span>段意边栏</span>
           </button>
 
+          {/* Signal Words Radar Toggle */}
+          <button
+            type="button"
+            title="自动标出转折让步、因果结论及作者正负态度信号词"
+            onClick={() => setHighlightSignals((v) => !v)}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
+              highlightSignals
+                ? 'bg-rose-500/15 font-semibold text-rose-700 dark:text-rose-300'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <span>🧭 路标词</span>
+          </button>
+
           {/* Optional Finger/Mouse Draw Toggle (for testing on Windows or when Pencil is charging) */}
           <button
             type="button"
@@ -994,6 +1033,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 section={currentSection}
                 category={paper.category}
                 blindMarkedLemmas={blindMarkedSet}
+                highlightSignals={highlightSignals}
                 fontSizePx={fontSizePx}
                 evidenceParaIndices={evidenceParaIndices}
                 onTapWord={(p) => void handleTapWord(p)}
@@ -1028,6 +1068,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         blindMarkedLemmas={blindMarkedSet}
                         isHighlightedEvidence={highlightedParaIdx === pIdx}
                         showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
+                        highlightSignals={highlightSignals}
                         fontSizePx={fontSizePx}
                         onTapWord={(p) => void handleTapWord(p)}
                         onRequestSentenceXray={(sent) => setXraySentence(sent)}
@@ -1449,6 +1490,121 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                               );
                             })}
                           </div>
+                        </div>
+                      )}
+
+                      {/* Synonym Paraphrase Extraction & Anki Card (Objective Questions) */}
+                      {isObjective && (
+                        <div className="pt-1 space-y-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={synonymLoadingQid === q.id}
+                              onClick={async () => {
+                                setSynonymLoadingQid(q.id);
+                                try {
+                                  await extractQuestionSynonyms({
+                                    question: q,
+                                    sectionId: currentSection.id,
+                                    paragraphs: currentSection.paragraphs,
+                                  });
+                                } catch (err) {
+                                  showToast(
+                                    err instanceof Error ? err.message : '提炼同义替换失败'
+                                  );
+                                } finally {
+                                  setSynonymLoadingQid(null);
+                                }
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                            >
+                              <Sparkles className="h-3.5 w-3.5" />
+                              <span>
+                                {synonymLoadingQid === q.id
+                                  ? '正在提炼同义替换…'
+                                  : synonymsByQid[q.id]
+                                  ? '🔄 已提炼同义替换'
+                                  : '🔍 提炼同义替换 (原文 ⇄ 选项)'}
+                              </span>
+                            </button>
+
+                            {synonymsByQid[q.id] && (
+                              <button
+                                type="button"
+                                disabled={synonymAddedQids[q.id]}
+                                onClick={async () => {
+                                  const syn = synonymsByQid[q.id];
+                                  const deckName =
+                                    paper.category === 'kaoyan1'
+                                      ? settings.ankiKaoyanVocabDeck
+                                      : settings.ankiCet6VocabDeck;
+                                  const pairsHtml = syn.pairs
+                                    .map(
+                                      (pr) =>
+                                        `<div style="margin:4px 0;padding:6px 8px;background:rgba(16,185,129,0.08);border-radius:6px;"><b>${pr.passagePhrase}</b> ⇄ <b style="color:#1d4ed8;">${pr.optionPhrase}</b> <span style="font-size:12px;color:#6b7280;">[${pr.relationType}]</span><br/><span style="font-size:13px;">${pr.note}</span></div>`
+                                    )
+                                    .join('');
+                                  await db.ankiQueue.put({
+                                    id: `anki_syn_${q.id}_${Date.now()}`,
+                                    kind: 'synonym_pair',
+                                    deckName,
+                                    tags: [
+                                      `${paper.year}_${currentSection.title.replace(/\s+/g, '')}`,
+                                      '同义替换',
+                                    ],
+                                    questionStem: `#${q.number} ${q.stem} (正解: ${q.answer})`,
+                                    synonymPairsHtml: pairsHtml,
+                                    distractorTrap: syn.distractorTrap,
+                                    sourceLabel,
+                                    exportedToAnki: false,
+                                    createdAt: Date.now(),
+                                  });
+                                  setSynonymAddedQids((prev) => ({ ...prev, [q.id]: true }));
+                                  showToast('✅ 同义替换对照卡已加入 Anki 制卡篮');
+                                }}
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-bold text-white disabled:opacity-60"
+                              >
+                                <BookmarkCheck className="h-3.5 w-3.5" />
+                                <span>
+                                  {synonymAddedQids[q.id]
+                                    ? '已入 Anki 篮'
+                                    : '存入 Anki 同义替换卡'}
+                                </span>
+                              </button>
+                            )}
+                          </div>
+
+                          {synonymsByQid[q.id] && (
+                            <div className="space-y-1.5 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.06] p-3">
+                              {synonymsByQid[q.id].pairs.map((pr, idx) => (
+                                <div
+                                  key={idx}
+                                  className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1.5"
+                                >
+                                  <div>
+                                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                                      {pr.passagePhrase}
+                                    </span>{' '}
+                                    ⇄{' '}
+                                    <span className="font-bold text-blue-700 dark:text-blue-300">
+                                      {pr.optionPhrase}
+                                    </span>
+                                    <span className="ml-1.5 rounded bg-stone-500/15 px-1.5 py-0.5 text-[10px] font-semibold">
+                                      {pr.relationType}
+                                    </span>
+                                  </div>
+                                  <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+                                    {pr.note}
+                                  </div>
+                                </div>
+                              ))}
+                              {synonymsByQid[q.id].distractorTrap && (
+                                <div className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                                  ⚠️ 干扰项套路：{synonymsByQid[q.id].distractorTrap}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
                       )}
 

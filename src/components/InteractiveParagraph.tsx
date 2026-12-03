@@ -2,6 +2,7 @@ import React from 'react';
 import { Microscope } from 'lucide-react';
 import { cleanWordToken, splitParagraphIntoSentences } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
+import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
 import { isStylusClickBlocked } from './InkAnchorOverlay';
 
 interface InteractiveParagraphProps {
@@ -10,6 +11,7 @@ interface InteractiveParagraphProps {
   blindMarkedLemmas: Set<string>;
   isHighlightedEvidence?: boolean;
   showSentenceXrayButton?: boolean;
+  highlightSignals?: boolean;
   fontSizePx: number;
   onTapWord: (payload: {
     word: string;
@@ -27,6 +29,7 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
   blindMarkedLemmas,
   isHighlightedEvidence = false,
   showSentenceXrayButton = true,
+  highlightSignals = false,
   fontSizePx,
   onTapWord,
   onRequestSentenceXray,
@@ -92,6 +95,7 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
 
               const { lemma } = lookupLocalVocab(cleaned);
               const isBlindMarked = blindMarkedLemmas.has(lemma);
+              const signalKind = highlightSignals ? detectSignalWordKind(cleaned) : null;
 
               return (
                 <span
@@ -111,6 +115,8 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                   className={`cursor-pointer rounded px-0.5 transition-colors active:bg-blue-500/25 hover:bg-blue-500/10 ${
                     isBlindMarked
                       ? 'underline decoration-amber-500 decoration-wavy decoration-2 underline-offset-4 bg-amber-500/10 font-medium'
+                      : signalKind
+                      ? SIGNAL_WORD_CLASSES[signalKind]
                       : ''
                   }`}
                 >

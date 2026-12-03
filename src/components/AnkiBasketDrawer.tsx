@@ -125,10 +125,16 @@ export const AnkiBasketDrawer: React.FC<AnkiBasketDrawerProps> = ({ onClose }) =
                       className={`mr-2 inline-block rounded px-2 py-0.5 font-bold ${
                         item.kind === 'vocab_context'
                           ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                          : item.kind === 'synonym_pair'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
                       }`}
                     >
-                      {item.kind === 'vocab_context' ? '📖 语境词汇卡' : '🔬 长难句拆解卡'}
+                      {item.kind === 'vocab_context'
+                        ? '📖 语境词汇卡'
+                        : item.kind === 'synonym_pair'
+                        ? '🔄 同义替换卡'
+                        : '🔬 长难句拆解卡'}
                     </span>
                     <span className="text-[var(--text-secondary)]">{item.deckName}</span>
                   </div>
@@ -168,6 +174,15 @@ export const AnkiBasketDrawer: React.FC<AnkiBasketDrawerProps> = ({ onClose }) =
                     <div className="font-semibold text-amber-700 dark:text-amber-300">
                       🎯 {item.contextMeaning}
                     </div>
+                  </>
+                ) : item.kind === 'synonym_pair' ? (
+                  <>
+                    <div className="font-medium leading-relaxed">{item.questionStem}</div>
+                    {item.distractorTrap && (
+                      <div className="text-rose-600 dark:text-rose-400">
+                        ⚠️ 陷阱：{item.distractorTrap}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <>

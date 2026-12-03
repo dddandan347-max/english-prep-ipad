@@ -113,6 +113,24 @@ const ANKI_CARD_CSS = `
 `;
 
 export function buildAnkiHtmlPair(item: AnkiQueueItem): { frontHtml: string; backHtml: string } {
+  if (item.kind === 'synonym_pair') {
+    const frontHtml = `
+<div class="ep-badge">🔄 考研/六级同义替换卡 · ${escapeHtml(item.sourceLabel)}</div>
+<div class="ep-sentence">${escapeHtml(item.questionStem || '')}</div>
+<div style="margin-top:10px;font-size:13px;color:#6b7280;">回忆本题【原文原词 ⇄ 正确选项改写】与干扰项设错点</div>
+`.trim();
+
+    const backHtml = `
+<div class="ep-sec">
+  <div class="ep-sec-title">🎯 同义替换对照</div>
+  ${item.synonymPairsHtml || ''}
+</div>
+${item.distractorTrap ? `<div class="ep-sec"><div class="ep-sec-title">⚠️ 干扰项设错规律</div><div>${escapeHtml(item.distractorTrap)}</div></div>` : ''}
+`.trim();
+
+    return { frontHtml, backHtml };
+  }
+
   if (item.kind === 'sentence_xray') {
     const frontHtml = `
 <div class="ep-badge">🔬 考研长难句拆解 · ${escapeHtml(item.sourceLabel)}</div>

@@ -3,6 +3,9 @@ import type {
   ContextAiWordAnalysis,
   SentenceXrayAnalysis,
   IntensiveSentenceNote,
+  SynonymPairExtraction,
+  PassageLogicSkeleton,
+  SentenceImitationResult,
 } from '@/types/vocab';
 import type { ExamCategory, ExamPaper, QuestionItem, SubjectiveFeedback } from '@/types/exam';
 
@@ -440,4 +443,155 @@ ${numbered}
   });
 
   return result;
+}
+
+export async function extractQuestionSynonyms(params: {
+  question: QuestionItem;
+  sectionId: string;
+  paragraphs: string[];
+}): Promise<SynonymPairExtraction> {
+  const { question, sectionId, paragraphs } = params;
+  const cached = await db.synonymCache.get(question.id);
+  if (cached) return cached;
+
+  const evidencePara =
+    typeof question.evidenceParaIndex === 'number' && paragraphs[question.evidenceParaIndex]
+      ? paragraphs[question.evidenceParaIndex]
+      : paragraphs.join('\n').slice(0, 2400);
+
+  const optionsText = (question.options || [])
+    .map((o) => `${o.key}. ${o.text}`)
+    .join('\n');
+
+  const prompt = `你是考研英语一与六级命题同义替换专家。请对照原文定位段与本题正确选项，提炼命题人使用的「同义替换 / 正话反说 / 抽象概括」对应组，并总结干扰项设错套路。严格返回 JSON：
+
+【原文定位段】：
+${evidencePara}
+
+【题干】：${question.stem}
+【选项】：
+${optionsText}
+【正确答案】：${question.answer}
+
+JSON 格式：
+{
+  "pairs": [
+    {
+      "passagePhrase": "原文原词或短语（英文）",
+      "optionPhrase": "正确选项或题干中的改写表达（英文）",
+      "relationType": "从【同义词替换 / 词性转换 / 正话反说 / 抽象概括 / 逻辑对应】中选一",
+      "note": "一句话点破转换逻辑与核心中文释义"
+    }
+  ],
+  "distractorTrap": "一句话总结本题错误选项的典型干扰套路（如：偷换主语/过度推理/张冠李戴）"
+}`;
+
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你只输出合法紧凑的 JSON 对象。' },
+      { role: 'user', content: prompt },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.2 }
+  );
+
+  const parsed = extractJsonObject<{
+    pairs: SynonymPairExtraction['pairs'];
+    distractorTrap: string;
+  }>(raw);
+
+  const entry: SynonymPairExtraction = {
+    questionId: question.id,
+    sectionId,
+    pairs: Array.isArray(parsed.pairs) ? parsed.pairs : [],
+    distractorTrap: parsed.distractorTrap || '',
+    createdAt: Date.now(),
+  };
+
+  await db.synonymCache.put(entry);
+  return entry;
+}
+
+export async function generatePassageLogicSkeleton(params: {
+  sectionId: string;
+  paragraphs: string[];
+  category: ExamCategory;
+}): Promise<PassageLogicSkeleton> {
+  const { sectionId, paragraphs, category } = params;
+  const cached = await db.structureCache.get(sectionId);
+  if (cached) return cached;
+
+  const examName = category === 'kaoyan1' ? '考研英语（一）' : '大学英语六级';
+  const numbered = paragraphs
+    .map((p, idx) => (/[A-Za-z]{2,}/.test(p) ? `[第${idx + 1}段] ${p}` : ''))
+    .filter(Boolean)
+    .join('\n\n')
+    .slice(0, 7500);
+
+  const prompt = `你是${examName}阅读篇章结构名师。请用5分钟精读复盘法提炼这篇真题的「行文逻辑骨架图」，严格输出 JSON：
+
+${numbered}
+
+JSON 格式：
+{
+  "mainIdea": "全篇核心中心主旨（一句话概括，45字以内）",
+  "authorAttitude": "作者最终态度（如：谨慎乐观 / 明确批评 / 担忧呼吁 / 客观中立并附简短依据）",
+  "logicArc": "用箭头串联全文脉络，如：传统观点 → 新研究反转 → 实验佐证 → 现实隐忧",
+  "paraRoles": [
+    {
+      "paraIndex": 0,
+      "functionTag": "从【抛出现象 / 旧论引入 / 转折立论 / 例证支撑 / 原因剖析 / 反方让步 / 总结呼吁】选一",
+      "summary": "该段核心作用与段意（28字以内）"
+    }
+  ]
+}`;
+
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你只输出合法紧凑的 JSON 对象。' },
+      { role: 'user', content: prompt },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.2 }
+  );
+
+  const parsed = extractJsonObject<Omit<PassageLogicSkeleton, 'sectionId' | 'createdAt'>>(raw);
+  const entry: PassageLogicSkeleton = {
+    sectionId,
+    mainIdea: parsed.mainIdea || '',
+    authorAttitude: parsed.authorAttitude || '',
+    logicArc: parsed.logicArc || '',
+    paraRoles: Array.isArray(parsed.paraRoles) ? parsed.paraRoles : [],
+    createdAt: Date.now(),
+  };
+
+  await db.structureCache.put(entry);
+  return entry;
+}
+
+export async function imitateSentenceWithAi(params: {
+  sourceSentence: string;
+  userTopic: string;
+}): Promise<SentenceImitationResult> {
+  const { sourceSentence, userTopic } = params;
+  const prompt = `你是考研英语高分写作教练。请提取下面这句真题原句的亮点语法框架（如倒装、让步状语、非谓语伴随、形式主语、强调句等），并严格模仿它的句法结构，结合考生提供的主题改写出一句可直接背进考研/六级作文的高分例句。返回 JSON：
+
+【真题原句】：${sourceSentence}
+【考生想写的内容/主题】：${userTopic}
+
+JSON 格式：
+{
+  "formula": "提取出的可迁移万能句型公式（含中英结构提示）",
+  "imitatedSentence": "严格仿写原句语法结构的地道高分英文句子",
+  "chineseMeaning": "仿写句的中文意思",
+  "highlightPhrases": ["句中值得积累的2-3个高级表达"]
+}`;
+
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你只输出合法紧凑的 JSON 对象。' },
+      { role: 'user', content: prompt },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.35 }
+  );
+
+  return extractJsonObject<SentenceImitationResult>(raw);
 }

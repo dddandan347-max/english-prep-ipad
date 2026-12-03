@@ -76,3 +76,36 @@ export interface SentenceMasteryRecord {
   status: 'mastered' | 'vocab_hard' | 'syntax_hard';
   updatedAt: number;
 }
+
+export interface SynonymPairExtraction {
+  questionId: string;
+  sectionId: string;
+  pairs: {
+    passagePhrase: string;   // 原文定位原词/短语
+    optionPhrase: string;    // 正确选项改写表达
+    relationType: string;    // 如 '同义词替换' | '词性转换' | '正话反说' | '抽象概括'
+    note: string;
+  }[];
+  distractorTrap: string;    // 干扰项设错套路总结
+  createdAt: number;
+}
+
+export interface PassageLogicSkeleton {
+  sectionId: string;
+  mainIdea: string;          // 中心主旨
+  authorAttitude: string;    // 作者核心态度
+  logicArc: string;          // 脉络链条：A → B → C
+  paraRoles: {
+    paraIndex: number;
+    functionTag: string;     // 如 '抛出现象' | '转折立论' | '例证支撑' | '反方让步' | '总结呼吁'
+    summary: string;
+  }[];
+  createdAt: number;
+}
+
+export interface SentenceImitationResult {
+  formula: string;           // 提取的高分句型框架
+  imitatedSentence: string;  // 仿写出的考研高分英文句
+  chineseMeaning: string;
+  highlightPhrases: string[];
+}

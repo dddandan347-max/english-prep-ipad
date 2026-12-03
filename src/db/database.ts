@@ -6,6 +6,8 @@ import type {
   SentenceXrayAnalysis,
   PassageIntensiveCache,
   SentenceMasteryRecord,
+  SynonymPairExtraction,
+  PassageLogicSkeleton,
 } from '@/types/vocab';
 import type { AnkiQueueItem, AppSettings } from '@/types/anki';
 
@@ -27,6 +29,8 @@ class EngPrepDatabase extends Dexie {
   cachedAudios!: EntityTable<CachedAudioItem, 'sectionId'>;
   intensiveCache!: EntityTable<PassageIntensiveCache, 'sectionId'>;
   sentenceMastery!: EntityTable<SentenceMasteryRecord, 'id'>;
+  synonymCache!: EntityTable<SynonymPairExtraction, 'questionId'>;
+  structureCache!: EntityTable<PassageLogicSkeleton, 'sectionId'>;
 
   constructor() {
     super('EngPrepProDB_v1');
@@ -51,6 +55,20 @@ class EngPrepDatabase extends Dexie {
       cachedAudios: 'sectionId, cachedAt',
       intensiveCache: 'sectionId, updatedAt',
       sentenceMastery: 'id, sectionId, status',
+    });
+    this.version(3).stores({
+      customPapers: 'id, category, year',
+      attempts: 'id, paperId, sectionId, round, status, startedAt',
+      inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+      aiWordCache: 'cacheKey, lemma, createdAt',
+      sentenceXrayCache: 'cacheKey, createdAt',
+      ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+      settings: 'id',
+      cachedAudios: 'sectionId, cachedAt',
+      intensiveCache: 'sectionId, updatedAt',
+      sentenceMastery: 'id, sectionId, status',
+      synonymCache: 'questionId, sectionId, createdAt',
+      structureCache: 'sectionId, createdAt',
     });
   }
 }
