@@ -239,8 +239,32 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [tutorLoading, setTutorLoading] = useState<boolean>(false);
   const [tutorReplies, setTutorReplies] = useState<Record<string, string>>({});
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
+  const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
 
   const paraRefs = useRef<Record<number, HTMLDivElement | null>>({});
+
+  // Compute Objective Score Stats (kept above early return to satisfy Rules of Hooks)
+  const objectiveStats = useMemo(() => {
+    let totalObj = 0;
+    let correctObj = 0;
+    let earnedScore = 0;
+    let maxObjScore = 0;
+    const answers = currentAttempt?.userAnswers || {};
+    for (const sec of activeSections) {
+      for (const q of sec.questions) {
+        if (q.options || sec.wordBank) {
+          totalObj++;
+          maxObjScore += q.score;
+          const u = (answers[q.id] || '').trim().toUpperCase();
+          if (u && u === q.answer.trim().toUpperCase()) {
+            correctObj++;
+            earnedScore += q.score;
+          }
+        }
+      }
+    }
+    return { totalObj, correctObj, earnedScore, maxObjScore };
+  }, [activeSections, currentAttempt?.userAnswers]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -437,8 +461,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     }, 3200);
   };
 
-  const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
-
   const handleSubjectiveOcr = async (q: QuestionItem, source: 'camera' | 'photos') => {
     setOcrLoadingQid(q.id);
     try {
@@ -484,28 +506,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       setGradingQid(null);
     }
   };
-
-  // Compute Objective Score Stats
-  const objectiveStats = useMemo(() => {
-    let totalObj = 0;
-    let correctObj = 0;
-    let earnedScore = 0;
-    let maxObjScore = 0;
-    for (const sec of activeSections) {
-      for (const q of sec.questions) {
-        if (q.options || sec.wordBank) {
-          totalObj++;
-          maxObjScore += q.score;
-          const u = (currentAttempt.userAnswers[q.id] || '').trim().toUpperCase();
-          if (u && u === q.answer.trim().toUpperCase()) {
-            correctObj++;
-            earnedScore += q.score;
-          }
-        }
-      }
-    }
-    return { totalObj, correctObj, earnedScore, maxObjScore };
-  }, [activeSections, currentAttempt.userAnswers]);
 
   // Suggested target seconds
   const targetMinutes = isSingleSectionMode
