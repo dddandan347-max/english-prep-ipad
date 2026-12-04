@@ -144,34 +144,40 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   );
 
   const [activeAttemptId, setActiveAttemptId] = useState<string | null>(initialAttemptId || null);
-  const autoCreatedScopeRef = useRef<string | null>(null);
+  const persistedIdsRef = useRef<Set<string>>(new Set());
+  const makeFreshDraft = (pId: string, secId?: string): ExamAttempt => ({
+    id: `att_${pId}_${secId || 'full'}_r1_${Date.now()}`,
+    paperId: pId,
+    sectionId: secId,
+    round: 1,
+    mode: 'strict',
+    status: 'in_progress',
+    startedAt: Date.now(),
+    elapsedSeconds: 0,
+    userAnswers: {},
+    excludedOptions: {},
+    errorTags: {},
+    blindMarkedWords: [],
+    aiFeedbacks: {},
+    marginNotes: {},
+  });
+  const [draftAttempt, setDraftAttempt] = useState<ExamAttempt>(() =>
+    makeFreshDraft(paper.id, initialSectionId)
+  );
+  const draftAttemptRef = useRef<ExamAttempt>(draftAttempt);
+  draftAttemptRef.current = draftAttempt;
 
-  // Create Round 1 attempt automatically only after IndexedDB finishes loading and finds none
+  useEffect(() => {
+    setDraftAttempt(makeFreshDraft(paper.id, initialSectionId));
+  }, [paper.id, initialSectionId]);
+
+  // Keep persisted ID set in sync without auto-creating DB records on browse
   useEffect(() => {
     if (allMatchingAttempts === undefined) return;
-    const scopeKey = `${paper.id}::${initialSectionId || 'full'}`;
-
+    for (const a of allMatchingAttempts) {
+      persistedIdsRef.current.add(a.id);
+    }
     if (allMatchingAttempts.length === 0) {
-      if (autoCreatedScopeRef.current === scopeKey) return;
-      autoCreatedScopeRef.current = scopeKey;
-      const newId = `att_${paper.id}_${initialSectionId || 'full'}_r1_${Date.now()}`;
-      const fresh: ExamAttempt = {
-        id: newId,
-        paperId: paper.id,
-        sectionId: initialSectionId,
-        round: 1,
-        mode: 'strict',
-        status: 'in_progress',
-        startedAt: Date.now(),
-        elapsedSeconds: 0,
-        userAnswers: {},
-        excludedOptions: {},
-        errorTags: {},
-        blindMarkedWords: [],
-        aiFeedbacks: {},
-        marginNotes: {},
-      };
-      void db.attempts.put(fresh).then(() => setActiveAttemptId(newId));
       return;
     }
 
@@ -190,9 +196,18 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     }
   }, [allMatchingAttempts, activeAttemptId, paper.id, initialSectionId, initialAttemptId, initialViewMode]);
 
-  const currentAttempt = useMemo(
-    () => allMatchingAttempts?.find((a) => a.id === activeAttemptId) || allMatchingAttempts?.[allMatchingAttempts.length - 1],
-    [allMatchingAttempts, activeAttemptId]
+  const currentAttempt = useMemo(() => {
+    if (allMatchingAttempts && allMatchingAttempts.length > 0) {
+      return (
+        allMatchingAttempts.find((a) => a.id === activeAttemptId) ||
+        allMatchingAttempts[allMatchingAttempts.length - 1]
+      );
+    }
+    return draftAttempt;
+  }, [allMatchingAttempts, activeAttemptId, draftAttempt]);
+
+  const isCurrentPersisted = Boolean(
+    currentAttempt && allMatchingAttempts?.some((a) => a.id === currentAttempt.id)
   );
 
   const isReviewMode = currentAttempt?.status === 'submitted';
@@ -269,7 +284,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       return;
     }
     const prev = activeAttemptRef.current;
-    if (prev && prev.id !== currentAttempt.id && prev.status === 'in_progress') {
+    if (prev && prev.id !== currentAttempt.id && prev.status === 'in_progress' && persistedIdsRef.current.has(prev.id)) {
       void db.attempts.update(prev.id, { elapsedSeconds: liveElapsedRef.current });
     }
     if (!prev || prev.id !== currentAttempt.id) {
@@ -283,6 +298,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
   useEffect(() => {
     if (!currentAttempt || currentAttempt.status !== 'in_progress' || timerPaused) return;
+    if (!persistedIdsRef.current.has(currentAttempt.id)) return;
     const attemptId = currentAttempt.id;
     let ticksSinceFlush = 0;
 
@@ -300,11 +316,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
     return () => {
       window.clearInterval(id);
-      if (ticksSinceFlush > 0) {
+      if (ticksSinceFlush > 0 && persistedIdsRef.current.has(attemptId)) {
         void db.attempts.update(attemptId, { elapsedSeconds: liveElapsedRef.current });
       }
     };
-  }, [currentAttempt?.id, currentAttempt?.status, timerPaused]);
+  }, [currentAttempt?.id, currentAttempt?.status, timerPaused, isCurrentPersisted]);
 
   // Split Pane Resize
   const [splitRatio, setSplitRatio] = useState<number>(settings.splitRatio || 56);
@@ -516,10 +532,29 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     window.setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 2400);
   };
 
+  const persistAttemptPatch = async (patch: Partial<ExamAttempt>) => {
+    const base = currentAttempt || draftAttemptRef.current;
+    if (!base) return;
+    if (persistedIdsRef.current.has(base.id)) {
+      await db.attempts.update(base.id, patch);
+      return;
+    }
+    const created: ExamAttempt = {
+      ...draftAttemptRef.current,
+      ...patch,
+      startedAt: Date.now(),
+    };
+    persistedIdsRef.current.add(created.id);
+    draftAttemptRef.current = created;
+    setDraftAttempt(created);
+    await db.attempts.put(created);
+    setActiveAttemptId(created.id);
+  };
+
   const handleSelectOption = async (questionId: string, optionKey: string) => {
     if (!currentAttempt || isReviewMode) return;
     const nextAnswers = { ...currentAttempt.userAnswers, [questionId]: optionKey };
-    await db.attempts.update(currentAttempt.id, { userAnswers: nextAnswers });
+    await persistAttemptPatch({ userAnswers: nextAnswers });
   };
 
   const applyInkAction = async (action: InkHistoryAction, reverse: boolean) => {
@@ -565,7 +600,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   useEffect(() => {
     if (!currentAttempt || currentAttempt.status !== 'in_progress') return;
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      void db.attempts.update(currentAttempt.id, { elapsedSeconds: liveElapsedRef.current });
+      if (persistedIdsRef.current.has(currentAttempt.id)) {
+        void db.attempts.update(currentAttempt.id, { elapsedSeconds: liveElapsedRef.current });
+      }
       e.preventDefault();
       e.returnValue = '';
     };
@@ -691,7 +728,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         ];
         showToast(`⭐ 已盲标生词「${payload.lemma}」· 交卷后可一键收割进 Anki`);
       }
-      await db.attempts.update(currentAttempt.id, { blindMarkedWords: nextList });
+      await persistAttemptPatch({ blindMarkedWords: nextList });
       return;
     }
 
@@ -709,7 +746,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     const next = cur.includes(optionKey)
       ? cur.filter((k) => k !== optionKey)
       : [...cur, optionKey];
-    await db.attempts.update(currentAttempt.id, {
+    await persistAttemptPatch({
       excludedOptions: { ...currentAttempt.excludedOptions, [questionId]: next },
     });
   };
@@ -717,18 +754,21 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const handleToggleErrorTag = async (questionId: string, tag: ErrorReasonTag) => {
     const cur = currentAttempt.errorTags?.[questionId] || [];
     const next = cur.includes(tag) ? cur.filter((t) => t !== tag) : [...cur, tag];
-    await db.attempts.update(currentAttempt.id, {
+    await persistAttemptPatch({
       errorTags: { ...currentAttempt.errorTags, [questionId]: next },
     });
   };
 
   const pushInkHistory = (action: InkHistoryAction) => {
+    if (action.kind === 'add' && !persistedIdsRef.current.has(currentAttempt.id)) {
+      void persistAttemptPatch({ elapsedSeconds: liveElapsedRef.current });
+    }
     setInkUndoStack((prev) => [...prev.slice(-29), action]);
     setInkRedoStack([]);
   };
 
   const handleSubmitExam = async () => {
-    await db.attempts.update(currentAttempt.id, {
+    await persistAttemptPatch({
       status: 'submitted',
       submittedAt: Date.now(),
       elapsedSeconds: liveElapsedRef.current,
@@ -765,7 +805,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     if (remaining.length > 0 && isCurrent) {
       setActiveAttemptId(remaining[remaining.length - 1].id);
     } else if (remaining.length === 0) {
-      autoCreatedScopeRef.current = null;
+      persistedIdsRef.current.delete(target.id);
+      setDraftAttempt(makeFreshDraft(paper.id, initialSectionId));
       setActiveAttemptId(null);
       setIntensiveMode(false);
       setReviewRightMode('questions');
@@ -901,7 +942,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         contextPassage: currentSection.paragraphs.join('\n'),
         rubricMode: subjectiveRubricMode,
       });
-      await db.attempts.update(currentAttempt.id, {
+      await persistAttemptPatch({
         aiFeedbacks: { ...currentAttempt.aiFeedbacks, [q.id]: fb },
       });
       showToast(`✨ 批改完成！得分：${fb.scoreAwarded} / ${fb.maxScore}`);
@@ -940,7 +981,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           <button
             type="button"
             onClick={() => {
-              if (currentAttempt.status === 'in_progress') {
+              if (currentAttempt.status === 'in_progress' && persistedIdsRef.current.has(currentAttempt.id)) {
                 void db.attempts.update(currentAttempt.id, {
                   elapsedSeconds: liveElapsedRef.current,
                 });
@@ -1002,15 +1043,21 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           <button
             type="button"
             disabled={isReviewMode}
-            onClick={() => setTimerPaused((p) => !p)}
-            title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时' : '点击暂停计时'}
+            onClick={() => {
+              const nextPaused = !timerPaused;
+              setTimerPaused(nextPaused);
+              if (!nextPaused) {
+                void persistAttemptPatch({ elapsedSeconds: liveElapsedRef.current });
+              }
+            }}
+            title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时并生成做题记录' : '点击暂停计时'}
             className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
               isReviewMode
                 ? 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
                 : remainingSec < 0
                 ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
                 : timerPaused
-                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                ? 'bg-blue-600/12 text-blue-700 ring-1 ring-blue-500/35 hover:bg-blue-600/20 dark:text-blue-300'
                 : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
           >
@@ -1024,6 +1071,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <span>
               {isReviewMode
                 ? fmtClock(currentAttempt.elapsedSeconds)
+                : timerPaused
+                ? `${liveElapsedSec === 0 && !isCurrentPersisted ? '开始 ' : '继续 '}${fmtClock(liveElapsedSec)}`
                 : `${fmtClock(liveElapsedSec)} / ${targetMinutes}m`}
             </span>
           </button>
@@ -1033,11 +1082,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <button
                 type="button"
                 title={currentAttempt.mode === 'strict' ? '严格模考：点词先标生词，交卷后查词' : '自由练习：点击单词立即查词与拆句'}
-                onClick={() =>
-                  void db.attempts.update(currentAttempt.id, {
-                    mode: currentAttempt.mode === 'strict' ? 'practice' : 'strict',
-                  })
-                }
+                onClick={() => {
+                  const nextMode = currentAttempt.mode === 'strict' ? 'practice' : 'strict';
+                  if (persistedIdsRef.current.has(currentAttempt.id)) {
+                    void db.attempts.update(currentAttempt.id, { mode: nextMode });
+                  } else {
+                    setDraftAttempt((prev) => ({ ...prev, mode: nextMode }));
+                  }
+                }}
                 className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                   currentAttempt.mode === 'strict'
                     ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
@@ -2332,7 +2384,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         value={userAns}
                         onChange={(e) => {
                           const v = e.target.value;
-                          void db.attempts.update(currentAttempt.id, {
+                          void persistAttemptPatch({
                             userAnswers: { ...currentAttempt.userAnswers, [q.id]: v },
                           });
                         }}
@@ -3050,7 +3102,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 type="button"
                 onClick={() => {
                   const key = editingMarginTarget.key;
-                  void db.attempts.update(currentAttempt.id, {
+                  void persistAttemptPatch({
                     marginNotes: { ...currentAttempt.marginNotes, [key]: editingMarginText.trim() },
                   });
                   setEditingMarginTarget(null);
