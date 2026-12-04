@@ -32,6 +32,7 @@ const MAX_TTS_CACHE = 160;
 const ttsMemoryCache = new Map<string, Buffer>();
 const ttsInflight = new Map<string, Promise<Buffer>>();
 const audioDownloads = new Map<string, Promise<string>>();
+const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; segments: Array<{ startSec: number; endSec: number; en: string; episode?: string }> }>>();
 
 function resolveVoice(accent: string, requestedVoice?: string | null): string {
   if (requestedVoice && ALLOWED_VOICES.has(requestedVoice)) {
@@ -528,6 +529,80 @@ function attachMediaMiddlewares(
             })
           );
         });
+      return;
+    }
+
+    // Full verbatim Whisper GPU/CPU audio transcription endpoint (cached under .cache/cet6-transcripts/)
+    if (parsed.pathname === '/api/cet6-transcribe') {
+      if (req.method !== 'GET' && req.method !== 'POST') {
+        res.statusCode = 405;
+        res.end('Method Not Allowed');
+        return;
+      }
+      const rawSecId = (parsed.searchParams.get('sectionId') || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const primaryUrl = isAllowedExternalUrl(parsed.searchParams.get('url'));
+      const fallbackUrl = isAllowedExternalUrl(parsed.searchParams.get('fallback'));
+      if (!rawSecId) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: 'Missing valid sectionId' }));
+        return;
+      }
+
+      const transcriptDir = path.resolve(process.cwd(), '.cache/cet6-transcripts');
+      const cachedJsonPath = path.join(transcriptDir, `${rawSecId}.json`);
+      const staticJsonPath = path.resolve(process.cwd(), 'public/transcripts', `${rawSecId}.json`);
+
+      void (async () => {
+        for (const p of [staticJsonPath, cachedJsonPath]) {
+          if (fs.existsSync(p)) {
+            const raw = await fsp.readFile(p, 'utf8');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(raw);
+            return;
+          }
+        }
+        if (!primaryUrl) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ error: 'Missing audio URL for uncached transcript' }));
+          return;
+        }
+
+        let job = transcriptJobs.get(rawSecId);
+        if (!job) {
+          job = (async () => {
+            await fsp.mkdir(transcriptDir, { recursive: true });
+            const mp3Path = await ensureCachedRemoteAudio(cacheDir, primaryUrl, fallbackUrl);
+            const venvPy = path.resolve(process.cwd(), '.venv/Scripts/python.exe');
+            const pyBin = fs.existsSync(venvPy) ? venvPy : 'python';
+            const scriptPath = path.resolve(process.cwd(), 'scripts/transcribe-listening.py');
+            await execFileAsync(
+              pyBin,
+              [scriptPath, '--audio', mp3Path, '--out', cachedJsonPath],
+              {
+                timeout: 240000,
+                env: { ...process.env, HF_HUB_DISABLE_SYMLINKS_WARNING: '1', KMP_DUPLICATE_LIB_OK: 'TRUE' },
+              }
+            );
+            const parsedOut = JSON.parse(await fsp.readFile(cachedJsonPath, 'utf8'));
+            return { ok: true, durationSec: parsedOut.durationSec || 0, segments: parsedOut.segments || [] };
+          })().finally(() => {
+            transcriptJobs.delete(rawSecId);
+          });
+          transcriptJobs.set(rawSecId, job);
+        }
+
+        const result = await job;
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(result));
+      })().catch((err) => {
+        res.statusCode = 502;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Audio transcription failed' }));
+      });
       return;
     }
 

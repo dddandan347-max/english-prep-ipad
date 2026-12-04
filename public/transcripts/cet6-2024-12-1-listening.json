@@ -1,0 +1,1375 @@
+{
+  "backend": "cuda:float16",
+  "durationSec": 1666.31,
+  "elapsedSec": 27.13,
+  "segments": [
+    {
+      "startSec": 0.66,
+      "endSec": 3.06,
+      "en": "College English Test Band 6.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 3.6,
+      "endSec": 4.16,
+      "en": "Part 2.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 4.58,
+      "endSec": 5.84,
+      "en": "Listening Comprehension.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 6.24,
+      "endSec": 6.82,
+      "en": "Section A.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 7.76,
+      "endSec": 7.76,
+      "en": "Directions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 8.68,
+      "endSec": 11.56,
+      "en": "In this section, you will hear two long conversations.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 12.42,
+      "endSec": 15.56,
+      "en": "At the end of each conversation, you will hear four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 16.14,
+      "endSec": 19.96,
+      "en": "Both the conversation and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 20.58,
+      "endSec": 27.78,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 27.78,
+      "endSec": 33.32,
+      "en": "Then mark the corresponding letter on Answer Sheet 1 with a single line through the centre.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 35.5,
+      "endSec": 36.54,
+      "en": "Conversation One.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 37.78,
+      "endSec": 38.38,
+      "en": "OK then.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 39.29,
+      "endSec": 41.65,
+      "en": "This here is your yearly performance review.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 42.29,
+      "endSec": 47.15,
+      "en": "You've been with the company for three years and under my direct supervision for the past 12 months.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 48.01,
+      "endSec": 52.63,
+      "en": "Your report is mostly good but there are a couple of issues we must discuss.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 53.43,
+      "endSec": 55.55,
+      "en": "The report is yours to take with you.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 56.01,
+      "endSec": 61.79,
+      "en": "We'll go through the main points together now and you can comb through it in greater detail later.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 62.67,
+      "endSec": 64.61,
+      "en": "Do you have any questions before we start?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 64.61,
+      "endSec": 65.57,
+      "en": "No, sir.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 66.43,
+      "endSec": 67.61,
+      "en": "I'll get straight to it then.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 68.39,
+      "endSec": 71.19,
+      "en": "It is evident that you are a hard worker.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 72.11,
+      "endSec": 74.21,
+      "en": "You are punctual and industrious.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 75.17,
+      "endSec": 79.19,
+      "en": "Furthermore, you have strong analytical skills and attention to detail.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.75,
+      "endSec": 85.07,
+      "en": "The company, myself included, are happy with your productivity and overall performance.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 85.79,
+      "endSec": 86.33,
+      "en": "Thank you.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 86.53,
+      "endSec": 87.83,
+      "en": "I appreciate the recognition.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 88.65,
+      "endSec": 91.97,
+      "en": "Do you agree then with this depiction so far?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 92.59,
+      "endSec": 93.15,
+      "en": "Yeah.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 93.57,
+      "endSec": 95.33,
+      "en": "It's a little simplistic, perhaps.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 95.97,
+      "endSec": 98.53,
+      "en": "But that's to be expected from this kind of evaluation.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 99.11,
+      "endSec": 99.67,
+      "en": "Sure.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 100.63,
+      "endSec": 102.15,
+      "en": "Would you want to add anything?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 102.95,
+      "endSec": 106.55,
+      "en": "Your comments can be added to the report if you wish.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 107.11,
+      "endSec": 108.19,
+      "en": "Oh, there's no need.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 108.51,
+      "endSec": 110.25,
+      "en": "It's a flattering portrayal, really.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 110.67,
+      "endSec": 111.23,
+      "en": "Thank you, though.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 112.66,
+      "endSec": 113.04,
+      "en": "Okay.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 113.78,
+      "endSec": 116.62,
+      "en": "This leads me to the not -so -good part.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 117.93,
+      "endSec": 124.17,
+      "en": "This mostly centers around one behavioral aspect, your ability to work with others.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 124.67,
+      "endSec": 125.17,
+      "en": "I see.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 126.14,
+      "endSec": 126.5,
+      "en": "Yes.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 127.18,
+      "endSec": 134.56,
+      "en": "As you already know, over the last several months there have been some complaints raised about your communication style.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 134.56,
+      "endSec": 135.68,
+      "en": "Of course.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 136.2,
+      "endSec": 138.6,
+      "en": "We already had, like, three meetings about this.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 139.14,
+      "endSec": 143.82,
+      "en": "Look, all I'm going to say is that it was never my intention to offend anyone.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 144.52,
+      "endSec": 150.34,
+      "en": "Simply put, I don't like to write long emails because, frankly, I think they're a waste of time.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 151.34,
+      "endSec": 152.74,
+      "en": "Conciseness is efficiency.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 153.64,
+      "endSec": 159.4,
+      "en": "I feel that writing long emails hurts that same productivity you praised me for just a minute ago.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 159.4,
+      "endSec": 162.94,
+      "en": "And I already apologized if anyone was offended.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 163.8,
+      "endSec": 169.16,
+      "en": "But to be perfectly honest, I think anyone who was offended was being a little too sensitive.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 229.42,
+      "endSec": 230.46,
+      "en": "Question four.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 231.42,
+      "endSec": 234.6,
+      "en": "Why doesn't the woman like to write long emails?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 248.84,
+      "endSec": 249.48,
+      "en": "Conversation two.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 250.95,
+      "endSec": 253.99,
+      "en": "So tell me, why do you wish to study medicine?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 255.02,
+      "endSec": 256.46,
+      "en": "I've always wanted to be a doctor.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 257.1,
+      "endSec": 263.16,
+      "en": "I come from a small town where healthcare was never the best, and I think that had a profound effect on me.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 263.84,
+      "endSec": 268.94,
+      "en": "As a child, I remember thinking how great it would be to serve the community and cure people.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 269.2,
+      "endSec": 274.5,
+      "en": "What other people or events in your life have shaped your interest in becoming a doctor?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 275.56,
+      "endSec": 276.86,
+      "en": "Well, that's hard to say.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 277.3,
+      "endSec": 280.12,
+      "en": "I would certainly say my parents have been a key factor.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 280.6,
+      "endSec": 285.26,
+      "en": "They always pushed me to study hard, and I certainly wouldn't be here without their support.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 286.46,
+      "endSec": 290.76,
+      "en": "I guess I was also immensely fortunate to have good teachers and friends around me.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 291.5,
+      "endSec": 298.64,
+      "en": "At the end of the day, I've always been surrounded by a positive environment, conducive to my working hard and pursuing my dreams.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 299.38,
+      "endSec": 302.98,
+      "en": "Is there any medical branch that you would like to specialize in?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 303.66,
+      "endSec": 304.62,
+      "en": "I haven't decided yet.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 305.16,
+      "endSec": 306.46,
+      "en": "It's still early days.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 307.26,
+      "endSec": 310.54,
+      "en": "However, if I had to say, internal medicine.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 311.52,
+      "endSec": 312.7,
+      "en": "Why internal medicine?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 313.38,
+      "endSec": 321.0,
+      "en": "I know it's no picnic, but I find it the most intriguing, because it covers so much and ties together so many other specialties.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 321.9,
+      "endSec": 322.38,
+      "en": "Thank you.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 322.86,
+      "endSec": 326.08,
+      "en": "Now I'd like to address your academic history and projected grades.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 326.08,
+      "endSec": 334.64,
+      "en": "We like to think of ourselves as a prestigious institution with a highly competitive and promising student body.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 335.74,
+      "endSec": 341.34,
+      "en": "As you know, to get into our programs, you need at least an 85 % score in the entrance exam.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 342.12,
+      "endSec": 343.44,
+      "en": "Do you think you can attain this?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 344.08,
+      "endSec": 345.46,
+      "en": "I think so, yes.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 346.18,
+      "endSec": 349.44,
+      "en": "I'm looking at your school grades now, and I'll be honest.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 350.2,
+      "endSec": 352.04,
+      "en": "It's a bit of a mixed bag.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 352.04,
+      "endSec": 358.2,
+      "en": "You do get top grades here and there, but you are not very, shall we say, consistent?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 359.32,
+      "endSec": 364.26,
+      "en": "I see no problem in making you a conditional offer, but consider yourself warned.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 364.76,
+      "endSec": 369.24,
+      "en": "Our entrance exam is, to use your own words, no picnic.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 370.7,
+      "endSec": 374.3,
+      "en": "Questions 5 to 8 are based on the conversation you have just heard.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 375.14,
+      "endSec": 375.82,
+      "en": "Question 5.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 376.52,
+      "endSec": 380.08,
+      "en": "What does the woman say she has always wanted to do since childhood?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 380.08,
+      "endSec": 380.92,
+      "en": "Question",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 393.84,
+      "endSec": 394.4,
+      "en": "6.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 395.22,
+      "endSec": 398.02,
+      "en": "What do we learn about the woman's parents from the conversation?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 412.0,
+      "endSec": 412.64,
+      "en": "Question 7.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 413.24,
+      "endSec": 417.32,
+      "en": "Why does the woman say she wants to choose internal medicine as her specialty?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 431.14,
+      "endSec": 431.72,
+      "en": "Question 8.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 432.24,
+      "endSec": 434.94,
+      "en": "How does the man describe the woman's school grades?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 448.87,
+      "endSec": 449.23,
+      "en": "Section B.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 449.97,
+      "endSec": 450.11,
+      "en": "Directions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 451.01,
+      "endSec": 453.29,
+      "en": "In this section, you will hear two passages.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 453.85,
+      "endSec": 457.33,
+      "en": "At the end of each passage, you will hear three or four questions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 457.33,
+      "endSec": 461.17,
+      "en": "Both the passage and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 461.69,
+      "endSec": 468.63,
+      "en": "After you hear a question, you must choose the best answer from the four choices, marked A, B, C and D.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 468.99,
+      "endSec": 474.07,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the centre.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 475.45,
+      "endSec": 476.07,
+      "en": "Passage 1.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 477.36,
+      "endSec": 481.96,
+      "en": "Logging into your email account can sometimes feel like trying to hack into the Pentagon.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 482.78,
+      "endSec": 495.54,
+      "en": "If you follow all of the guidelines, you need to use a different password for every one of your accounts, use an incomprehensible variety of letters, numbers and symbols, sign up for two -step",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 495.54,
+      "endSec": 500.92,
+      "en": "verification, and change every password every time one of them is compromised.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 501.87,
+      "endSec": 513.69,
+      "en": "More often than not, you then have to choose photos that include a street sign, as this apparently provides solid evidence to your computer that you are, in fact, a human being.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 514.98,
+      "endSec": 520.0,
+      "en": "It's no small wonder most of us forget our passwords more often than our keys.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 521.52,
+      "endSec": 534.26,
+      "en": "Now, a new peer -reviewed study by researchers at Aalto University in Finland is attempting to figure out why we forget our passwords in order to help put an end to this frustrating phenomenon.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 535.74,
+      "endSec": 547.36,
+      "en": "Their findings suggest that how likely you are to remember your password has less to do with the intricacy of the password itself and more to do with how often you anticipate using it.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 547.61,
+      "endSec": 559.05,
+      "en": "Which is to say, you are far more likely to remember a complicated password if you know you'll frequently be using it to log into an account than you are to remember a simple",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 559.05,
+      "endSec": 563.07,
+      "en": "password for an account that you don't expect to log into very often.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 564.5,
+      "endSec": 574.28,
+      "en": "The researchers advise websites to include more of an incentive for users to log in more often in order to help them remember their secret codes.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 575.65,
+      "endSec": 580.11,
+      "en": "Questions 9 to 11 are based on the passage you have just heard.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 580.59,
+      "endSec": 581.09,
+      "en": "Question 9.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 582.11,
+      "endSec": 588.07,
+      "en": "Why do we often have to choose photos that include a street sign to log into our email accounts?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 601.82,
+      "endSec": 602.26,
+      "en": "Question 10.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 603.23,
+      "endSec": 608.23,
+      "en": "What do researchers at a university in Finland aim to do in their new study?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 621.78,
+      "endSec": 622.44,
+      "en": "Question 11.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 623.3,
+      "endSec": 627.8,
+      "en": "What do the researchers advise websites to do at the end of the passage?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 641.32,
+      "endSec": 642.62,
+      "en": "Passage 2.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 643.35,
+      "endSec": 647.23,
+      "en": "Four years ago, Jenny Wehner was in a fitness slump.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 647.93,
+      "endSec": 650.75,
+      "en": "She wanted to improve her physical and mental health.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 651.62,
+      "endSec": 656.54,
+      "en": "However, her workouts lacked intensity without a proper training program to follow.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 657.26,
+      "endSec": 663.92,
+      "en": "When she went to the gym, her daily ritual predominantly involved easy exercise options like jogging.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 664.78,
+      "endSec": 668.54,
+      "en": "She avoided more formidable exercises like lifting weights.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 669.22,
+      "endSec": 672.62,
+      "en": "A personal trainer who might push her was out of the question.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 673.5,
+      "endSec": 676.02,
+      "en": "The extravagant cost was just unaffordable.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 677.07,
+      "endSec": 680.63,
+      "en": "She then discovered the fitness phone app, Slim heretics.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 681.29,
+      "endSec": 689.59,
+      "en": "To use the app, you first input your profile about your previous training experiences and preferences as well as your desired goals.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 689.59,
+      "endSec": 696.75,
+      "en": "A virtual coach then uses that information to suggest a personalized training regime.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 698.28,
+      "endSec": 711.16,
+      "en": "After the workout, the app's artificial intelligence software system uses feedback from Ms. Wehner and its other 53 million users around the world to adjust future training sessions.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 712.54,
+      "endSec": 715.4,
+      "en": "Now, Ms. Wehner finds the workouts exciting.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 715.94,
+      "endSec": 718.56,
+      "en": "This is because no two are ever the same.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 718.56,
+      "endSec": 723.82,
+      "en": "As a result, the app has helped her to lose more than 25 kilograms.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 724.92,
+      "endSec": 729.84,
+      "en": "The app's mathematical approach can arrange a more meticulous workout schedule.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 730.54,
+      "endSec": 732.76,
+      "en": "This has led to optimal results.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 733.82,
+      "endSec": 739.18,
+      "en": "However, some experts think that apps cannot replace human personal trainers.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 739.8,
+      "endSec": 742.42,
+      "en": "An app cannot understand human behavior.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 742.42,
+      "endSec": 748.04,
+      "en": "It will not comprehend that there are competing interests outside of health and fitness.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 749.44,
+      "endSec": 753.52,
+      "en": "Additionally, a human trainer can add compassion to the workout.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 754.22,
+      "endSec": 757.18,
+      "en": "He can also make exercise fun and sustainable.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 758.36,
+      "endSec": 762.26,
+      "en": "Trainers can monitor whether a person is doing exercises correctly.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 763.32,
+      "endSec": 765.46,
+      "en": "This can safeguard against injuries.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 766.26,
+      "endSec": 769.78,
+      "en": "An app cannot perceive such subtleties.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 771.53,
+      "endSec": 775.99,
+      "en": "Questions 12 to 15 are based on the passage you have just heard.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 776.37,
+      "endSec": 777.09,
+      "en": "Question 12.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 778.03,
+      "endSec": 781.69,
+      "en": "What was the problem Jenny Wehner encountered four years ago?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 795.25,
+      "endSec": 796.17,
+      "en": "Question 13.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 797.07,
+      "endSec": 801.59,
+      "en": "What can the fitness phone app Slimeretics do according to the passage?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 815.21,
+      "endSec": 816.15,
+      "en": "Question 14.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 816.87,
+      "endSec": 821.23,
+      "en": "Why does the passage say Jenny Wehner now finds the workouts exciting?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 834.77,
+      "endSec": 835.81,
+      "en": "Question 15.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 835.81,
+      "endSec": 841.12,
+      "en": "What do some experts think of fitness apps like Slimeretics?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 854.7,
+      "endSec": 855.36,
+      "en": "Section C.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 856.1,
+      "endSec": 856.38,
+      "en": "Directions.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 857.42,
+      "endSec": 864.12,
+      "en": "In this section, you will hear three recordings of lectures or talks, followed by three or four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 864.76,
+      "endSec": 867.44,
+      "en": "The recordings will be played only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 867.96,
+      "endSec": 875.12,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 875.12,
+      "endSec": 880.24,
+      "en": "Then mark the corresponding letter on answer sheet one with a single line through the center.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 882.02,
+      "endSec": 882.44,
+      "en": "Recording one.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 883.71,
+      "endSec": 891.67,
+      "en": "All societies are held together by seven universal moral rules, which include deferring to superiors and respecting the property of others.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 892.43,
+      "endSec": 893.89,
+      "en": "Oxford University has concluded.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 894.92,
+      "endSec": 910.62,
+      "en": "Although many cultures are moving towards more liberal, less hierarchical organizations, the new research suggests that traditional power structures and basic values of charity and brotherhood are the cornerstones of successful societies.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 911.76,
+      "endSec": 919.58,
+      "en": "The huge study of 60 different cultures around the world found that all communities operate under seven basic moral codes.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 920.42,
+      "endSec": 933.96,
+      "en": "Those universal rules are help your family, help your group, return favors, be brave, defer to superiors, divide resources fairly and respect the property of others.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 933.96,
+      "endSec": 949.43,
+      "en": "The character traits held for every kind of community, be they traditional hunter -gatherers or advanced civilizations, helping to uphold civilized society and foster social cooperation, research has found.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 950.48,
+      "endSec": 960.4,
+      "en": "Everyone, everywhere, shares a common moral code, said Dr. Oliver Scott Curry, lead author and senior researcher at Oxford.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 961.58,
+      "endSec": 968.88,
+      "en": "These seven moral rules appear to be universal across cultures because people face the same social problems.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 970.26,
+      "endSec": 982.36,
+      "en": "Even if some of these traits look right -wing or conservative, for example, deferring to authority, left -wing people will still have a group loyalty and deference to someone or something.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 983.42,
+      "endSec": 988.64,
+      "en": "This shows there really is more that unites us than divides us.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 988.83,
+      "endSec": 1004.13,
+      "en": "The study, published in Current Anthropology, is the largest and most comprehensive and widespread survey of morals ever conducted and aimed to find out whether different societies had different versions of morality.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1005.21,
+      "endSec": 1014.41,
+      "en": "The team accessed the world's best archives to analyze accounts from more than 600 sources of 60 societies around the world.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1014.41,
+      "endSec": 1024.31,
+      "en": "They found that the seven rules were considered morally good in all societies and were observed across all continents, religions and politics.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1025.43,
+      "endSec": 1029.85,
+      "en": "However, some communities valued certain rules more highly than others.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1031.28,
+      "endSec": 1043.5,
+      "en": "Dr. Curry hopes that this research helps to promote mutual understanding between people of different cultures and appreciation of what we have in common and how and why we differ.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1043.78,
+      "endSec": 1055.04,
+      "en": "Co -author Professor Harvey Whitehouse said social scientists should now set about testing the theory in the field rather than relying on old data.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1055.68,
+      "endSec": 1060.32,
+      "en": "This study was based on historical descriptions of cultures around the world, he said.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1060.98,
+      "endSec": 1066.62,
+      "en": "These descriptions were made independent of and prior to the theory we're testing.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1066.62,
+      "endSec": 1077.34,
+      "en": "In future, if social scientists are serious about testing theories of morality, they will need to gather new data more systematically out in the field.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1122.92,
+      "endSec": 1128.58,
+      "en": "What does Harvey Whitehouse think social scientists should do to test theories of morality?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1143.06,
+      "endSec": 1143.46,
+      "en": "Recording 2.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1145.21,
+      "endSec": 1147.55,
+      "en": "When it comes to food, color is money.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1148.31,
+      "endSec": 1156.45,
+      "en": "Food companies know that better color gives better prices, so they ensure that their products are attractive in color to bolster earnings.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1158.06,
+      "endSec": 1163.68,
+      "en": "Oranges, for example, have to meet specific color standards, and oranges are just the beginning.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1163.68,
+      "endSec": 1173.32,
+      "en": "There are color standards for foods including French fries, tomatoes, pumpkins, olives, honey, and cherries.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1174.41,
+      "endSec": 1176.45,
+      "en": "The attention to color is for good reason.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1177.34,
+      "endSec": 1183.28,
+      "en": "For all the talk of the tongue, our eyes really might be the most important part of the eating experience.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1184.42,
+      "endSec": 1188.64,
+      "en": "A great number of our brain functions are dedicated to processing vision.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1188.64,
+      "endSec": 1197.94,
+      "en": "While only a percent or two is given over to taste faculties, and the result is that color actually changes how we taste food.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1199.66,
+      "endSec": 1204.12,
+      "en": "Scientists have demonstrated many times the importance of color to taste.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1204.94,
+      "endSec": 1213.9,
+      "en": "In a 1980s study, for example, test participants were asked to name the flavor of the beverage they were drinking without being able to see that beverage.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1214.59,
+      "endSec": 1218.31,
+      "en": "Only one in five was able to identify it as orange.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1219.47,
+      "endSec": 1225.51,
+      "en": "But when they were allowed to see what they were drinking, which was orange in color, each of them identified the orange flavor.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1226.54,
+      "endSec": 1234.1,
+      "en": "And when a drink that was lime flavor was colored orange, nearly half of respondents identified the flavor of the beverage as orange.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1234.94,
+      "endSec": 1237.94,
+      "en": "None made that mistake when the beverage was green in color.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1238.77,
+      "endSec": 1245.23,
+      "en": "What's happening when someone fails to identify the flavor of a beverage they can't see or that has an abnormal color?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1246.19,
+      "endSec": 1251.21,
+      "en": "Is it that participants can't discern what the flavor is and so rely on visual cues?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1251.93,
+      "endSec": 1255.05,
+      "en": "Or does color actually change the experience of taste?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1256.43,
+      "endSec": 1260.09,
+      "en": "The key to these questions is the effect of color on expectation.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1261.27,
+      "endSec": 1263.51,
+      "en": "The brain makes predictions using color.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1264.41,
+      "endSec": 1268.43,
+      "en": "These predictions rely on expectations that come from experience.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1269.81,
+      "endSec": 1274.51,
+      "en": "Research shows that we're all born liking sweet things and desire to eat them.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1275.17,
+      "endSec": 1281.09,
+      "en": "But we aren't born knowing what the sweet things we crave look like, so we need to learn this over time.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1282.37,
+      "endSec": 1291.67,
+      "en": "The brain gets information from the environment, and we learn, for example, that fruits go from green and sour to red and ripe and sweet.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1291.83,
+      "endSec": 1303.51,
+      "en": "Thus, if we see a green berry, we equate its color with a sour taste, and just looking at a red fruit will activate our expectations that it will taste sweet and delicious.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1348.47,
+      "endSec": 1352.47,
+      "en": "What does the brain use color to do?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1367.79,
+      "endSec": 1372.37,
+      "en": "Searching for meaning is something many of us experience throughout our lives.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1372.95,
+      "endSec": 1378.33,
+      "en": "For some, this meaning is religious, some political, and some interpersonal.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1379.25,
+      "endSec": 1382.09,
+      "en": "And having a sense of meaning can bring us happiness.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1383.06,
+      "endSec": 1388.76,
+      "en": "A new study looks at the relationship between meaning and happiness in the context of financial resources.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1389.24,
+      "endSec": 1406.4,
+      "en": "Rhea Catapano from the University of Toronto and colleagues find meaning is a far weaker predictor of happiness for rich people than poorer people, suggesting economic resources can impact how we experience meaning.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1407.78,
+      "endSec": 1413.82,
+      "en": "The team analyzed data from over 500,000 people across 123 countries.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1413.82,
+      "endSec": 1423.23,
+      "en": "The first study used data from a daily poll of US residents collected between 2013 and 2015.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1424.09,
+      "endSec": 1428.25,
+      "en": "Well -being was tracked using measures of positive affect.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1429.29,
+      "endSec": 1432.25,
+      "en": "Whether during the day, before they were surveyed,",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1433.61,
+      "endSec": 1438.01,
+      "en": "participants had smiled or laughed a lot, or experienced a lot of happiness.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1438.68,
+      "endSec": 1453.34,
+      "en": "Meaning was measured through a daily purpose index, which explored the extent to which participants felt that they like what they do every day and are motivated to achieve their goals.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1455.15,
+      "endSec": 1457.29,
+      "en": "Finally, income levels were assessed.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1458.35,
+      "endSec": 1467.31,
+      "en": "The results showed that the correlation between meaning and happiness was strongest among those in lower income brackets.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1468.03,
+      "endSec": 1472.85,
+      "en": "But as income levels increased, the correlation became weaker.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1474.04,
+      "endSec": 1477.42,
+      "en": "The second study looked at worldwide data.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1478.3,
+      "endSec": 1486.54,
+      "en": "Happiness was measured using the same questions as in the first study, while meaning was measured using the single question.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1487.46,
+      "endSec": 1490.88,
+      "en": "Do you feel your life has an important purpose or meaning?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1491.11,
+      "endSec": 1498.25,
+      "en": "Again, the strength of the relationship between meaning and happiness depended on participants' income.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1499.45,
+      "endSec": 1506.49,
+      "en": "Meaning had a greater influence on happiness for those on lower incomes compared to those in higher brackets.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1507.95,
+      "endSec": 1521.37,
+      "en": "In the final study, French participants indicated the extent to which they felt they led a purposeful and meaningful life, and how much they considered themselves a happy person.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1523.24,
+      "endSec": 1536.89,
+      "en": "Finally, rather than using specific income brackets, they placed themselves on a social ladder, representing where they stand in society with regard to wealth, education and career.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1537.75,
+      "endSec": 1542.53,
+      "en": "The results from the study duplicated those of the first two.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1543.2,
+      "endSec": 1553.0,
+      "en": "So, overall, meaning and happiness had a stronger relationship in those with fewer resources than those with more.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1554.08,
+      "endSec": 1565.4,
+      "en": "This might be the case because richer individuals have more access to other sources of happiness, many of which will be external, like lack of stress or community.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1565.46,
+      "endSec": 1574.06,
+      "en": "Thus, a focus on an internal sense of satisfaction, purpose or meaning, is less important.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1661.84,
+      "endSec": 1664.62,
+      "en": "That's the end of Listening Comprehension.",
+      "episode": "lect3"
+    }
+  ]
+}

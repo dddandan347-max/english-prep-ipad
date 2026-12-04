@@ -1,0 +1,1483 @@
+{
+  "backend": "cuda:float16",
+  "durationSec": 1546.24,
+  "elapsedSec": 29.56,
+  "segments": [
+    {
+      "startSec": 0.37,
+      "endSec": 3.15,
+      "en": "College English Test Band 6.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 3.77,
+      "endSec": 4.31,
+      "en": "Parts 2.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 4.81,
+      "endSec": 6.35,
+      "en": "Listening Comprehension.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 6.65,
+      "endSec": 7.25,
+      "en": "Section A.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 8.15,
+      "endSec": 8.15,
+      "en": "Directions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 9.15,
+      "endSec": 11.95,
+      "en": "In this section you will hear two long conversations.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 12.69,
+      "endSec": 15.87,
+      "en": "At the end of each conversation you will hear four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 16.57,
+      "endSec": 20.27,
+      "en": "Both the conversation and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 20.83,
+      "endSec": 28.13,
+      "en": "After you hear a question you must choose the best answer from the four choices marked A, B, C, and D.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 28.55,
+      "endSec": 33.87,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the center.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 35.73,
+      "endSec": 36.61,
+      "en": "Conversation One.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 37.19,
+      "endSec": 43.97,
+      "en": "Today's special guest is Lord Blackwell, one of our country's most experienced and distinguished career diplomats.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 44.67,
+      "endSec": 45.03,
+      "en": "Welcome.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 45.61,
+      "endSec": 46.43,
+      "en": "It's my pleasure.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 47.29,
+      "endSec": 51.85,
+      "en": "Our audience will be most interested in learning about a career in the Foreign Service.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 52.57,
+      "endSec": 61.09,
+      "en": "However, before we talk about that, I'd like to ask you about the current developments hitting the news today regarding the Republic of Winopia.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 61.83,
+      "endSec": 63.05,
+      "en": "What can you tell us?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 63.49,
+      "endSec": 67.07,
+      "en": "I'm afraid I don't know much beyond what we've all seen on the news.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 67.51,
+      "endSec": 79.31,
+      "en": "It looks like the government of Winopia seems to be undergoing some sort of crisis of legitimacy, and an interim administration has been transitionally established until a head of state is agreed on.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.71,
+      "endSec": 89.33,
+      "en": "But my career work has mostly focused around the continental spheres of Europe and the Americas, and thus I've never been involved with Winopian relations.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 90.05,
+      "endSec": 95.65,
+      "en": "It's for this reason that I don't know anything on this matter, beyond what we can all read in the newspapers.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 96.17,
+      "endSec": 96.97,
+      "en": "Oh, I see.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 97.57,
+      "endSec": 109.75,
+      "en": "Nevertheless, be rest assured that our export envoys at our consulate there will be closely monitoring the situation, and I expect our bilateral relations with that country will not be affected.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 110.67,
+      "endSec": 113.55,
+      "en": "So how does one get a career in foreign relations?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 114.33,
+      "endSec": 116.49,
+      "en": "There are many different paths one can take.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 116.97,
+      "endSec": 118.77,
+      "en": "All diplomats have their own story.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 119.15,
+      "endSec": 125.51,
+      "en": "But in my case, I got a degree in electrical engineering, followed by six years' service in the Air Force.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 126.19,
+      "endSec": 133.89,
+      "en": "Then I went to law school, and upon obtaining a degree in international law, I joined the Diplomatic Corps, where I've been for 22 years.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 134.47,
+      "endSec": 138.31,
+      "en": "What would you say are the key skills one needs for the job?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 139.09,
+      "endSec": 139.93,
+      "en": "There are so many.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 140.61,
+      "endSec": 143.11,
+      "en": "Being a hard worker and good student is important.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 143.55,
+      "endSec": 144.43,
+      "en": "You never stop learning.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 145.05,
+      "endSec": 149.39,
+      "en": "In addition, a diplomat needs to be very articulate in their discourse and rhetoric.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 150.03,
+      "endSec": 155.69,
+      "en": "Whether it is defusing attention or enacting policy, people and communication skills are vital.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 157.19,
+      "endSec": 160.75,
+      "en": "Questions 1 to 4 are based on the conversation you have just heard.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 160.75,
+      "endSec": 162.05,
+      "en": "Question 1.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 162.65,
+      "endSec": 165.07,
+      "en": "What do we learn about the man from the conversation?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 178.73,
+      "endSec": 179.47,
+      "en": "Question 2.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 179.99,
+      "endSec": 183.83,
+      "en": "What does the man say the government of Winopia is probably undergoing?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 197.41,
+      "endSec": 198.25,
+      "en": "Question 3.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 198.93,
+      "endSec": 202.59,
+      "en": "According to the man, how does one get a career in foreign relations?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 216.3,
+      "endSec": 217.14,
+      "en": "Question 4.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 217.68,
+      "endSec": 220.9,
+      "en": "What do the speakers mainly discuss by the end of the conversation?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 234.62,
+      "endSec": 235.78,
+      "en": "Conversation 2.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 237.17,
+      "endSec": 240.55,
+      "en": "It's getting late, and we're both displaying signs of weariness.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 240.55,
+      "endSec": 244.17,
+      "en": "I think we should call it a day and meet again tomorrow morning.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 244.73,
+      "endSec": 245.39,
+      "en": "Oh, come on, Jeff.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 245.53,
+      "endSec": 246.59,
+      "en": "We are so close.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 247.05,
+      "endSec": 248.53,
+      "en": "Don't you think we are almost done?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 248.91,
+      "endSec": 250.73,
+      "en": "Let's do two more hours, please.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 251.91,
+      "endSec": 252.29,
+      "en": "One hour.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 252.69,
+      "endSec": 253.49,
+      "en": "Then I'm going home.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 253.91,
+      "endSec": 254.63,
+      "en": "Okay, fine.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 255.11,
+      "endSec": 261.01,
+      "en": "I think we are making good progress, and that with a few more amendments, we will be all done.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 261.65,
+      "endSec": 263.19,
+      "en": "I'm sure looking forward to it.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 263.63,
+      "endSec": 265.17,
+      "en": "I'm so tired of this project.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 265.79,
+      "endSec": 266.39,
+      "en": "Don't get me wrong.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 267.01,
+      "endSec": 273.35,
+      "en": "It's a great professional opportunity for me, and a milestone for the company, but it's just been so long.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 273.89,
+      "endSec": 278.41,
+      "en": "Yeah, two months working on nothing but the same contract is a little tough.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 278.83,
+      "endSec": 283.15,
+      "en": "Nevertheless, I think that with a bit of luck, we'll be done by next week.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 283.93,
+      "endSec": 285.63,
+      "en": "You must be delusional.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 286.15,
+      "endSec": 287.07,
+      "en": "You don't think so?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 287.49,
+      "endSec": 288.21,
+      "en": "No chance.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 289.15,
+      "endSec": 293.57,
+      "en": "Sections 4, 5, 8, and 9 still have to be aligned to the new framework.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 294.21,
+      "endSec": 299.35,
+      "en": "Then we need to proofread the whole thing and make sure all selling points are watertight.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 299.97,
+      "endSec": 302.53,
+      "en": "But that will all take no more than a couple of days.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 303.17,
+      "endSec": 304.07,
+      "en": "I wasn't finished.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 304.51,
+      "endSec": 308.31,
+      "en": "When we are done with it and send it upstairs, what do you think will happen?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 308.71,
+      "endSec": 309.09,
+      "en": "What?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 309.45,
+      "endSec": 311.71,
+      "en": "They'll argue about it for like a month?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 312.19,
+      "endSec": 316.93,
+      "en": "There's always going to be the odd board member who intervenes and demands rectifications be made.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 317.51,
+      "endSec": 322.19,
+      "en": "They might think they're being helpful, but in reality, they're being obstructive and hampering progress.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 322.75,
+      "endSec": 325.71,
+      "en": "Oh, Jeff, you're too preoccupied and cynical.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 326.29,
+      "endSec": 328.63,
+      "en": "It won't be anywhere as bad as that, you'll see.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 329.17,
+      "endSec": 334.73,
+      "en": "The entire managerial hierarchy wants to see this project implemented as soon as possible.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 335.27,
+      "endSec": 338.29,
+      "en": "And the board, too, is virtually unanimous in its support.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 338.97,
+      "endSec": 342.53,
+      "en": "Go on then, let's stop there and meet up again same time tomorrow.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 344.08,
+      "endSec": 347.58,
+      "en": "Questions 5 to 8 are based on the conversation you have just heard.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 348.85,
+      "endSec": 349.49,
+      "en": "Question 5.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 350.42,
+      "endSec": 352.46,
+      "en": "Why does the man suggest they call it a day?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 365.74,
+      "endSec": 366.54,
+      "en": "Question 6.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 367.36,
+      "endSec": 369.34,
+      "en": "What does the woman say is a little tough?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 382.9,
+      "endSec": 383.3,
+      "en": "Question 7.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 383.94,
+      "endSec": 388.24,
+      "en": "What does the man say the woman must be in thinking they'll finish by next week?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 401.86,
+      "endSec": 402.26,
+      "en": "Question 8.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 403.14,
+      "endSec": 407.04,
+      "en": "What does the entire managerial hierarchy want to see according to the woman?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 420.65,
+      "endSec": 421.37,
+      "en": "Section B.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 422.31,
+      "endSec": 422.39,
+      "en": "Directions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 423.29,
+      "endSec": 425.49,
+      "en": "In this section, you will hear two passages.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 426.25,
+      "endSec": 430.19,
+      "en": "At the end of each passage, you will hear three or four questions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 430.83,
+      "endSec": 434.69,
+      "en": "Both the passage and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 435.31,
+      "endSec": 442.93,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C, and D.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 443.41,
+      "endSec": 448.79,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the center.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 450.2,
+      "endSec": 450.54,
+      "en": "Passage 1.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 451.76,
+      "endSec": 463.06,
+      "en": "One thing I've learned in a quarter century of management is that there are ample gray areas in human behavior, and that there may not always be clear right or wrong solutions to employee",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 463.06,
+      "endSec": 463.54,
+      "en": "disputes.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 464.34,
+      "endSec": 469.84,
+      "en": "When two people have different versions of the same event, it can be hard to know whom to believe.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 470.52,
+      "endSec": 473.14,
+      "en": "One such circumstance always comes back to me.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 473.56,
+      "endSec": 483.98,
+      "en": "It happened years ago, and it's a measure of the forgettable nature of the conflict that I no longer even recall what the dispute was about, but I definitely recall the resolution.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 484.8,
+      "endSec": 494.5,
+      "en": "Two talented young executives, one of whom I was managing, had vastly different accounts of the same event, and it seemed likely we'd never get to the truth.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 495.12,
+      "endSec": 503.04,
+      "en": "We reached a deadlock, and a manager of the other individual said, here's something I learned from an excellent manager I once worked for.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 503.38,
+      "endSec": 507.38,
+      "en": "He used to say, when in doubt, assume positive intent.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 508.0,
+      "endSec": 510.52,
+      "en": "And just like that, we had a path forward.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 511.28,
+      "endSec": 516.22,
+      "en": "My counterpart and I agreed we might never ascertain the actual facts of the matter.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 516.8,
+      "endSec": 521.06,
+      "en": "Quite likely, there were elements of truth in both employees' stories.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 521.9,
+      "endSec": 527.12,
+      "en": "We agreed to monitor their actions and relationship going forward, but to intervene no further.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 527.84,
+      "endSec": 530.4,
+      "en": "We assumed the best about both of them and moved on.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 531.26,
+      "endSec": 534.56,
+      "en": "The result was that we were able to put the conflict behind us.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 534.9,
+      "endSec": 537.14,
+      "en": "In fact, their problems didn't recur.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 537.88,
+      "endSec": 540.62,
+      "en": "Over the years, this general approach has proved useful.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 541.0,
+      "endSec": 548.0,
+      "en": "Whenever the truth is obscure, assuming positive intent and agreeing to move on can be a constructive decision.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 549.75,
+      "endSec": 553.13,
+      "en": "Questions 9 -11 are based on the passage you have just heard.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 553.81,
+      "endSec": 554.43,
+      "en": "Question 9.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 555.03,
+      "endSec": 557.51,
+      "en": "When can it be hard to know whom to believe?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 571.2,
+      "endSec": 571.8,
+      "en": "Question 10.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 572.42,
+      "endSec": 577.24,
+      "en": "What does the speaker definitely recall about the dispute mentioned as an example?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 590.72,
+      "endSec": 591.36,
+      "en": "Question 11.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 591.94,
+      "endSec": 597.94,
+      "en": "What did the speaker and his counterpart do when the two employees gave different accounts of the same event?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 611.72,
+      "endSec": 612.24,
+      "en": "Passage 2.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 613.69,
+      "endSec": 618.03,
+      "en": "For some Americans, going out to dinner is a treat planned and budgeted for.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 618.75,
+      "endSec": 621.09,
+      "en": "For others, it's just a daily occurrence.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 621.99,
+      "endSec": 628.23,
+      "en": "And that second group of people is becoming the majority, as the number of Americans who enjoy cooking is declining.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 629.6,
+      "endSec": 637.04,
+      "en": "In the early 2000s, researcher Eddie Yoon conducted a survey to ascertain Americans' attitudes to cooking.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 637.96,
+      "endSec": 648.28,
+      "en": "The survey found that 15 % of Americans loved to cook, 50 % said they hated to cook, and 35 % reported mixed feelings.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 649.4,
+      "endSec": 656.98,
+      "en": "When Yoon conducted the same survey 15 years later, only 10 % of respondents reported a love of cooking.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 658.26,
+      "endSec": 662.82,
+      "en": "45 % said they hated it, and 45 % had mixed feelings.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 664.16,
+      "endSec": 666.54,
+      "en": "Yoon asserts cooking is akin to sewing.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 667.28,
+      "endSec": 672.14,
+      "en": "As recently as the early 20th century, many Americans sewed their own clothing.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 673.29,
+      "endSec": 676.19,
+      "en": "Today, the vast majority of Americans buy clothing.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 676.85,
+      "endSec": 681.37,
+      "en": "Only a tiny minority still sew, and they do it mainly as a hobby.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 682.57,
+      "endSec": 686.57,
+      "en": "Yoon believes the number of home cooks will diminish in a similar fashion.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 688.59,
+      "endSec": 694.17,
+      "en": "Currently, the average American household spends over $3,000 per year on dining out.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 694.79,
+      "endSec": 698.65,
+      "en": "However, what people save in convenience they lose in cash.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 699.53,
+      "endSec": 702.15,
+      "en": "Take buying lunch on work days, for example.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 702.99,
+      "endSec": 706.81,
+      "en": "People spend, on average, $10 per meal when they buy lunch.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 707.47,
+      "endSec": 710.11,
+      "en": "Making your own lunch, meanwhile, will cost less.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 710.87,
+      "endSec": 717.41,
+      "en": "One survey found people only spend, on average, $6.30 when they bring lunch prepared at home.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 718.55,
+      "endSec": 725.21,
+      "en": "Americans growing aversion to spending time in the kitchen signifies a host of challenges for the grocery industry.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 725.93,
+      "endSec": 729.93,
+      "en": "It's likely to detrimentally impact family finances as well.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 731.29,
+      "endSec": 734.91,
+      "en": "Questions 12 to 15 are based on the passage you have just heard.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 735.47,
+      "endSec": 736.29,
+      "en": "Question 12.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 737.19,
+      "endSec": 740.55,
+      "en": "What do an increasing number of Americans do according to the passage?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 754.16,
+      "endSec": 754.86,
+      "en": "Question 13.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 755.74,
+      "endSec": 758.28,
+      "en": "What does Eddie Yoon think cooking is akin to?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 771.72,
+      "endSec": 772.46,
+      "en": "Question 14.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 773.16,
+      "endSec": 776.12,
+      "en": "What will Americans be able to do by making their own lunch?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 789.5,
+      "endSec": 790.22,
+      "en": "Question 15.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 790.96,
+      "endSec": 795.82,
+      "en": "What does the passage say signifies a host of challenges for America's grocery industry?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 809.31,
+      "endSec": 810.19,
+      "en": "Section C.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 810.93,
+      "endSec": 811.27,
+      "en": "Directions.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 812.17,
+      "endSec": 817.81,
+      "en": "In this section, you will hear three recordings of lectures or talks, followed by three or four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 818.53,
+      "endSec": 820.45,
+      "en": "The recordings will be played only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 821.15,
+      "endSec": 827.29,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 827.91,
+      "endSec": 832.79,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the center.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 833.97,
+      "endSec": 834.97,
+      "en": "Recording 1.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 836.14,
+      "endSec": 843.46,
+      "en": "Every year, of the more than 2.5 billion bags checked onto flights worldwide, 26 million go missing.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 844.08,
+      "endSec": 849.2,
+      "en": "And of that 26 million, 1 million never make it back to their original owner.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 850.12,
+      "endSec": 857.94,
+      "en": "Bad weather and flight delays, miscoded destination tags and some people simply forgetting to pick up one of their bags are a few of the reasons.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 858.58,
+      "endSec": 866.16,
+      "en": "But the number one reason a bag ends up lost is that it has no ID tag and airlines don't know to whom it belongs.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 867.4,
+      "endSec": 873.86,
+      "en": "Transferring baggage from check -in to departure gates to arrival gates to baggage claim is a delicate piece of timing.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 874.38,
+      "endSec": 878.72,
+      "en": "If the system moves too slowly, the bags won't make connecting flights.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 879.3,
+      "endSec": 884.6,
+      "en": "If it's too fast, the bags may make the connection but the passengers might miss the flight.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 885.28,
+      "endSec": 890.24,
+      "en": "Each airport has its own way of allotting how much time a bag needs to move in transit.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 891.6,
+      "endSec": 905.88,
+      "en": "Some airports have sophisticated automated systems including scanners that read baggage labels, destination coded vehicles that load and unload the bags without stopping, and sorting machines that route baggage to the appropriate gate.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 906.87,
+      "endSec": 915.85,
+      "en": "Even so, all that technology may not save your baggage tag from being torn off on the conveyor belt, making you, the owner of a bag with no name.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 917.37,
+      "endSec": 923.07,
+      "en": "Once a bag goes missing and the passenger files a claim, the bag is declared mishandled by the carrier.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 923.95,
+      "endSec": 928.87,
+      "en": "Mishandled refers to bags that have been delayed, lost, stolen, or damaged.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 929.88,
+      "endSec": 935.62,
+      "en": "Most delayed bags are only one flight behind their owners and can be delivered within 24 hours.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 936.28,
+      "endSec": 941.62,
+      "en": "The other bags are examined by airline employees for clues to their ownership and destination.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 942.46,
+      "endSec": 947.44,
+      "en": "If the mystery is solved, those bags are returned to their owners within 4 or 5 days.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 948.96,
+      "endSec": 959.44,
+      "en": "Bags with no destination code or identification tag are shipped to a central warehouse and undergo a comprehensive baggage tracing process over the next 90 days.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 960.88,
+      "endSec": 967.14,
+      "en": "Airlines inventory their mishandled baggage and many use a database to match the contents with owner's descriptions.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 967.94,
+      "endSec": 972.38,
+      "en": "It takes about 3 months to go from missing in action to irretrievably lost.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 973.14,
+      "endSec": 980.84,
+      "en": "Once that happens, the bags are donated to charity, sold at auction, or purchased by a company which sells them to the public.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 981.52,
+      "endSec": 991.12,
+      "en": "So, never pack anything of real value in your checked baggage and make sure your name is on the bag along with your phone number so an agent can contact you.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 992.13,
+      "endSec": 996.37,
+      "en": "Questions 16 to 18 are based on the recording you have just heard.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 996.95,
+      "endSec": 997.79,
+      "en": "Question 16.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 998.53,
+      "endSec": 1002.51,
+      "en": "What is the number one reason a bag ends up lost according to this talk?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1015.98,
+      "endSec": 1016.92,
+      "en": "Question 17.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1017.62,
+      "endSec": 1022.08,
+      "en": "What may happen to your baggage even when there are sophisticated automated systems?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1035.64,
+      "endSec": 1036.5,
+      "en": "Question 18.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1037.18,
+      "endSec": 1040.18,
+      "en": "What does the speaker advise us to do at the end of the talk?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1053.58,
+      "endSec": 1054.94,
+      "en": "Recording 2.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1056.17,
+      "endSec": 1060.83,
+      "en": "You've probably been with someone who ignored you while interacting with his or her smartphone.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1061.69,
+      "endSec": 1064.23,
+      "en": "And you've probably engaged in this behavior yourself.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1065.23,
+      "endSec": 1072.67,
+      "en": "In a recent survey, 9 out of 10 respondents said they'd used their smartphone during their most recent social activity.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1073.64,
+      "endSec": 1076.72,
+      "en": "There's also evidence that this behavior is socially harmful.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1077.54,
+      "endSec": 1085.3,
+      "en": "It can leave people less satisfied with their face -to -face interactions, and it can generate feelings of resentment and jealousy.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1086.92,
+      "endSec": 1093.58,
+      "en": "Now, the Journal of Applied Social Psychology has published a new study exploring the reasons for these effects.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1094.97,
+      "endSec": 1099.37,
+      "en": "The study included 128 mostly female student participants.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1100.31,
+      "endSec": 1107.15,
+      "en": "The participants watched a three -minute animation in which two cartoon figures interacted and engaged in a conversation.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1108.24,
+      "endSec": 1112.46,
+      "en": "The conversation couldn't be heard but could be detected through mouth movements.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1114.56,
+      "endSec": 1123.56,
+      "en": "Participants had to imagine themselves as the closest figure in the video and then make judgments about the conversations and how they felt about their conversation partners.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1125.15,
+      "endSec": 1132.89,
+      "en": "In one version of the experiment, the phone of the participant's conversation partner remained unused on the table throughout the conversation.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1133.68,
+      "endSec": 1141.82,
+      "en": "In another version, their partner's attention was quickly drawn to something on their phone, and they spent the rest of the time interacting with their phone.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1142.79,
+      "endSec": 1151.63,
+      "en": "A third version involved the participant's partner alternating between periods of interaction with their phone and periods where they ignored their phone.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1152.64,
+      "endSec": 1158.94,
+      "en": "If you've experienced a similar situation, you probably won't be surprised by the results of the experiments.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1159.84,
+      "endSec": 1164.2,
+      "en": "The participants had a negative view of phone use during social interactions.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1164.92,
+      "endSec": 1171.88,
+      "en": "The more it was present, the worse they considered both the quality of the interaction and the quality of the relationship.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1173.08,
+      "endSec": 1182.48,
+      "en": "The researchers believed that focusing on one's phone instead of the person one is with has this effect because it's seen as a form of social exclusion.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1183.7,
+      "endSec": 1190.28,
+      "en": "They assert that the behavior is analogous to when people have no choice but to eat alone in the school cafeteria.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1191.47,
+      "endSec": 1197.47,
+      "en": "The twist is that this exclusion occurs while sharing a physical encounter and having a conversation.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1199.48,
+      "endSec": 1206.9,
+      "en": "Researchers found that the behavior had adverse effects on participants' sense of belonging, need for meaning, and self -esteem.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1208.02,
+      "endSec": 1213.3,
+      "en": "These negative effects are similar to those caused by traditional forms of social exclusion.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1214.3,
+      "endSec": 1221.4,
+      "en": "The new findings are important because they elaborate our understanding of a subtle but common aspect of our daily experience.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1222.25,
+      "endSec": 1228.29,
+      "en": "This common behavior can create vicious cycles of detachment even as we try to connect with others.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1230.09,
+      "endSec": 1234.33,
+      "en": "Questions 19 to 21 are based on the recording you have just heard.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1235.2,
+      "endSec": 1235.86,
+      "en": "Question 19.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1236.68,
+      "endSec": 1241.08,
+      "en": "What does the speaker say about using one's smartphone during a face -to -face conversation?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1254.57,
+      "endSec": 1255.49,
+      "en": "Question 20.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1256.27,
+      "endSec": 1261.23,
+      "en": "How did the participants in the new study respond regarding phone use during social interactions?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1275.07,
+      "endSec": 1275.87,
+      "en": "Question 21.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1276.88,
+      "endSec": 1282.62,
+      "en": "What does the speaker say can result from the common behavior of using phones during face -to -face conversations?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1296.36,
+      "endSec": 1297.26,
+      "en": "Recording 3.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1298.4,
+      "endSec": 1301.2,
+      "en": "More and more people travel for a variety of reasons.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1301.88,
+      "endSec": 1306.42,
+      "en": "Many are tourists but many venture forth on personal or professional business.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1307.2,
+      "endSec": 1313.42,
+      "en": "Whatever the reason for traveling, a common complaint of travelers is the impersonal accommodations they find.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1314.35,
+      "endSec": 1324.81,
+      "en": "After spending five consecutive nights in five similar hotels, the business traveler may find it difficult to remember what happened from day to day, or even what towns were visited.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1325.53,
+      "endSec": 1334.37,
+      "en": "And the tourist may get the mistaken impression that all cities are pretty much the same, at least as far as decoration, food, and service are concerned.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1336.22,
+      "endSec": 1344.24,
+      "en": "To combat this sense of impersonal sameness, travelers are taking advantage of in -home hospitality or bed and breakfast arrangements.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1345.14,
+      "endSec": 1353.42,
+      "en": "B &Bs, I mean bed and breakfast arrangements, are private homes which offer lodging and breakfast in a very personalized friendly setting.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1354.86,
+      "endSec": 1362.92,
+      "en": "For decades, B &Bs have been the classic way to visit Europe, especially the British Isles, and in fact, they are not really a new idea in America.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1363.74,
+      "endSec": 1372.9,
+      "en": "The tradition dates back to colonial times, when inns were few and far between, and the weary traveler had to depend on the kindness of strangers for a meal and a bed.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1373.76,
+      "endSec": 1378.46,
+      "en": "But the revival of B &Bs as desirable accommodations is a fairly recent phenomenon.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1380.02,
+      "endSec": 1386.98,
+      "en": "If the idea of operating a B &B arouses your interest, there are several factors to consider before plunging into this business.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1387.56,
+      "endSec": 1392.26,
+      "en": "The first consideration is your property, not only the building itself but the location.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1393.0,
+      "endSec": 1404.08,
+      "en": "If you live near a famous historical site or in a popular destination, such as New York City or Washington DC, your home can be fairly simple yet still do well as a B",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1404.08,
+      "endSec": 1404.48,
+      "en": "&B.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1405.47,
+      "endSec": 1416.67,
+      "en": "On the other hand, if your home is architecturally unique or has facilities for the traveler, such as a private entrance, private bath, or swimming pool, people may be willing to go some distance",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1416.67,
+      "endSec": 1417.61,
+      "en": "to reach you.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1417.9,
+      "endSec": 1422.4,
+      "en": "Another important factor is the lifestyle of you and your family.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1423.38,
+      "endSec": 1435.2,
+      "en": "You must take into account whether all members of the family truly enjoy visitors, want to repeatedly discuss local sites and activities, and have the time and energy to handle the additional cooking, cleaning,",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1435.72,
+      "endSec": 1437.7,
+      "en": "laundry, and bookkeeping involved.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1438.99,
+      "endSec": 1441.35,
+      "en": "The final consideration is a financial one.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1442.12,
+      "endSec": 1446.32,
+      "en": "Potential B &B hosts must be realistic about opportunities for income.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1447.24,
+      "endSec": 1457.2,
+      "en": "While B &Bs usually have low initial costs, experts estimate it would take at least five rooms rented regularly for the host to earn a living from B &B.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1458.7,
+      "endSec": 1463.16,
+      "en": "Questions 22 -25 are based on the recording you have just heard.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1464.34,
+      "endSec": 1465.14,
+      "en": "Question 22.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1465.92,
+      "endSec": 1469.12,
+      "en": "What does the speaker say travelers commonly complain about?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1482.46,
+      "endSec": 1483.58,
+      "en": "Question 23.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1484.38,
+      "endSec": 1486.62,
+      "en": "What is said about bed and breakfast arrangements?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1500.57,
+      "endSec": 1501.29,
+      "en": "Question 24.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1502.14,
+      "endSec": 1506.36,
+      "en": "What is the first thing you have to consider if you want to start a B &B business?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1520.14,
+      "endSec": 1521.08,
+      "en": "Question 25.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1521.68,
+      "endSec": 1526.28,
+      "en": "What does the speaker say potential B &B hosts must be realistic about?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1539.98,
+      "endSec": 1541.82,
+      "en": "That's the end of listening comprehension.",
+      "episode": "lect3"
+    }
+  ]
+}

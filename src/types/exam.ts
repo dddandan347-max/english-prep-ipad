@@ -30,6 +30,8 @@ export interface ListeningSegment {
   endSec: number;
   en: string;
   zh?: string;
+  episode?: string;
+  matchedQNumbers?: number[];
 }
 
 export interface QuestionItem {

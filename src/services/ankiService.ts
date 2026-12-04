@@ -224,7 +224,9 @@ export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promi
   // AnkiMobile's addnote scheme requires a literal `type=` that matches a notetype NAME in the target
   // collection. Chinese builds ship the default notetype as「基础」, English builds as "Basic" — sending
   // the wrong one throws "No such notetype id" and trips Anki's consistency check on next launch.
-  const noteType = (settings.ankiNoteType || '').trim() || '研六精读Pro·语境与长难句双模卡';
+  // 「基础」是中文版 AnkiMobile 内置的默认笔记类型（英文版叫 Basic），必然存在；
+  // 「双模卡」只能靠用户先导入本 App 的 .apkg 才有，不能当兜底。
+  const noteType = (settings.ankiNoteType || '').trim() || '基础';
 
   const frontKey = `fld${(settings.ankiFldFront || 'Front').trim() || 'Front'}`;
   const backKey = `fld${(settings.ankiFldBack || 'Back').trim() || 'Back'}`;

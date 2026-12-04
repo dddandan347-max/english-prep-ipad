@@ -121,7 +121,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ankiKaoyanSentenceDeck: '考研英语一::长难句与翻译',
   ankiCet6VocabDeck: '英语六级::核心词汇',
   ankiProfileName: '',
-  ankiNoteType: '研六精读Pro·语境与长难句双模卡',
+  // AnkiMobile 的 addnote 必须带一个「本机真实存在」的笔记类型名。中文版内置默认类型叫「基础」，
+  // 英文版才叫 Basic；「双模卡」要等用户导入过一次本 App 的 .apkg 后才存在，不能做兜底默认值，
+  // 否则新设备第一次秒送就会报 No such notetype id。
+  ankiNoteType: '基础',
   ankiUrlUseDefaultDeck: false,
   ankiFldFront: 'Front',
   ankiFldBack: 'Back',

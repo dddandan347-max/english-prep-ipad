@@ -9,3 +9,5 @@ sidestore-tools/
 .env.local
 .cache/
 .backups/
+.venv/
+__pycache__/

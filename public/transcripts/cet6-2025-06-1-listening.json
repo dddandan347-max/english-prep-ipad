@@ -1,0 +1,1351 @@
+{
+  "backend": "cuda:float16",
+  "durationSec": 1156.31,
+  "elapsedSec": 24.18,
+  "segments": [
+    {
+      "startSec": 0.24,
+      "endSec": 1.66,
+      "en": "Conversation One.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 2.49,
+      "endSec": 3.13,
+      "en": "Good morning.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 3.69,
+      "endSec": 5.01,
+      "en": "My name is Bob Fetterman.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 5.39,
+      "endSec": 6.47,
+      "en": "I'm the computer technician.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 7.19,
+      "endSec": 8.97,
+      "en": "Didn't I call for you last week?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 9.59,
+      "endSec": 9.89,
+      "en": "Maybe.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 10.51,
+      "endSec": 11.63,
+      "en": "I work for Alpha Maintenance.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 12.39,
+      "endSec": 17.61,
+      "en": "I imagine someone from your office called our central office, and I'm the engineer designated to your case.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 18.17,
+      "endSec": 22.57,
+      "en": "Yeah, I spoke to a lady there last Tuesday, which is now ten days ago.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 23.03,
+      "endSec": 25.17,
+      "en": "I made it clear it was an urgent matter.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 25.61,
+      "endSec": 28.07,
+      "en": "And please, send someone as soon as possible.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 28.63,
+      "endSec": 31.05,
+      "en": "Couldn't you or someone else have come sooner?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 31.81,
+      "endSec": 34.77,
+      "en": "I'm sorry, but I'm not in charge of scheduling or logistics.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 35.33,
+      "endSec": 36.31,
+      "en": "I simply do not know.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 36.81,
+      "endSec": 40.65,
+      "en": "All I can tell you is I got the call this week and came as soon as I could.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 41.21,
+      "endSec": 41.69,
+      "en": "I see.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 42.35,
+      "endSec": 47.23,
+      "en": "Well, I'll have you know my manager is rather indignant that it's taken you this long to come.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 47.69,
+      "endSec": 49.71,
+      "en": "I understand it might not be your fault.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 50.31,
+      "endSec": 53.63,
+      "en": "But nevertheless, you should know what the feeling is around here.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 54.07,
+      "endSec": 54.75,
+      "en": "I understand.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 55.17,
+      "endSec": 56.49,
+      "en": "And I'm sorry for any inconvenience.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 56.49,
+      "endSec": 61.25,
+      "en": "I will try to resolve your computer problem as swiftly and optimally as I can.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 61.91,
+      "endSec": 63.15,
+      "en": "What and where is the issue?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 63.87,
+      "endSec": 65.05,
+      "en": "It's this machine right here.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 65.31,
+      "endSec": 69.57,
+      "en": "It was running slow for a while, I guess, and gradually got worse and worse.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 70.29,
+      "endSec": 72.81,
+      "en": "Last Tuesday, it just stopped working altogether.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 73.33,
+      "endSec": 75.65,
+      "en": "If you switch it on, you will see what I mean.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 76.27,
+      "endSec": 76.57,
+      "en": "Okay.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 77.38,
+      "endSec": 78.8,
+      "en": "Do you know if it's backed up?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.4,
+      "endSec": 79.92,
+      "en": "Backed up?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 80.26,
+      "endSec": 84.06,
+      "en": "I mean, do you know if its contents have been copied and saved somewhere else?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 84.5,
+      "endSec": 85.38,
+      "en": "I don't know.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 85.38,
+      "endSec": 99.68,
+      "en": "Well, depending on the ensuing operative scenario, if I need to wipe the system directories clean in order to reconfigure default protocols, then my first intervention should be to intricately retrieve all inventories that",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 99.68,
+      "endSec": 100.14,
+      "en": "I can.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 100.76,
+      "endSec": 105.04,
+      "en": "Otherwise, all data that was stored on its hard drive will be forever lost.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 105.46,
+      "endSec": 106.78,
+      "en": "My manager would know.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 107.08,
+      "endSec": 107.98,
+      "en": "Let me go get him.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 108.66,
+      "endSec": 113.7,
+      "en": "Questions one to four are based on the conversation you have just heard.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 114.33,
+      "endSec": 114.77,
+      "en": "Question one.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 115.92,
+      "endSec": 117.86,
+      "en": "What did the woman do last Tuesday?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 122.02,
+      "endSec": 122.58,
+      "en": "Question two.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 123.36,
+      "endSec": 126.02,
+      "en": "What does the man say he did when he got the call?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 127.33,
+      "endSec": 127.89,
+      "en": "Question three.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 128.81,
+      "endSec": 132.13,
+      "en": "What is the feeling about the problem around the woman's workplace?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 133.05,
+      "endSec": 134.09,
+      "en": "Question four.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 135.03,
+      "endSec": 137.13,
+      "en": "What does the woman say her manager would know?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 139.91,
+      "endSec": 140.47,
+      "en": "Conversation two.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 141.72,
+      "endSec": 143.58,
+      "en": "Have you given more thought to studying law?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 144.1,
+      "endSec": 146.34,
+      "en": "I've been thinking about it a lot, yes.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 146.96,
+      "endSec": 149.42,
+      "en": "In fact, this is why I wished to speak to you.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 149.68,
+      "endSec": 151.88,
+      "en": "I wanted to hear more about what it's like.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 151.88,
+      "endSec": 155.32,
+      "en": "A career in law is a beautiful thing, in my opinion.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 155.9,
+      "endSec": 159.1,
+      "en": "Many people will say it's a boring field, but I disagree.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 159.78,
+      "endSec": 163.82,
+      "en": "The thing is, there are many different branches of law, and many different jobs.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 164.4,
+      "endSec": 167.7,
+      "en": "You are involved with buildings and construction, right?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 168.04,
+      "endSec": 168.42,
+      "en": "Correct.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 169.06,
+      "endSec": 171.58,
+      "en": "I'm a solicitor, specializing in real estate.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 172.12,
+      "endSec": 174.66,
+      "en": "Most of my work involves mediating land disputes.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 174.66,
+      "endSec": 176.92,
+      "en": "Do you mind giving me an example?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 177.72,
+      "endSec": 177.72,
+      "en": "Sure.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 178.91,
+      "endSec": 183.59,
+      "en": "So, in many cases, I am employed to arbitrate between two clashing parties.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 184.11,
+      "endSec": 191.65,
+      "en": "Let's say, for example, there are two landowners who are in a thorny disagreement about something, like the borders of their adjacent plots.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 192.39,
+      "endSec": 196.05,
+      "en": "Someone may employ me to break the deadlock and resolve the dispute.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 196.73,
+      "endSec": 199.25,
+      "en": "Often, my work involves negotiating agreements.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 199.89,
+      "endSec": 200.41,
+      "en": "Plain and simple.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 200.41,
+      "endSec": 205.45,
+      "en": "So, you are saying that a lot of what you do is fix people's legal issues?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 206.03,
+      "endSec": 211.47,
+      "en": "Like, you try to find a solution that benefits everyone, and that prevents a problem from escalating?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 212.29,
+      "endSec": 212.55,
+      "en": "Exactly.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 213.19,
+      "endSec": 213.55,
+      "en": "Well put.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 214.27,
+      "endSec": 220.53,
+      "en": "You need to remember that courts, like all bureaucracies really, can be very messy, frustrating, and expensive.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 221.17,
+      "endSec": 226.13,
+      "en": "For this reason, it's usually better to resolve problems outside of court whenever possible.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 226.13,
+      "endSec": 227.09,
+      "en": "I see.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 227.57,
+      "endSec": 231.95,
+      "en": "So, besides knowing the law inside out, you need good people skills, right?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 232.27,
+      "endSec": 232.69,
+      "en": "Of course.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 233.37,
+      "endSec": 241.79,
+      "en": "Any job that involves people requires good interpersonal skills, and any law professional needs to be very eloquent at articulating their argument.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 242.25,
+      "endSec": 242.67,
+      "en": "Right.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 243.15,
+      "endSec": 245.87,
+      "en": "So, I've been thinking about studying criminal law.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 246.21,
+      "endSec": 247.75,
+      "en": "I think it sounds very interesting.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 247.75,
+      "endSec": 248.55,
+      "en": "Yes.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 249.91,
+      "endSec": 254.21,
+      "en": "I'd say there's more money in property law, but the stakes are higher in criminal law.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 254.69,
+      "endSec": 256.65,
+      "en": "I can see how you would find it more interesting.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 280.86,
+      "endSec": 282.08,
+      "en": "Question 8.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 282.7,
+      "endSec": 285.84,
+      "en": "What does the man think is required of any law professional?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 287.76,
+      "endSec": 288.64,
+      "en": "Passage 1.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 289.98,
+      "endSec": 297.08,
+      "en": "When a person tries to access a memory, their brains quickly examine everything stored in it to find the relevant information.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 298.18,
+      "endSec": 301.96,
+      "en": "But as we age, many of us have difficulty retrieving memories.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 302.82,
+      "endSec": 313.04,
+      "en": "In a review published in the journal Trends in Cognitive Sciences on February 11th, researchers propose an explanation for why this might be happening.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 313.86,
+      "endSec": 322.92,
+      "en": "The brains of older adults allocate more space to accumulated knowledge and have more material to navigate when attempting to access memories.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 323.6,
+      "endSec": 330.52,
+      "en": "While this wealth of prior knowledge can make memory retrieval challenging, the researchers say it has its upsides.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 331.16,
+      "endSec": 335.08,
+      "en": "This life experience can aid with creativity and decision -making.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 336.98,
+      "endSec": 352.88,
+      "en": "Researchers Tariq Amer, Jordana Nguyen, and Lynn Hasher looked at several behavioral and brain imaging studies, which show that older adults have difficulty suppressing information that is no longer relevant, and that when searching",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 352.88,
+      "endSec": 358.5,
+      "en": "for a specific memory, they often retrieve other, irrelevant memories along with it.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 359.46,
+      "endSec": 367.74,
+      "en": "The studies also showed that when given a cognitive task, older adults rely more heavily on previous knowledge than younger adults do.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 368.88,
+      "endSec": 381.68,
+      "en": "While the researchers focus primarily on the difficulties that these disorderly, crowded memories may pose, they also highlight a few situations in which these same memory patterns may be useful.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 383.3,
+      "endSec": 392.68,
+      "en": "Evidence suggests that older adults show preserved and at times enhanced creativity as a function of enriched memories, the researchers write.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 393.55,
+      "endSec": 403.71,
+      "en": "They further hypothesize that older adults may be well -served by their prior knowledge when it comes to decision -making, where they can pull on their accumulated wisdom.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 408.72,
+      "endSec": 410.65,
+      "en": "Question 9.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 411.62,
+      "endSec": 416.8,
+      "en": "What did the researchers do in their review in the journal Trends in Cognitive Sciences?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 417.4,
+      "endSec": 417.9,
+      "en": "Question 10.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 418.62,
+      "endSec": 422.08,
+      "en": "What do several behavioral and brain imaging studies show?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 422.7,
+      "endSec": 423.5,
+      "en": "Question 11.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 424.46,
+      "endSec": 427.38,
+      "en": "What does evidence suggest regarding older adults?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 428.34,
+      "endSec": 430.06,
+      "en": "Passage 2.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 431.46,
+      "endSec": 435.14,
+      "en": "There are at least four major problems with work in America today.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 436.28,
+      "endSec": 438.66,
+      "en": "First, work can be alienating.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 440.04,
+      "endSec": 449.66,
+      "en": "Workers are often not in control of how they work, when they work, what is done with the goods and services they produce, and what is done with the profits made from their work.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 449.91,
+      "endSec": 454.49,
+      "en": "Second, workers are not paid the full value of their labour.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 455.19,
+      "endSec": 462.57,
+      "en": "Real wages have not kept pace with productivity, driving economic inequality and a decline in labour's share of income.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 463.92,
+      "endSec": 466.06,
+      "en": "Third, people are time poor.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 466.76,
+      "endSec": 475.3,
+      "en": "In the US, full -time employees work an average of 8.72 hours per day despite productivity increases.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 475.3,
+      "endSec": 483.64,
+      "en": "Long working hours contribute to the feeling of time poverty, which has an adverse effect on psychological wellbeing.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 485.5,
+      "endSec": 489.36,
+      "en": "Fourth, automation puts jobs and wages at risk.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 490.2,
+      "endSec": 503.74,
+      "en": "Technological innovation could in theory liberate people from the 40 -hour workweek, but unless changes are made to the structure of work, automation will simply exert downward pressure on wages and further diminish work",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 503.74,
+      "endSec": 504.32,
+      "en": "opportunities.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 505.06,
+      "endSec": 508.85,
+      "en": "So, what can be done to alleviate these problems?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 509.79,
+      "endSec": 513.41,
+      "en": "There are competing visions of the best way to arrive at a solution.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 514.76,
+      "endSec": 517.74,
+      "en": "One vision is what's known as the post -work position.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 518.61,
+      "endSec": 526.11,
+      "en": "The post -work theorists believe that work should not hold a central position in our lives or take up so much of our time.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 526.11,
+      "endSec": 538.07,
+      "en": "They assert that, although doing some work might be necessary, meaning, purpose and social value reside in the communities and relationships built and sustained outside of the workplace.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 538.97,
+      "endSec": 542.27,
+      "en": "Thus, life should be seen as an end in itself.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 556.97,
+      "endSec": 559.67,
+      "en": "A long working hours contribute to.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 571.16,
+      "endSec": 572.6,
+      "en": "Recording 1.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 573.59,
+      "endSec": 580.27,
+      "en": "Recent studies show that self -control and persistence increase academic outcomes independent of IQ.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 581.15,
+      "endSec": 584.95,
+      "en": "Even our personal beliefs about efforts can affect academic outcomes.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 584.95,
+      "endSec": 591.92,
+      "en": "Children who think effort leads to achievement outperform those who believe ability is a fixed trait.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 593.16,
+      "endSec": 607.24,
+      "en": "Given the link between persistence and academic success, decisions about effort are particularly important in childhood, yet relatively little research has explored how young children learn what's worth the effort.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 607.24,
+      "endSec": 614.35,
+      "en": "We all know that infants are keen observers of the social world, but they're not just idly watching.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 614.99,
+      "endSec": 616.95,
+      "en": "They are tiny learning machines.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 617.73,
+      "endSec": 624.95,
+      "en": "They can generalize such abstract concepts as causal relationships and social roles from just a few examples.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 625.98,
+      "endSec": 631.26,
+      "en": "Even a 15 -month -old infant can outperform a high -level computer in such tasks.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 632.24,
+      "endSec": 638.24,
+      "en": "Could infants also make broad, generalizable inferences from a few examples when it comes to effort?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 638.76,
+      "endSec": 642.9,
+      "en": "If so, then maybe persistence isn't simply a character trait.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 644.12,
+      "endSec": 648.5,
+      "en": "Maybe it's flexible and adaptable, based on social context.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 649.49,
+      "endSec": 654.55,
+      "en": "To explore this question, we showed 15 -month -old babies one of two things.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 655.29,
+      "endSec": 663.31,
+      "en": "An experimenter working hard to achieve two different goals, or an experimenter who effortlessly reached each goal.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 664.35,
+      "endSec": 672.27,
+      "en": "Then we introduced the baby to a novel music toy that seemed as if it could be activated by pushing a big button on top.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 673.12,
+      "endSec": 677.4,
+      "en": "The button could be pressed down, but didn't actually activate anything.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 678.42,
+      "endSec": 685.32,
+      "en": "Out of sight of the babies, we turned on the music toy with a hidden button, so that they heard the toy making music.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 686.26,
+      "endSec": 689.2,
+      "en": "We gave the babies the music toy and left the room.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 689.9,
+      "endSec": 701.86,
+      "en": "Then analysts, who didn't know which condition each baby was in, watched videotapes of the experiment and counted how many times babies tried to activate the toy by pressing the button.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 703.22,
+      "endSec": 716.28,
+      "en": "Across one study and a pre -registered duplication, babies who had seen an adult persist and succeed pushed the button about twice as many times as those who saw an adult effortlessly succeed.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 717.02,
+      "endSec": 725.62,
+      "en": "In other words, babies learned that effort was valuable after watching just two examples of an adult working hard and succeeding.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 727.0,
+      "endSec": 732.71,
+      "en": "Part of what's exciting about this finding is that the babies didn't just imitate the adult's actions.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 733.83,
+      "endSec": 737.35,
+      "en": "Instead, they generalized the value of effort to a novel task.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 738.19,
+      "endSec": 742.53,
+      "en": "The experimenter never demonstrated pushing a button or trying to make music.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 743.09,
+      "endSec": 751.27,
+      "en": "Instead, the babies learned from different examples of effortful actions that the new toy probably also required persistence.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 758.26,
+      "endSec": 759.62,
+      "en": "Question 16.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 760.32,
+      "endSec": 764.92,
+      "en": "What does the speaker say even our personal beliefs about effort can do?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 766.3,
+      "endSec": 767.12,
+      "en": "Question 17.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 767.82,
+      "endSec": 771.42,
+      "en": "How did the researchers turn on the music toy in their experiment?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 772.26,
+      "endSec": 773.06,
+      "en": "Question 18.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 773.56,
+      "endSec": 777.22,
+      "en": "What could the infants do in the experiment according to the speaker?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 780.42,
+      "endSec": 793.78,
+      "en": "If chronic lateness has taken over your life and turned into a defining trait of who you are, it's likely that you're losing out on job offers, recreational opportunities, friendships, and more.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 794.63,
+      "endSec": 802.69,
+      "en": "If you're showing up late to your own life, get organized, prioritize punctuality, and address any underlying causes.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 803.53,
+      "endSec": 809.17,
+      "en": "When you have to be somewhere, try to arrive 15 to 30 minutes before you need to.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 809.89,
+      "endSec": 815.41,
+      "en": "If you always run late, that means you must be failing to account for something you always do.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 816.34,
+      "endSec": 819.92,
+      "en": "Anticipate that by giving yourself extra time to arrive.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 820.94,
+      "endSec": 824.24,
+      "en": "Keep track of whether or not you actually do arrive early.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 824.96,
+      "endSec": 829.78,
+      "en": "You might find that leaving early gets you to places exactly on time.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 830.73,
+      "endSec": 832.11,
+      "en": "Set two alarms.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 833.11,
+      "endSec": 840.19,
+      "en": "Set one alarm that lets you know it's time to drop what you're doing, and a second alarm that means you need to walk out the door.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 841.16,
+      "endSec": 842.32,
+      "en": "Obey the alarms.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 842.98,
+      "endSec": 846.4,
+      "en": "As soon as the first alarm goes off, stop what you're doing.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 846.96,
+      "endSec": 853.28,
+      "en": "If it's something you'll be coming back to like a project for work, make a note to remind yourself where you left off.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 854.1,
+      "endSec": 858.24,
+      "en": "Grab everything you need and make sure you know how to get where you're going.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 858.24,
+      "endSec": 863.69,
+      "en": "Aim to be out the door and on your way before the second alarm rings.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 864.65,
+      "endSec": 871.35,
+      "en": "This will only work if you take the alarms seriously, so make sure you react as soon as you hear them.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 872.67,
+      "endSec": 873.93,
+      "en": "Prepare for the day ahead.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 874.59,
+      "endSec": 883.91,
+      "en": "Have all of your notes and materials organized well in advance of each event so that all you have to do is grab them and go when it's the actual day.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 883.91,
+      "endSec": 890.52,
+      "en": "If mornings are a struggle for you, do as much as you can to ready yourself the night before.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 891.42,
+      "endSec": 895.84,
+      "en": "Before you go to bed, lay out your clothes and pack your bag for the next day.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 897.18,
+      "endSec": 900.18,
+      "en": "Learn to leave time in between tasks and meetings.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 900.98,
+      "endSec": 906.94,
+      "en": "It soon becomes unbearable to shift between one meeting and another without space in between.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 908.31,
+      "endSec": 912.87,
+      "en": "If you overschedule yourself, however, you'll arrive late as soon as you hit a bump.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 913.32,
+      "endSec": 924.88,
+      "en": "As well as giving you space, this time also acts as a buffer between events, which can be borrowed from, should you be held up in a prior meeting, allowing you to still get",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 924.88,
+      "endSec": 926.36,
+      "en": "to the next one on time.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 927.82,
+      "endSec": 934.26,
+      "en": "Calculate transit time between activities and then add 10 to 30 minutes for unexpected delays.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 936.01,
+      "endSec": 940.67,
+      "en": "Questions 19 to 21 are based on the recording you have just heard.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 940.73,
+      "endSec": 942.29,
+      "en": "Question 19.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 943.45,
+      "endSec": 946.03,
+      "en": "What is the speaker's purpose of giving this talk?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 946.93,
+      "endSec": 947.41,
+      "en": "Question 20.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 948.21,
+      "endSec": 951.15,
+      "en": "What should you do if mornings are a struggle for you?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 952.38,
+      "endSec": 952.98,
+      "en": "Question 21.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 953.98,
+      "endSec": 958.46,
+      "en": "According to the speaker, what can we do to combat unexpected delays?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 960.51,
+      "endSec": 961.33,
+      "en": "Recording 3.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 962.6,
+      "endSec": 965.22,
+      "en": "Do you think Bostonians put out the welcome mat?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 965.88,
+      "endSec": 968.52,
+      "en": "Do you find other cities to be more or less polite?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 969.38,
+      "endSec": 972.32,
+      "en": "Different cities have different fields for visitors.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 973.18,
+      "endSec": 974.48,
+      "en": "Some are friendly and open.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 975.08,
+      "endSec": 977.06,
+      "en": "Some are formal and distant.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 978.48,
+      "endSec": 981.7,
+      "en": "Boston tends to seem hurried and sometimes a little rude.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 982.3,
+      "endSec": 983.94,
+      "en": "That's what some tourists have said.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 985.11,
+      "endSec": 992.83,
+      "en": "One study found that people here are less willing to volunteer to help strangers than those residents of other US cities.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 992.83,
+      "endSec": 999.04,
+      "en": "Take a close look next time you're in Boston and here are some of the things you'll probably see.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1000.25,
+      "endSec": 1004.75,
+      "en": "People smoking in the subway stations despite the frequent reminders not to do so.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1005.87,
+      "endSec": 1010.73,
+      "en": "Pedestrians walking when the crosswalk lights say not to do so, ignoring the cars.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1012.02,
+      "endSec": 1017.5,
+      "en": "Car drivers speeding, making a loud noise with the horn and occasionally cursing at each other.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1017.82,
+      "endSec": 1025.48,
+      "en": "Drivers who can't be bothered to find a place to park, but instead simply turn on their blinker and stop in the middle of the street.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1027.64,
+      "endSec": 1030.74,
+      "en": "Sometimes Bostonians seem like they're just too busy to be polite.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1031.56,
+      "endSec": 1032.92,
+      "en": "Why is their city like that?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1033.98,
+      "endSec": 1043.6,
+      "en": "Former US representative Chester Atkins says it's because the Puritan founding fathers were themselves impatient and bad -tempered and had little time for courtesy.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1043.6,
+      "endSec": 1047.5,
+      "en": "That culture has carried down to the present day he believes.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1048.99,
+      "endSec": 1059.89,
+      "en": "Boston College professor Thomas O 'Connor thinks a contributing factor is Boston's history as a city where each new group of immigrants was treated with suspicion and exclusion.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1061.2,
+      "endSec": 1065.22,
+      "en": "That's given Boston a sense of clannishness and reserve, he thinks.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1065.92,
+      "endSec": 1071.54,
+      "en": "The idea of a stranger greeting another stranger is simply not part of the local culture, he says.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1071.54,
+      "endSec": 1076.38,
+      "en": "People will begin a conversation with someone they know, but not with a stranger.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1077.72,
+      "endSec": 1088.12,
+      "en": "Ralph Whitehead, a professor of journalism at the University of Massachusetts at Amherst thinks it's because Boston's upper class used manners to make class distinctions.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1089.28,
+      "endSec": 1095.42,
+      "en": "By being snobbish about manners, proper Bostonians made other people scornful of courtesy, he says.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1095.58,
+      "endSec": 1100.82,
+      "en": "Some say that's just the way Boston is, and that the city will never change.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1101.68,
+      "endSec": 1106.92,
+      "en": "Still, other cities with reputations for worse rudeness are trying hard to change their images.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1107.9,
+      "endSec": 1111.06,
+      "en": "Paris is one example where people are trying to be friendly.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1111.74,
+      "endSec": 1113.24,
+      "en": "New York City is another.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1113.9,
+      "endSec": 1118.42,
+      "en": "There, the city is trying to persuade subway riders to be more considerate.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1118.98,
+      "endSec": 1122.68,
+      "en": "If those cities can make the effort, maybe Boston should as well.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1123.29,
+      "endSec": 1128.87,
+      "en": "Questions 22 to 25 are based on the recording you have just heard.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1129.77,
+      "endSec": 1130.71,
+      "en": "Question 22.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1131.65,
+      "endSec": 1134.43,
+      "en": "What do visitors find about the cities they've been to?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1135.27,
+      "endSec": 1136.39,
+      "en": "Question 23.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1137.13,
+      "endSec": 1142.15,
+      "en": "What did one city find about Bostonians compared with residents of other U.S.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1142.19,
+      "endSec": 1142.41,
+      "en": "cities?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1143.29,
+      "endSec": 1144.27,
+      "en": "Question 24.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1144.87,
+      "endSec": 1149.45,
+      "en": "What does Thomas O 'Connor say about the idea of strangers greeting one another?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1149.45,
+      "endSec": 1150.87,
+      "en": "Question 25.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1151.61,
+      "endSec": 1153.95,
+      "en": "What does the speaker think Boston should do?",
+      "episode": "lect3"
+    }
+  ]
+}

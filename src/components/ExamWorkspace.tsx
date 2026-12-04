@@ -441,6 +441,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [listeningSubOffset, setListeningSubOffset] = useState<number>(0);
   const [listeningTimeSec, setListeningTimeSec] = useState<number>(0);
   const [focusedListeningSegId, setFocusedListeningSegId] = useState<string | null>(null);
+  const [listeningQJump, setListeningQJump] = useState<{ qNumber: number; nonce: number } | null>(null);
   const [listeningJumpReq, setListeningJumpReq] = useState<{
     startSec: number;
     endSec?: number;
@@ -1636,6 +1637,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 currentTimeSec={listeningTimeSec}
                 subOffsetSec={listeningSubOffset}
                 focusedSegId={focusedListeningSegId}
+                questionJumpRequest={listeningQJump}
                 fontSizePx={fontSizePx}
                 onJumpAudio={(seg, loop) => {
                   setFocusedListeningSegId(seg.id);
@@ -2377,6 +2379,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                                 const seg = currentSection.transcriptSegments![q.number - 1];
                                 setIntensiveMode(true);
                                 setFocusedListeningSegId(seg.id);
+                                setListeningQJump({ qNumber: q.number, nonce: Date.now() + Math.random() });
                                 setListeningJumpReq({
                                   startSec: Math.max(0, seg.startSec + listeningSubOffset),
                                   endSec: seg.endSec + listeningSubOffset,

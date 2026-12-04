@@ -15,12 +15,13 @@ import {
   PenLine,
   Mic,
   Target,
+  FileText,
+  Layers,
+  Wand2,
 } from 'lucide-react';
 import { db } from '@/db/database';
 import type { ExamSection, ListeningSegment } from '@/types/exam';
 import type { SentenceMasteryRecord } from '@/types/vocab';
-
-type MasteryStatus = SentenceMasteryRecord['status'];
 import { cleanWordToken } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
@@ -28,22 +29,23 @@ import { generateFullListeningBreakdown } from '@/services/deepseekService';
 
 export type ListeningStepMode = 'blind' | 'dictation' | 'analyze' | 'grind';
 export type DictationDifficulty = 'easy' | 'medium' | 'hard';
+type MasteryStatus = SentenceMasteryRecord['status'];
 
 interface EpisodeDef {
   id: string;
   label: string;
-  range: [number, number]; // 0-based inclusive segment indices
+  qRange: [number, number]; // 1-based question range
 }
 
 const CET6_EPISODES: EpisodeDef[] = [
-  { id: 'all', label: '全部 (Q1–25)', range: [0, 999] },
-  { id: 'conv1', label: '对话一 (Q1–4)', range: [0, 3] },
-  { id: 'conv2', label: '对话二 (Q5–8)', range: [4, 7] },
-  { id: 'pass1', label: '短文一 (Q9–11)', range: [8, 10] },
-  { id: 'pass2', label: '短文二 (Q12–15)', range: [11, 14] },
-  { id: 'lect1', label: '讲座一 (Q16–18)', range: [15, 17] },
-  { id: 'lect2', label: '讲座二 (Q19–21)', range: [18, 20] },
-  { id: 'lect3', label: '讲座三 (Q22–25)', range: [21, 24] },
+  { id: 'all', label: '全篇 (Q1–25)', qRange: [1, 25] },
+  { id: 'conv1', label: '对话一 (Q1–4)', qRange: [1, 4] },
+  { id: 'conv2', label: '对话二 (Q5–8)', qRange: [5, 8] },
+  { id: 'pass1', label: '短文一 (Q9–11)', qRange: [9, 11] },
+  { id: 'pass2', label: '短文二 (Q12–15)', qRange: [12, 15] },
+  { id: 'lect1', label: '讲座一 (Q16–18)', qRange: [16, 18] },
+  { id: 'lect2', label: '讲座二 (Q19–21)', qRange: [19, 21] },
+  { id: 'lect3', label: '讲座三 (Q22–25)', qRange: [22, 25] },
 ];
 
 interface IntensiveListeningViewProps {
@@ -54,6 +56,7 @@ interface IntensiveListeningViewProps {
   currentTimeSec: number;
   subOffsetSec: number;
   focusedSegId: string | null;
+  questionJumpRequest?: { qNumber: number; nonce: number } | null;
   fontSizePx: number;
   onJumpAudio: (seg: ListeningSegment, loop?: boolean) => void;
   onSubOffsetChange: (next: number) => void;
@@ -68,19 +71,12 @@ const DICTATION_STOPWORDS = new Set([
   'through', 'today', 'under', 'until', 'where', 'which', 'while', 'would', 'people', 'really',
 ]);
 
-interface DictationSlot {
-  tokenIdx: number;
-  answer: string;
-}
-
 function buildDictationSlots(enText: string, diff: DictationDifficulty): {
   tokens: string[];
-  slots: DictationSlot[];
+  slots: Array<{ tokenIdx: number; answer: string }>;
 } {
   const tokens = enText.split(/(\s+)/);
-  if (diff === 'hard') {
-    return { tokens, slots: [] };
-  }
+  if (diff === 'hard') return { tokens, slots: [] };
   const targetCount = diff === 'easy' ? 1 : 3;
   const candidates: Array<{ tokenIdx: number; answer: string; score: number }> = [];
   tokens.forEach((tok, idx) => {
@@ -90,13 +86,10 @@ function buildDictationSlots(enText: string, diff: DictationDifficulty): {
     candidates.push({ tokenIdx: idx, answer: clean, score: clean.length });
   });
   if (candidates.length === 0) return { tokens, slots: [] };
-
-  // Spread selections evenly across the sentence
-  const sortedByScore = [...candidates].sort((a, b) => b.score - a.score);
-  const picked = sortedByScore
-    .slice(0, Math.min(targetCount, sortedByScore.length))
+  const picked = [...candidates]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, Math.min(targetCount, candidates.length))
     .sort((a, b) => a.tokenIdx - b.tokenIdx);
-
   return {
     tokens,
     slots: picked.map((p) => ({ tokenIdx: p.tokenIdx, answer: p.answer })),
@@ -106,10 +99,30 @@ function buildDictationSlots(enText: string, diff: DictationDifficulty): {
 function detectSpeakerTag(text: string): { speaker: 'W' | 'M' | 'MIXED' | 'MONO'; display: string } {
   const hasW = /\bW:\s*/.test(text);
   const hasM = /\bM:\s*/.test(text);
-  if (hasW && hasM) return { speaker: 'MIXED', display: '🎙️ 双人对话 W⇄M' };
+  if (hasW && hasM) return { speaker: 'MIXED', display: '🎙️ 双人 W⇄M' };
   if (hasW) return { speaker: 'W', display: '👩 女声 W' };
   if (hasM) return { speaker: 'M', display: '👨 男声 M' };
-  return { speaker: 'MONO', display: '🎧 独白/访谈' };
+  return { speaker: 'MONO', display: '🎧 原声句' };
+}
+
+function episodeForQuestionNum(qNum: number): string {
+  if (qNum <= 4) return 'conv1';
+  if (qNum <= 8) return 'conv2';
+  if (qNum <= 11) return 'pass1';
+  if (qNum <= 15) return 'pass2';
+  if (qNum <= 18) return 'lect1';
+  if (qNum <= 21) return 'lect2';
+  return 'lect3';
+}
+
+function tokenizeContentWords(text: string): Set<string> {
+  const stop = new Set(['that', 'this', 'with', 'from', 'have', 'they', 'been', 'what', 'when', 'were', 'will', 'your', 'about', 'there', 'which', 'into']);
+  const set = new Set<string>();
+  const words = text.toLowerCase().match(/[a-z]{4,}/g) || [];
+  for (const w of words) {
+    if (!stop.has(w)) set.add(w);
+  }
+  return set;
 }
 
 export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
@@ -120,6 +133,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
   currentTimeSec,
   subOffsetSec,
   focusedSegId,
+  questionJumpRequest,
   fontSizePx,
   onJumpAudio,
   onSubOffsetChange,
@@ -127,17 +141,24 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
   onJumpToQuestion,
   onToast,
 }) => {
-  const segments = section.transcriptSegments || [];
+  const legacySegments = section.transcriptSegments || [];
   const cacheKey = `listening::${section.id}`;
+  const fullSegCacheKey = `full_segments::${section.id}`;
+
   const intensiveCache = useLiveQuery(() => db.intensiveCache.get(cacheKey), [cacheKey]);
+  const storedFullTranscript = useLiveQuery(() => db.intensiveCache.get(fullSegCacheKey), [fullSegCacheKey]);
   const masteryRecords = useLiveQuery(
     () => db.sentenceMastery.where('sectionId').equals(section.id).toArray(),
     [section.id],
     [] as SentenceMasteryRecord[]
   );
 
+  const [staticFullSegments, setStaticFullSegments] = useState<ListeningSegment[] | null>(null);
+  const [transcribingFull, setTranscribingFull] = useState(false);
+
   const [episodeId, setEpisodeId] = useState<string>('all');
   const [stepMode, setStepMode] = useState<ListeningStepMode>(isReviewMode ? 'analyze' : 'blind');
+  const [analyzeSubView, setAnalyzeSubView] = useState<'passage' | 'cards'>('passage');
   const [dictDiff, setDictDiff] = useState<DictationDifficulty>('medium');
   const [dictInputs, setDictInputs] = useState<Record<string, string>>(() => {
     try {
@@ -156,38 +177,28 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     }
   });
   const [showZhMask, setShowZhMask] = useState<boolean>(false);
+  const [showDirections, setShowDirections] = useState<boolean>(false);
   const [shadowingSegId, setShadowingSegId] = useState<string | null>(null);
   const [shadowCountdown, setShadowCountdown] = useState<number>(0);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(`engprep_l_dict_${section.id}`, JSON.stringify(dictInputs));
-    } catch {
-      // ignore quota errors
-    }
-  }, [dictInputs, section.id]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(`engprep_l_short_${section.id}`, JSON.stringify(shorthandNotes));
-    } catch {
-      // ignore quota errors
-    }
-  }, [shorthandNotes, section.id]);
 
   const [generatingAi, setGeneratingAi] = useState(false);
   const [genProgress, setGenProgress] = useState('');
   const [genPct, setGenPct] = useState(0);
   const genAbortRef = useRef<AbortController | null>(null);
 
-  // Step 4 Ear-Grind sequential playback state
   const [grindPlaying, setGrindPlaying] = useState(false);
   const [grindRepeat, setGrindRepeat] = useState<1 | 2>(1);
   const [grindPauseGap, setGrindPauseGap] = useState<boolean>(true);
+  const [grindSource, setGrindSource] = useState<'original' | 'tts'>('original');
+  const [grindOrigState, setGrindOrigState] = useState<{
+    queue: ListeningSegment[];
+    idx: number;
+    repLeft: number;
+  } | null>(null);
   const [activeGrindId, setActiveGrindId] = useState<string | null>(null);
   const grindCancelRef = useRef(false);
 
-  const segRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const segRefs = useRef<Record<string, HTMLElement | null>>({});
   const shadowTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -198,57 +209,273 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     };
   }, []);
 
+  // Load pre-baked static full transcript JSON (if present) on section mount
+  useEffect(() => {
+    setStaticFullSegments(null);
+    let cancelled = false;
+    void fetch(`./transcripts/${encodeURIComponent(section.id)}.json`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled || !d?.segments?.length) return;
+        const mapped: ListeningSegment[] = d.segments.map((s: { startSec: number; endSec: number; en: string; episode?: string }, i: number) => ({
+          id: `${section.id}-full-${i + 1}`,
+          startSec: Number(s.startSec) || 0,
+          endSec: Number(s.endSec) || 0,
+          en: String(s.en || ''),
+          episode: s.episode,
+        }));
+        setStaticFullSegments(mapped);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [section.id]);
+
+  // Trigger on-demand local GPU full Whisper transcription if full transcript is missing
+  const handleTranscribeFullOnServer = async (silentAuto = false) => {
+    const primaryUrl = section.hqAudioUrl || section.audioUrl;
+    if (!primaryUrl) {
+      if (!silentAuto) onToast('本套题目没有关联远程 MP3 地址，无法自动识别原文');
+      return;
+    }
+    setTranscribingFull(true);
+    try {
+      const qs = new URLSearchParams({ sectionId: section.id, url: primaryUrl });
+      if (section.audioUrl && section.audioUrl !== primaryUrl) {
+        qs.set('fallback', section.audioUrl);
+      }
+      const resp = await fetch(`./api/cet6-transcribe?${qs.toString()}`);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const d = await resp.json();
+      if (Array.isArray(d?.segments) && d.segments.length > 0) {
+        const mapped: ListeningSegment[] = d.segments.map(
+          (s: { startSec: number; endSec: number; en: string; episode?: string }, i: number) => ({
+            id: `${section.id}-full-${i + 1}`,
+            startSec: Number(s.startSec) || 0,
+            endSec: Number(s.endSec) || 0,
+            en: String(s.en || ''),
+            episode: s.episode,
+          })
+        );
+        const notesObj: Record<string, { sentenceKey: string; sentence: string; logicRole: string; mainTrunk: string; translation: string; highlights: string }> = {};
+        mapped.forEach((m) => {
+          notesObj[m.id] = {
+            sentenceKey: m.id,
+            sentence: m.en,
+            logicRole: m.episode || 'dir',
+            mainTrunk: String(m.startSec),
+            translation: '',
+            highlights: String(m.endSec),
+          };
+        });
+        await db.intensiveCache.put({
+          sectionId: fullSegCacheKey,
+          notesBySentenceKey: notesObj,
+          updatedAt: Date.now(),
+        });
+        setStaticFullSegments(mapped);
+        onToast(`✨ 已完成整篇音频完整转写：共 ${mapped.length} 句（无遗漏中间对话/段落）`);
+      }
+    } catch (err) {
+      if (!silentAuto) {
+        onToast(`本地语音转写失败（可先确认电脑 4173 服务在线）：${err instanceof Error ? err.message : ''}`);
+      }
+    } finally {
+      setTranscribingFull(false);
+    }
+  };
+
+  // Persist dictation & shorthand drafts locally
+  useEffect(() => {
+    try {
+      localStorage.setItem(`engprep_l_dict_${section.id}`, JSON.stringify(dictInputs));
+    } catch {
+      // ignore
+    }
+  }, [dictInputs, section.id]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`engprep_l_short_${section.id}`, JSON.stringify(shorthandNotes));
+    } catch {
+      // ignore
+    }
+  }, [shorthandNotes, section.id]);
+
   useEffect(() => {
     if (!focusedSegId) return;
-    const el = segRefs.current[focusedSegId];
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
+    segRefs.current[focusedSegId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [focusedSegId]);
+
+  const dbFullSegments = useMemo<ListeningSegment[] | null>(() => {
+    if (!storedFullTranscript?.notesBySentenceKey) return null;
+    const entries = Object.values(storedFullTranscript.notesBySentenceKey);
+    if (entries.length <= 35) return null;
+    return entries
+      .map((n) => ({
+        id: n.sentenceKey,
+        startSec: Number(n.mainTrunk) || 0,
+        endSec: Number(n.highlights) || 0,
+        en: n.sentence,
+        episode: n.logicRole,
+      }))
+      .sort((a, b) => a.startSec - b.startSec);
+  }, [storedFullTranscript]);
+
+  const isFullVerbatim = Boolean(
+    (staticFullSegments && staticFullSegments.length > 35) ||
+      (dbFullSegments && dbFullSegments.length > 35) ||
+      legacySegments.length > 40
+  );
+
+  // Build effective segments with matchedQNumbers & legacy zh enrichment
+  const { segments, segIdByQuestionNum } = useMemo(() => {
+    const rawList: ListeningSegment[] =
+      staticFullSegments && staticFullSegments.length > 35
+        ? staticFullSegments
+        : dbFullSegments && dbFullSegments.length > 35
+        ? dbFullSegments
+        : legacySegments.map((s, i) => ({
+            ...s,
+            episode: s.episode || episodeForQuestionNum(i + 1),
+          }));
+
+    const qToSegId: Record<number, string> = {};
+    const qTagsBySegId = new Map<string, number[]>();
+    const zhBySegId = new Map<string, string>();
+
+    if (!isFullVerbatim) {
+      rawList.forEach((s, i) => {
+        const q = section.questions[i];
+        const qNum = q?.number ?? i + 1;
+        qToSegId[qNum] = s.id;
+        qTagsBySegId.set(s.id, [qNum]);
+      });
+    } else {
+      // Match each legacy question answer excerpt (Q1..Q25) against verbatim full sentences
+      section.questions.forEach((q, idx) => {
+        const legacy = legacySegments[idx];
+        const expectedEp = episodeForQuestionNum(q.number);
+        const excerpt = legacy?.en || '';
+        const qWords = tokenizeContentWords(excerpt);
+        let bestId = '';
+        let bestScore = -1;
+
+        for (const s of rawList) {
+          if (s.episode && s.episode !== 'dir' && s.episode !== expectedEp) continue;
+          const sWords = tokenizeContentWords(s.en);
+          let overlap = 0;
+          for (const w of qWords) {
+            if (sWords.has(w)) overlap++;
+          }
+          // Time proximity bonus
+          if (legacy && Math.abs(s.startSec - legacy.startSec) < 12) {
+            overlap += 1.5;
+          }
+          if (overlap > bestScore) {
+            bestScore = overlap;
+            bestId = s.id;
+          }
+        }
+        if (bestId && bestScore >= 1.5) {
+          qToSegId[q.number] = bestId;
+          const arr = qTagsBySegId.get(bestId) || [];
+          arr.push(q.number);
+          qTagsBySegId.set(bestId, arr);
+          if (legacy?.zh && !zhBySegId.has(bestId)) {
+            zhBySegId.set(bestId, legacy.zh);
+          }
+        } else if (legacy) {
+          // Fallback nearest timestamp inside expected episode
+          let nearest = rawList[0];
+          let minDiff = Infinity;
+          for (const s of rawList) {
+            const diff = Math.abs(s.startSec - legacy.startSec);
+            if (diff < minDiff) {
+              minDiff = diff;
+              nearest = s;
+            }
+          }
+          if (nearest) qToSegId[q.number] = nearest.id;
+        }
+      });
+    }
+
+    const enriched = rawList.map((s) => ({
+      ...s,
+      zh: s.zh || zhBySegId.get(s.id),
+      matchedQNumbers: qTagsBySegId.get(s.id) || s.matchedQNumbers || [],
+    }));
+
+    return { segments: enriched, segIdByQuestionNum: qToSegId };
+  }, [staticFullSegments, dbFullSegments, legacySegments, isFullVerbatim, section.questions]);
+
+  useEffect(() => {
+    if (!questionJumpRequest) return;
+    const targetId = segIdByQuestionNum[questionJumpRequest.qNumber];
+    if (!targetId) return;
+    const matchedSeg = segments.find((s) => s.id === targetId);
+    if (!matchedSeg) return;
+    setStepMode((prev) => (prev === 'blind' ? 'analyze' : prev));
+    if (episodeId !== 'all' && matchedSeg.episode && matchedSeg.episode !== episodeId) {
+      setEpisodeId('all');
+    }
+    onJumpAudio(matchedSeg, false);
+    window.setTimeout(() => {
+      segRefs.current[matchedSeg.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 60);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [questionJumpRequest?.nonce]);
 
   const masteryMap = useMemo(() => {
     const m = new Map<string, MasteryStatus>();
-    for (const rec of masteryRecords || []) {
-      m.set(rec.id, rec.status);
-    }
+    for (const rec of masteryRecords || []) m.set(rec.id, rec.status);
     return m;
   }, [masteryRecords]);
 
-  // Map segment index -> corresponding QuestionItem (CET-6 1..25 alignment)
-  const questionBySegIdx = useMemo(() => {
-    return segments.map((_, idx) => section.questions[idx]);
-  }, [segments, section.questions]);
+  const questionByNum = useMemo(() => {
+    const map = new Map<number, (typeof section.questions)[number]>();
+    for (const q of section.questions) map.set(q.number, q);
+    return map;
+  }, [section.questions]);
 
   const fmtSec = (sec: number) => {
     const s = Math.max(0, Math.floor(sec));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
 
-  const activeEpisode = useMemo(
-    () => CET6_EPISODES.find((e) => e.id === episodeId) || CET6_EPISODES[0],
-    [episodeId]
-  );
-
   const filteredItems = useMemo(() => {
     return segments
-      .map((seg, idx) => ({
-        seg,
-        idx,
-        q: questionBySegIdx[idx],
-      }))
-      .filter(({ idx, seg, q }) => {
-        if (idx < activeEpisode.range[0] || idx > activeEpisode.range[1]) return false;
+      .map((seg, idx) => ({ seg, idx }))
+      .filter(({ seg }) => {
+        if (!showDirections && seg.episode === 'dir' && episodeId === 'all' && isFullVerbatim) {
+          return false;
+        }
+        if (episodeId !== 'all' && seg.episode !== episodeId) return false;
         if (stepMode === 'grind') {
           const st = masteryMap.get(`${section.id}::${seg.id}`);
-          const isWrong =
+          const hasWrongQ =
             isReviewMode &&
-            q &&
-            (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase();
-          return isWrong || st === 'vocab_hard' || st === 'syntax_hard';
+            (seg.matchedQNumbers || []).some((qNum) => {
+              const q = questionByNum.get(qNum);
+              return q && (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase();
+            });
+          return hasWrongQ || st === 'vocab_hard' || st === 'syntax_hard';
         }
         return true;
       });
-  }, [segments, questionBySegIdx, activeEpisode, stepMode, masteryMap, section.id, isReviewMode, userAnswers]);
+  }, [segments, showDirections, episodeId, isFullVerbatim, stepMode, masteryMap, section.id, isReviewMode, questionByNum, userAnswers]);
+
+  const episodeGroups = useMemo(() => {
+    const order = CET6_EPISODES.filter((e) => e.id !== 'all');
+    return order
+      .map((ep) => ({
+        ep,
+        items: filteredItems.filter(({ seg }) => (seg.episode || 'conv1') === ep.id),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [filteredItems]);
 
   const notesMap = intensiveCache?.notesBySentenceKey || {};
 
@@ -258,28 +485,23 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     if (cur === status) {
       await db.sentenceMastery.delete(id);
     } else {
-      await db.sentenceMastery.put({
-        id,
-        sectionId: section.id,
-        status,
-        updatedAt: Date.now(),
-      });
+      await db.sentenceMastery.put({ id, sectionId: section.id, status, updatedAt: Date.now() });
     }
   };
 
-  const handleGeneratePhonetics = async () => {
-    if (segments.length === 0) return;
+  const handleGeneratePhonetics = async (targetItems = filteredItems) => {
+    if (targetItems.length === 0) return;
     const ctrl = new AbortController();
     genAbortRef.current = ctrl;
     setGeneratingAi(true);
-    setGenPct(8);
-    setGenProgress('正在调度 DeepSeek 并行解码全篇连读与弱读…');
+    setGenPct(5);
+    setGenProgress(`正在调度 DeepSeek 翻译并解码 ${targetItems.length} 句…`);
     try {
-      const payload = segments.map((s, i) => ({
-        id: s.id,
-        en: s.en,
-        zh: s.zh,
-        qNum: questionBySegIdx[i]?.number ?? i + 1,
+      const payload = targetItems.map(({ seg, idx }) => ({
+        id: seg.id,
+        en: seg.en,
+        zh: seg.zh,
+        qNum: seg.matchedQNumbers?.[0] ?? idx + 1,
       }));
       const { failedBatches } = await generateFullListeningBreakdown({
         sectionId: section.id,
@@ -292,11 +514,11 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
         },
       });
       if (ctrl.signal.aborted) {
-        onToast('⏹️ 已取消听力 AI 解码，已完成分组已保存');
+        onToast('⏹️ 已取消听力 AI 解码，已完成组别已保存');
       } else if (failedBatches > 0) {
         onToast(`⚠️ 部分分组失败 (${failedBatches} 组)，可再次点击补充`);
       } else {
-        onToast('✨ 全篇听力连读/失爆/同义替换解码完成！');
+        onToast('✨ 听力连读解码与整篇译文生成完成！');
       }
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'DeepSeek 听力解码失败');
@@ -305,7 +527,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     }
   };
 
-  // #Shadowing practice: play segment via TTS, then start automatic oral-repeat countdown window
   const handleStartShadowing = async (seg: ListeningSegment) => {
     if (shadowTimerRef.current) {
       window.clearInterval(shadowTimerRef.current);
@@ -329,10 +550,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
       });
     }, 1000);
   };
-
-  // Step 4 Sequential Ear-Grind over weak/wrong sentences (supports both Real Recording slices & AI TTS)
-  const [grindSource, setGrindSource] = useState<'original' | 'tts'>('original');
-  const [grindOrigState, setGrindOrigState] = useState<{ queue: ListeningSegment[]; idx: number; repLeft: number } | null>(null);
 
   useEffect(() => {
     if (!grindOrigState || !grindPlaying || grindSource !== 'original') return;
@@ -408,17 +625,15 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     stopAllSpeech();
   };
 
-  // Dictation progress summary across current filtered items
   const dictationSummary = useMemo(() => {
     let totalBlanks = 0;
     let correctBlanks = 0;
     for (const { seg } of filteredItems) {
       if (dictDiff === 'hard') {
         totalBlanks++;
-        const typed = cleanWordToken(dictInputs[`${seg.id}::full`] || '');
         const cleanSent = seg.en.replace(/\b[WM]:\s*/g, '').toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
         const typedNorm = (dictInputs[`${seg.id}::full`] || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
-        if (typed && typedNorm === cleanSent) correctBlanks++;
+        if (typedNorm && typedNorm === cleanSent) correctBlanks++;
       } else {
         const { slots } = buildDictationSlots(seg.en, dictDiff);
         totalBlanks += slots.length;
@@ -435,38 +650,102 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     };
   }, [filteredItems, dictDiff, dictInputs]);
 
-  if (segments.length === 0) {
-    return (
-      <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-6 text-center text-xs text-[var(--text-secondary)]">
-        本套听力暂未内置分句时间戳字幕，可使用上方「导入本地 MP3」与右侧题卡同步练习。
-      </div>
-    );
-  }
+  // Helper to render clickable English words inside any sentence
+  const renderInteractiveWords = (seg: ListeningSegment, segIdx: number) =>
+    seg.en.split(/(\s+)/).map((tok, tIdx) => {
+      if (/^\s+$/.test(tok)) return <span key={tIdx}>{tok}</span>;
+      const cleaned = cleanWordToken(tok);
+      if (!cleaned || cleaned.length < 2) return <span key={tIdx}>{tok}</span>;
+      const { lemma } = lookupLocalVocab(cleaned);
+      const isBlind = blindMarkedLemmas.has(lemma);
+      return (
+        <span
+          key={tIdx}
+          onClick={(e) => {
+            e.stopPropagation();
+            onTapWord({ word: cleaned, lemma, sentence: seg.en, paraIndex: segIdx });
+          }}
+          className={`cursor-pointer rounded px-0.5 hover:bg-blue-500/20 ${
+            isBlind ? 'bg-amber-500/18 underline decoration-amber-500 decoration-wavy underline-offset-4' : ''
+          }`}
+        >
+          {tok}
+        </span>
+      );
+    });
+
+  void segIdByQuestionNum;
 
   return (
     <div className="space-y-3.5">
-      {/* Episode Filter Tabs matching real CET-6 Q1-25 recordings */}
+      {/* Full-Transcript Verbatim Status / One-Click GPU Completion Banner */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
+          isFullVerbatim
+            ? 'border-emerald-500/35 bg-emerald-500/[0.07]'
+            : 'border-amber-500/40 bg-amber-500/[0.08]'
+        }`}
+      >
+        <div>
+          {isFullVerbatim ? (
+            <span className="font-bold text-emerald-800 dark:text-emerald-300">
+              ✅ 已加载整套录音逐句全文（共 {segments.length} 句完整对话/短文/讲座，中间无缺句 · 精准时间轴）
+            </span>
+          ) : (
+            <span className="font-semibold text-amber-900 dark:text-amber-200">
+              ⚠️ 当前内置为 {segments.length} 句考点摘录（中间有省略）。点右侧可用本机 RTX GPU 一键还原整套 ~240 句完整原文：
+            </span>
+          )}
+        </div>
+        {!isFullVerbatim && (
+          <button
+            type="button"
+            disabled={transcribingFull}
+            onClick={() => void handleTranscribeFullOnServer(false)}
+            className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-60"
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            <span>{transcribingFull ? 'GPU 听音还原全文中 (约25秒)…' : '一键还原整套完整原文'}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Episode Tabs */}
       <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="text-[11px] font-extrabold text-[var(--text-secondary)]">
-            🎙️ 六级听力分幕精听导航（每句精准对齐右侧 Q1–Q25）：
+            🎙️ 六级听力分幕导航（自动识别 Conversation / Passage / Recording）：
           </span>
-          <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px]">
-            <span>字幕对齐微调:</span>
-            <button type="button" onClick={() => onSubOffsetChange(subOffsetSec - 1)} className="px-1 font-bold">-1s</button>
-            <span className="font-mono font-bold">{subOffsetSec >= 0 ? `+${subOffsetSec}` : subOffsetSec}s</span>
-            <button type="button" onClick={() => onSubOffsetChange(subOffsetSec + 1)} className="px-1 font-bold">+1s</button>
+          <div className="flex items-center gap-2">
+            {isFullVerbatim && (
+              <button
+                type="button"
+                onClick={() => setShowDirections((v) => !v)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-semibold"
+              >
+                {showDirections ? '隐藏 Directions' : '显示 Directions'}
+              </button>
+            )}
+            <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px]">
+              <span>对齐:</span>
+              <button type="button" onClick={() => onSubOffsetChange(subOffsetSec - 1)} className="px-1 font-bold">-1s</button>
+              <span className="font-mono font-bold">{subOffsetSec >= 0 ? `+${subOffsetSec}` : subOffsetSec}s</span>
+              <button type="button" onClick={() => onSubOffsetChange(subOffsetSec + 1)} className="px-1 font-bold">+1s</button>
+            </div>
           </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {CET6_EPISODES.map((ep) => {
-            const epSegs = segments.slice(ep.range[0], Math.min(segments.length, ep.range[1] + 1));
-            if (epSegs.length === 0) return null;
+            const epSegCount =
+              ep.id === 'all'
+                ? segments.length
+                : segments.filter((s) => s.episode === ep.id).length;
+            if (ep.id !== 'all' && epSegCount === 0) return null;
             let wrongCnt = 0;
             if (isReviewMode) {
-              for (let i = ep.range[0]; i <= Math.min(segments.length - 1, ep.range[1]); i++) {
-                const q = questionBySegIdx[i];
+              for (let qn = ep.qRange[0]; qn <= ep.qRange[1]; qn++) {
+                const q = questionByNum.get(qn);
                 if (q && (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase()) {
                   wrongCnt++;
                 }
@@ -484,6 +763,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                 }`}
               >
                 <span>{ep.label}</span>
+                <span className="opacity-70 text-[10px]">({epSegCount})</span>
                 {isReviewMode && wrongCnt > 0 && (
                   <span
                     className={`rounded-full px-1.5 text-[10px] ${
@@ -499,12 +779,12 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
         </div>
       </div>
 
-      {/* 4-Step Scientific Intensive Listening Mode Switcher */}
+      {/* 4-Step Mode Bar */}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         {[
           { k: 'blind' as const, title: '① 盲听抓核', desc: '遮字听音速记' },
           { k: 'dictation' as const, title: '② 听写跟读', desc: '多档挖空+跟读' },
-          { k: 'analyze' as const, title: '③ 精析解码', desc: '连读+点词+AI' },
+          { k: 'analyze' as const, title: '③ 全篇精读解码', desc: '完整全文+连读+Anki' },
           { k: 'grind' as const, title: '④ 磨耳朵连播', desc: '专攻错题/卡壳' },
         ].map((step) => (
           <button
@@ -525,19 +805,19 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
         ))}
       </div>
 
-      {/* Step-specific Toolbar */}
+      {/* Step Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-3 py-2 text-xs">
         {stepMode === 'blind' && (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[var(--text-secondary)]">
-              🙈 盲听模式：隐藏原文与译文，点击任意句段右侧 ▶ 反复听音，在下面框里写速记关键词。
+              🙈 盲听模式：隐藏原文与译文，点击任意句 ▶ 反复听音，在框里随手写速记关键词。
             </span>
             <button
               type="button"
               onClick={() => setStepMode('analyze')}
               className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
             >
-              听完对照原文 →
+              听完进入全篇精读 →
             </button>
           </div>
         )}
@@ -574,17 +854,39 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
         {stepMode === 'analyze' && (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
+              {/* Sub-view switcher: Full Cohesive Reading vs Card-by-Card */}
+              <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+                <button
+                  type="button"
+                  onClick={() => setAnalyzeSubView('passage')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold ${
+                    analyzeSubView === 'passage' ? 'bg-blue-600 text-white' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <FileText className="h-3.5 w-3.5" /> 全篇连贯精读
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyzeSubView('cards')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold ${
+                    analyzeSubView === 'cards' ? 'bg-blue-600 text-white' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" /> 逐句卡片解码
+                </button>
+              </div>
+
               <button
                 type="button"
                 disabled={generatingAi}
-                onClick={() => void handleGeneratePhonetics()}
+                onClick={() => void handleGeneratePhonetics(filteredItems)}
                 className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs disabled:opacity-60"
               >
                 <Sparkles className="h-3.5 w-3.5" />
                 <span>
                   {generatingAi
-                    ? `${genProgress || 'AI语音解码中…'} (${genPct}%)`
-                    : '✨ DeepSeek 连读/失爆/考点全解'}
+                    ? `${genProgress || '解码中…'} (${genPct}%)`
+                    : `✨ DeepSeek 翻译+语音解码 (${filteredItems.length}句)`}
                 </span>
               </button>
               {generatingAi && (
@@ -597,6 +899,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                 </button>
               )}
             </div>
+
             <button
               type="button"
               onClick={() => setShowZhMask((v) => !v)}
@@ -648,21 +951,149 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
               </button>
             </div>
             <span className="text-[11px] text-[var(--text-secondary)]">
-              已自动筛出做错题与卡壳句
+              已筛出做错题与卡壳句
             </span>
           </div>
         )}
       </div>
 
-      {/* Segment Cards */}
+      {/* BODY CONTENT */}
       {filteredItems.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-secondary)] space-y-2">
           <div className="font-bold text-[var(--text-primary)]">当前视图暂无句子</div>
-          <p>可在「③ 精析解码」把难听懂的句段标为「👂 连读模糊」或「📚 词汇卡壳」，再来这里集中磨耳朵。</p>
+          <p>可在第 ③ 步把没听懂的句段标为「👂 连读模糊」或「📚 词汇卡壳」，再来这里专攻磨耳朵。</p>
+        </div>
+      ) : stepMode === 'analyze' && analyzeSubView === 'passage' ? (
+        /* COHESIVE FULL-PASSAGE INTENSIVE READING VIEW BY EPISODE */
+        <div className="space-y-4">
+          {episodeGroups.map(({ ep, items }) => {
+            const firstSeg = items[0].seg;
+            const lastSeg = items[items.length - 1].seg;
+            const epAllTranslated = items.every(({ seg }) => Boolean(notesMap[seg.id]?.translation || seg.zh));
+            return (
+              <section
+                key={ep.id}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/75 p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] pb-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-blue-600 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                      {ep.label}
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      {fmtSec(firstSeg.startSec)} – {fmtSec(lastSeg.endSec)} · {items.length} 句完整原声
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => onJumpAudio(firstSeg, false)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600/15 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-600/25 dark:text-blue-300"
+                    >
+                      <Play className="h-3 w-3" /> 从本幕开头听
+                    </button>
+                    {!epAllTranslated && (
+                      <button
+                        type="button"
+                        disabled={generatingAi}
+                        onClick={() => void handleGeneratePhonetics(items)}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300"
+                      >
+                        <Sparkles className="h-3 w-3" /> 翻译+解码本幕
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {/* Flowing Passage Text: Click sentence to play audio, click word to pop dictionary */}
+                <div
+                  style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.92 }}
+                  className="font-serif space-y-2.5"
+                >
+                  <p>
+                    {items.map(({ seg, idx }) => {
+                      const adjStart = seg.startSec + subOffsetSec;
+                      const adjEnd = seg.endSec + subOffsetSec;
+                      const isLive = currentTimeSec >= adjStart && currentTimeSec < adjEnd;
+                      const isFocused = focusedSegId === seg.id;
+                      const hasQ = (seg.matchedQNumbers || []).length > 0;
+                      const isWrongSeg =
+                        isReviewMode &&
+                        (seg.matchedQNumbers || []).some((qNum) => {
+                          const q = questionByNum.get(qNum);
+                          return q && (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase();
+                        });
+                      return (
+                        <span
+                          key={seg.id}
+                          ref={(el) => {
+                            segRefs.current[seg.id] = el;
+                          }}
+                          className={`inline rounded px-1 py-0.5 transition-colors ${
+                            isLive || isFocused
+                              ? 'bg-blue-500/20 ring-1 ring-blue-500/45'
+                              : isWrongSeg
+                              ? 'bg-rose-500/12 border-b-2 border-rose-500/60'
+                              : hasQ
+                              ? 'bg-amber-500/12 border-b border-amber-500/50'
+                              : ''
+                          }`}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onJumpAudio(seg, false)}
+                            title={`从 ${fmtSec(adjStart)} 播放此句`}
+                            className="mr-1 inline-flex items-center rounded bg-stone-500/12 px-1 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)] hover:bg-blue-600 hover:text-white align-baseline"
+                          >
+                            ▶
+                          </button>
+                          {(seg.matchedQNumbers || []).map((qNum) => (
+                            <button
+                              key={qNum}
+                              type="button"
+                              onClick={() => onJumpToQuestion?.(qNum)}
+                              className={`mr-1 inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white align-baseline ${
+                                isWrongSeg ? 'bg-rose-600' : 'bg-amber-600'
+                              }`}
+                            >
+                              Q{qNum}
+                            </button>
+                          ))}
+                          {renderInteractiveWords(seg, idx)}{' '}
+                        </span>
+                      );
+                    })}
+                  </p>
+                </div>
+
+                {/* Integrated Paragraph Translation & AI Phonetic Highlights for Episode */}
+                {!showZhMask && items.some(({ seg }) => Boolean(notesMap[seg.id]?.translation || seg.zh)) && (
+                  <div className="rounded-xl bg-[var(--bg-panel)] p-3 text-xs leading-relaxed text-[var(--text-secondary)] space-y-1.5">
+                    <div className="font-bold text-[var(--text-primary)]">📝 本幕中文顺译与考点提示：</div>
+                    <p>
+                      {items
+                        .map(({ seg }) => notesMap[seg.id]?.translation || seg.zh)
+                        .filter(Boolean)
+                        .join(' ')}
+                    </p>
+                    {items
+                      .filter(({ seg }) => Boolean(notesMap[seg.id]?.mainTrunk))
+                      .slice(0, 6)
+                      .map(({ seg }) => (
+                        <div key={seg.id} className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                          🔊 <b>[{fmtSec(seg.startSec)}]</b> {notesMap[seg.id].mainTrunk}
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </div>
       ) : (
+        /* SENTENCE-BY-SENTENCE CARD MODE (Blind / Dictation / Card Analyze / Grind) */
         <div className="space-y-3">
-          {filteredItems.map(({ seg, idx, q }) => {
+          {filteredItems.map(({ seg, idx }) => {
             const adjStart = seg.startSec + subOffsetSec;
             const adjEnd = seg.endSec + subOffsetSec;
             const isLivePlaying = currentTimeSec >= adjStart && currentTimeSec < adjEnd;
@@ -671,10 +1102,14 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
             const speakerInfo = detectSpeakerTag(seg.en);
             const note = notesMap[seg.id];
             const mastery = masteryMap.get(`${section.id}::${seg.id}`);
-
-            const userAns = q ? (userAnswers[q.id] || '').trim().toUpperCase() : '';
-            const isWrong = isReviewMode && q && userAns !== q.answer.trim().toUpperCase();
-            const isRight = isReviewMode && q && userAns === q.answer.trim().toUpperCase();
+            const qNums = seg.matchedQNumbers || [];
+            const firstQ = qNums.length > 0 ? questionByNum.get(qNums[0]) : undefined;
+            const isWrong =
+              isReviewMode &&
+              qNums.some((qn) => {
+                const qq = questionByNum.get(qn);
+                return qq && (userAnswers[qq.id] || '').trim().toUpperCase() !== qq.answer.trim().toUpperCase();
+              });
 
             const dictBuilt =
               stepMode === 'dictation' ? buildDictationSlots(seg.en, dictDiff) : null;
@@ -701,45 +1136,37 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                 }}
                 className={`rounded-2xl border p-3.5 text-xs transition-all space-y-2.5 ${cardHighlight}`}
               >
-                {/* Header Row: Question Mapping + Timestamps + Speaker + Audio Actions */}
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => q && onJumpToQuestion?.(q.number)}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono text-[11px] font-extrabold ${
-                        isWrong
-                          ? 'bg-rose-600 text-white'
-                          : isRight
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-blue-600/15 text-blue-700 dark:text-blue-300'
-                      }`}
-                    >
-                      <Target className="h-3 w-3" />
-                      <span>Q{q?.number ?? idx + 1}{isWrong ? ' ✗' : isRight ? ' ✓' : ''}</span>
-                    </button>
-
-                    <span className="rounded bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                      {fmtSec(Math.max(0, adjStart))}–{fmtSec(Math.max(0, adjEnd))}
+                    <span className="rounded bg-stone-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold">
+                      #{idx + 1} · {fmtSec(adjStart)}–{fmtSec(adjEnd)}
                     </span>
-
+                    {qNums.map((qn) => (
+                      <button
+                        key={qn}
+                        type="button"
+                        onClick={() => onJumpToQuestion?.(qn)}
+                        className={`inline-flex items-center gap-0.5 rounded-lg px-2 py-0.5 font-mono text-[11px] font-extrabold text-white ${
+                          isWrong ? 'bg-rose-600' : 'bg-amber-600'
+                        }`}
+                      >
+                        <Target className="h-3 w-3" /> Q{qn} 答案句
+                      </button>
+                    ))}
                     <span className="rounded bg-stone-500/12 px-1.5 py-0.5 text-[10px] font-semibold">
                       {speakerInfo.display}
                     </span>
-
-                    {note?.logicRole && (
+                    {note?.logicRole && note.logicRole !== seg.episode && (
                       <span className="rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
                         {note.logicRole}
                       </span>
                     )}
                   </div>
 
-                  {/* Playback & Mastery Action Buttons */}
                   <div className="flex flex-wrap items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onJumpAudio(seg, false)}
-                      title="跳到原声该句播放"
                       className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2 py-1 text-[11px] font-bold text-white active:scale-95"
                     >
                       <Play className="h-3 w-3" /> 原声
@@ -747,7 +1174,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                     <button
                       type="button"
                       onClick={() => onJumpAudio(seg, true)}
-                      title="开启/取消单句原声循环"
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold hover:border-blue-500"
                     >
                       <Repeat className="h-3 w-3 text-blue-600" /> 循环
@@ -755,7 +1181,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void playSentencePronunciation(seg.en, 0.92)}
-                      title="AI 清晰分角慢读句"
                       className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold"
                     >
                       <Volume2 className="h-3 w-3 text-indigo-600" /> 清晰读
@@ -763,11 +1188,8 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                     <button
                       type="button"
                       onClick={() => void handleStartShadowing(seg)}
-                      title="播放一遍后自动倒计时留白跟读"
                       className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                        isShadowActive
-                          ? 'bg-amber-600 text-white'
-                          : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)]'
+                        isShadowActive ? 'bg-amber-600 text-white' : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)]'
                       }`}
                     >
                       <Mic className="h-3 w-3" />
@@ -776,11 +1198,10 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                   </div>
                 </div>
 
-                {/* Body Content according to StepMode */}
                 {stepMode === 'blind' && (
                   <div className="space-y-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3">
                     <div className="text-[11px] text-[var(--text-secondary)]">
-                      🙈 原文已隐藏 — 请专注捕捉重读名词、数字、转折词与说话人态度
+                      🙈 原文已隐藏 — 听音随手速记关键词与逻辑转折
                     </div>
                     <input
                       type="text"
@@ -788,7 +1209,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                       onChange={(e) =>
                         setShorthandNotes((prev) => ({ ...prev, [seg.id]: e.target.value }))
                       }
-                      placeholder="随手速记本句听到的关键词 / 逻辑转折（支持 Apple Pencil 随手写）…"
+                      placeholder="输入或 Apple Pencil 随手写速记笔记…"
                       className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
                     />
                   </div>
@@ -804,7 +1225,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                           onChange={(e) =>
                             setDictInputs((prev) => ({ ...prev, [`${seg.id}::full`]: e.target.value }))
                           }
-                          placeholder="整句盲写：先点击「原声」或「清晰读」，再完整默写听到的话…"
+                          placeholder="整句盲写…"
                           className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2 font-serif text-xs focus:border-blue-500 focus:outline-none"
                         />
                         {(dictInputs[`${seg.id}::full`] || '').trim() && (
@@ -815,10 +1236,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div
-                        style={{ fontSize: `${fontSizePx - 1}px`, lineHeight: 1.9 }}
-                        className="font-serif"
-                      >
+                      <div style={{ fontSize: `${fontSizePx - 1}px`, lineHeight: 1.9 }} className="font-serif">
                         {dictBuilt?.tokens.map((tok, tIdx) => {
                           const targetAns = slotTokenMap.get(tIdx);
                           if (!targetAns) return <span key={tIdx}>{tok}</span>;
@@ -847,53 +1265,25 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                                 }`}
                               />
                               {normVal.length > 0 && !ok && (
-                                <span className="text-[10px] font-bold text-rose-600">
-                                  ({targetAns})
-                                </span>
+                                <span className="text-[10px] font-bold text-rose-600">({targetAns})</span>
                               )}
                             </span>
                           );
                         })}
                       </div>
                     )}
-                    {seg.zh && !showZhMask && (
-                      <div className="text-[11px] text-[var(--text-secondary)]">{seg.zh}</div>
+                    {!showZhMask && (note?.translation || seg.zh) && (
+                      <div className="text-[11px] text-[var(--text-secondary)]">{note?.translation || seg.zh}</div>
                     )}
                   </div>
                 )}
 
                 {(stepMode === 'analyze' || stepMode === 'grind') && (
                   <div className="space-y-2">
-                    {/* Clickable English tokens for instant WordDetailPopover -> Anki */}
-                    <div
-                      style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.8 }}
-                      className="font-serif font-medium"
-                    >
-                      {seg.en.split(/(\s+)/).map((tok, tIdx) => {
-                        if (/^\s+$/.test(tok)) return <span key={tIdx}>{tok}</span>;
-                        const cleaned = cleanWordToken(tok);
-                        if (!cleaned || cleaned.length < 2) return <span key={tIdx}>{tok}</span>;
-                        const { lemma } = lookupLocalVocab(cleaned);
-                        const isBlind = blindMarkedLemmas.has(lemma);
-                        return (
-                          <span
-                            key={tIdx}
-                            onClick={() =>
-                              onTapWord({ word: cleaned, lemma, sentence: seg.en, paraIndex: idx })
-                            }
-                            className={`cursor-pointer rounded px-0.5 hover:bg-blue-500/18 ${
-                              isBlind
-                                ? 'bg-amber-500/15 underline decoration-amber-500 decoration-wavy underline-offset-4'
-                                : ''
-                            }`}
-                          >
-                            {tok}
-                          </span>
-                        );
-                      })}
+                    <div style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.8 }} className="font-serif font-medium">
+                      {renderInteractiveWords(seg, idx)}
                     </div>
-
-                    {seg.zh && (
+                    {(note?.translation || seg.zh) && (
                       <div
                         className={`rounded-lg bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs text-[var(--text-secondary)] ${
                           showZhMask ? 'blur-xs select-none' : ''
@@ -902,8 +1292,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                         {note?.translation || seg.zh}
                       </div>
                     )}
-
-                    {/* AI Phonetics, Linking & Exam Paraphrase Decoding */}
                     {note && (
                       <div className="space-y-1.5 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.05] p-2.5">
                         {note.mainTrunk && (
@@ -925,30 +1313,23 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                                 key={cIdx}
                                 type="button"
                                 onClick={() => void playSentencePronunciation(c.segment, 0.85)}
-                                title="点击慢速单独跟读此意群"
                                 className="rounded-lg border border-blue-500/30 bg-[var(--bg-panel)] px-2 py-1 text-left text-[11px] hover:border-blue-500"
                               >
                                 <span className="font-semibold">{c.segment}</span>
-                                <span className="ml-1 text-[10px] text-[var(--text-secondary)]">
-                                  ({c.role})
-                                </span>
+                                <span className="ml-1 text-[10px] text-[var(--text-secondary)]">({c.role})</span>
                               </button>
                             ))}
                           </div>
                         )}
                       </div>
                     )}
-
-                    {/* Mastery Rating Pills */}
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                       <div className="flex flex-wrap gap-1.5">
                         <button
                           type="button"
                           onClick={() => void setSegMastery(seg.id, 'mastered')}
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                            mastery === 'mastered'
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                            mastery === 'mastered' ? 'bg-emerald-600 text-white' : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
                           }`}
                         >
                           <CheckCircle2 className="h-3 w-3" /> 听清吃透
@@ -957,9 +1338,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                           type="button"
                           onClick={() => void setSegMastery(seg.id, 'syntax_hard')}
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                            mastery === 'syntax_hard'
-                              ? 'bg-amber-600 text-white'
-                              : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                            mastery === 'syntax_hard' ? 'bg-amber-600 text-white' : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
                           }`}
                         >
                           <Ear className="h-3 w-3" /> 连读模糊
@@ -968,22 +1347,19 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                           type="button"
                           onClick={() => void setSegMastery(seg.id, 'vocab_hard')}
                           className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                            mastery === 'vocab_hard'
-                              ? 'bg-purple-600 text-white'
-                              : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                            mastery === 'vocab_hard' ? 'bg-purple-600 text-white' : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
                           }`}
                         >
                           <BookOpen className="h-3 w-3" /> 词汇卡壳
                         </button>
                       </div>
-
-                      {q && onJumpToQuestion && (
+                      {firstQ && onJumpToQuestion && (
                         <button
                           type="button"
-                          onClick={() => onJumpToQuestion(q.number)}
+                          onClick={() => onJumpToQuestion(firstQ.number)}
                           className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline dark:text-blue-400"
                         >
-                          <PenLine className="h-3 w-3" /> 看右侧第 {q.number} 题解析 →
+                          <PenLine className="h-3 w-3" /> 看右侧第 {firstQ.number} 题解析 →
                         </button>
                       )}
                     </div>

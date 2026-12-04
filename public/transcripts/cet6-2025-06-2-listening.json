@@ -1,0 +1,1531 @@
+{
+  "backend": "cuda:float16",
+  "durationSec": 1567.86,
+  "elapsedSec": 28.28,
+  "segments": [
+    {
+      "startSec": 0.4,
+      "endSec": 2.98,
+      "en": "College English Test Band 6.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 3.64,
+      "endSec": 4.26,
+      "en": "Part 2.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 4.82,
+      "endSec": 6.66,
+      "en": "Listening Comprehension.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 7.44,
+      "endSec": 8.02,
+      "en": "Section A.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 9.11,
+      "endSec": 9.17,
+      "en": "Directions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 10.09,
+      "endSec": 13.25,
+      "en": "In this section you will hear two long conversations.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 13.97,
+      "endSec": 17.49,
+      "en": "At the end of each conversation you will hear four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 18.21,
+      "endSec": 22.37,
+      "en": "Both the conversation and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 23.19,
+      "endSec": 30.69,
+      "en": "After you hear a question you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 31.29,
+      "endSec": 37.39,
+      "en": "Then mark the corresponding letter on answer sheet one with a single line through the centre.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 39.28,
+      "endSec": 39.84,
+      "en": "Conversation One.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 40.8,
+      "endSec": 48.54,
+      "en": "We are down to two candidates for one position and we need to decide by the end of the day in order to finalise this whole procedure.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 49.83,
+      "endSec": 52.11,
+      "en": "Yes, but it isn't an easy choice to make.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 52.45,
+      "endSec": 54.29,
+      "en": "Both applicants are quite strong.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 54.87,
+      "endSec": 56.07,
+      "en": "Let's get to it then.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 56.65,
+      "endSec": 61.41,
+      "en": "Both of them went to good universities and both of them studied business related subjects.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 61.99,
+      "endSec": 65.35,
+      "en": "So academically I'd say they're pretty much the same.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 65.67,
+      "endSec": 66.31,
+      "en": "What do you think?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 67.01,
+      "endSec": 67.95,
+      "en": "I would agree, yes.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 68.31,
+      "endSec": 75.61,
+      "en": "The only difference worth noting perhaps is that it looks like Rachel scored moderately stronger grades throughout high school and university.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 76.41,
+      "endSec": 79.27,
+      "en": "But as I said, only a tiny bit higher than Peter.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.73,
+      "endSec": 82.21,
+      "en": "That's true and worth noting, thank you.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 82.63,
+      "endSec": 85.01,
+      "en": "In addition, Rachel interviewed very well.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 85.39,
+      "endSec": 87.83,
+      "en": "I thought she came across as bright and alert.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 88.57,
+      "endSec": 94.87,
+      "en": "Yes, she asked some very good questions about the position and the company, which made me think she is very keen about the job.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 95.33,
+      "endSec": 96.13,
+      "en": "I thought so too.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 96.79,
+      "endSec": 98.95,
+      "en": "Now let's look at Peter's interview performance.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 99.77,
+      "endSec": 101.37,
+      "en": "I thought he also did very well.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 101.77,
+      "endSec": 105.43,
+      "en": "He came across as respectful and professional, wouldn't you say?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 106.19,
+      "endSec": 108.69,
+      "en": "Calm and poised, very mature for his age.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 109.29,
+      "endSec": 109.73,
+      "en": "Exactly.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 110.53,
+      "endSec": 114.57,
+      "en": "In my notes I wrote that he seemed composed and in control of his emotions.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 115.21,
+      "endSec": 117.59,
+      "en": "I think he definitely looked more mature than Rachel.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 118.39,
+      "endSec": 118.77,
+      "en": "Interesting.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 119.47,
+      "endSec": 129.83,
+      "en": "So we agree that Rachel appeared inexperienced and less mature than Peter, even though both candidates are the same age and have practically no work experience.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 131.05,
+      "endSec": 135.57,
+      "en": "When comparing them side by side, yes, Peter seemed more self assured somehow.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 136.11,
+      "endSec": 138.07,
+      "en": "Maybe it was something about their body language.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 138.07,
+      "endSec": 141.21,
+      "en": "Sure, maybe he was simply less nervous.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 141.85,
+      "endSec": 142.03,
+      "en": "Maybe.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 142.61,
+      "endSec": 142.95,
+      "en": "Who knows?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 143.57,
+      "endSec": 145.99,
+      "en": "To be honest, I think I like Rachel better.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 146.65,
+      "endSec": 147.57,
+      "en": "Hmm, really?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 147.97,
+      "endSec": 149.01,
+      "en": "I think I like Peter.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 149.59,
+      "endSec": 157.01,
+      "en": "Ah, well, if there's a tie and we can't come to an agreement, then we'll take it to John and let him cast deciding votes.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 158.28,
+      "endSec": 161.9,
+      "en": "Questions 1 to 4 are based on the conversation you have just heard.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 162.83,
+      "endSec": 163.55,
+      "en": "Question 1.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 164.07,
+      "endSec": 167.31,
+      "en": "Why does the man think it is difficult to make the decision?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 181.18,
+      "endSec": 181.64,
+      "en": "Question 2.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 182.24,
+      "endSec": 184.6,
+      "en": "What do the speakers say may be worth noting?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 198.21,
+      "endSec": 198.85,
+      "en": "Question 3.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 199.71,
+      "endSec": 205.05,
+      "en": "According to the man, what might account for Peter appearing somewhat more self -assured than Rachel?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 218.74,
+      "endSec": 219.52,
+      "en": "Question 4.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 220.02,
+      "endSec": 223.06,
+      "en": "What does the man say they will do if they can't reach an agreement?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 236.71,
+      "endSec": 237.81,
+      "en": "Conversation 2.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 238.59,
+      "endSec": 246.09,
+      "en": "We're here with Clementine Ortega, head designer of the private fashion label Laurentge, to discuss her latest collection.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 246.81,
+      "endSec": 250.03,
+      "en": "Ms. Ortega, how would you describe this season's look?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 250.75,
+      "endSec": 258.15,
+      "en": "To be honest, my preferred style has always been on the ambiguous side, and I think this collection is even more so.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 258.69,
+      "endSec": 262.21,
+      "en": "I try not to adhere to social norms and expectations.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 262.87,
+      "endSec": 267.83,
+      "en": "Rather, I always try to incorporate something slightly absurd into my aesthetic.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 268.55,
+      "endSec": 273.21,
+      "en": "The assortment of accessories in this collection have had quite the impact on critics.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 273.91,
+      "endSec": 279.21,
+      "en": "The dazzling cape deployed at the end of the show, for example, bewildered many in the audience.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 279.95,
+      "endSec": 281.89,
+      "en": "What was your inspiration for this piece?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 282.59,
+      "endSec": 290.35,
+      "en": "Over the summer, I travelled through rural mountain villages throughout Asia, in search of handicrafts, to decorate my new studio with.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 290.85,
+      "endSec": 297.19,
+      "en": "The embroidery done by the women in a particular village was so exquisite, I couldn't stop thinking about it.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 297.83,
+      "endSec": 304.41,
+      "en": "Trying to recreate their designs would have been futile, so instead I applied my own eccentric approach.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 305.29,
+      "endSec": 309.89,
+      "en": "Using glitter, I drew similar intricate patterns onto the velvet cape.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 310.57,
+      "endSec": 314.53,
+      "en": "This ended up in the glamorous, luminous look that concluded the show.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 315.07,
+      "endSec": 320.05,
+      "en": "It was indeed majestic, and yet dare I say masculine at the same time.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 320.37,
+      "endSec": 322.05,
+      "en": "Well, yes, that was intentional.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 322.59,
+      "endSec": 327.17,
+      "en": "I like to merge styles that are often at opposite ends of the fashion spectrum.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 327.85,
+      "endSec": 334.61,
+      "en": "Hence, the sparkling cape was paired with a traditional power suit you would typically see in a business setting.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 335.07,
+      "endSec": 337.97,
+      "en": "It was sensational if I do say so myself.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 338.67,
+      "endSec": 340.03,
+      "en": "Spectacular for sure.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 340.49,
+      "endSec": 341.89,
+      "en": "A stunning show all around.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 342.51,
+      "endSec": 351.67,
+      "en": "Going against stereotypes, the incorporation of indigenous aspects, along with your underlying signature touch, made this collection a statement of the season.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 352.31,
+      "endSec": 358.67,
+      "en": "You have proven yourself a formidable young designer, and we can't wait to see what creations you come up with next.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 359.83,
+      "endSec": 363.95,
+      "en": "Questions 5 to 8 are based on the conversation you have just heard.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 364.67,
+      "endSec": 365.27,
+      "en": "Question 5.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 365.87,
+      "endSec": 368.21,
+      "en": "What are the speakers mainly talking about?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 381.64,
+      "endSec": 382.34,
+      "en": "Question 6.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 382.98,
+      "endSec": 387.02,
+      "en": "What does the woman say she always tries to incorporate into her aesthetic?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 400.34,
+      "endSec": 401.26,
+      "en": "Question 7.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 401.78,
+      "endSec": 404.24,
+      "en": "What does the woman say she likes to do?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 417.93,
+      "endSec": 418.25,
+      "en": "Question 8.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 418.75,
+      "endSec": 420.73,
+      "en": "What is the man looking forward to?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 434.26,
+      "endSec": 434.92,
+      "en": "Section B.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 435.84,
+      "endSec": 436.0,
+      "en": "Directions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 436.7,
+      "endSec": 439.1,
+      "en": "In this section, you will hear two passages.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 439.82,
+      "endSec": 443.66,
+      "en": "At the end of each passage, you will hear three or four questions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 444.44,
+      "endSec": 448.02,
+      "en": "Both the passage and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 448.6,
+      "endSec": 455.92,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C, and D.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 456.44,
+      "endSec": 462.06,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the center.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 463.48,
+      "endSec": 464.22,
+      "en": "Passage 1.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 464.92,
+      "endSec": 470.64,
+      "en": "Pet dogs can often readily understand a wide range of their owner's commands and gestures.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 471.46,
+      "endSec": 476.12,
+      "en": "But are these abilities inborn, or are they exclusively learned through training?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 477.0,
+      "endSec": 482.38,
+      "en": "To find out, a new study examined whether stray dogs could understand human gestures.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 482.8,
+      "endSec": 493.8,
+      "en": "The study revealed that 80 % of participating dogs successfully followed pointing gestures to a specific location, despite having never received prior training.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 494.78,
+      "endSec": 500.66,
+      "en": "The results suggest that dogs can understand complex gestures by simply watching humans.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 501.76,
+      "endSec": 506.56,
+      "en": "This could have implications in reducing conflict between stray dogs and humans.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 508.1,
+      "endSec": 512.16,
+      "en": "Dogs were domesticated 10,000 to 15,000 years ago.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 512.86,
+      "endSec": 517.2,
+      "en": "This means they are probably the oldest domesticated animals on the planet.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 518.43,
+      "endSec": 525.39,
+      "en": "Humans then bred dogs with the most desirable and useful traits so that they could function as companions and workers.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 526.42,
+      "endSec": 532.18,
+      "en": "This resulted in domesticated dogs that are highly responsive to human commands and gestures.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 533.28,
+      "endSec": 540.96,
+      "en": "However, it was not clear whether dogs understand us through training alone or whether this was an inherent ability.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 541.94,
+      "endSec": 542.86,
+      "en": "Why does this matter?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 544.17,
+      "endSec": 547.01,
+      "en": "Stray dogs are a common feature in cities around the world.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 547.71,
+      "endSec": 550.59,
+      "en": "They may observe and occasionally interact with people.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 551.41,
+      "endSec": 555.87,
+      "en": "But such dogs have never been trained and are behaviorally wild.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 557.15,
+      "endSec": 560.21,
+      "en": "Conflicts between stray dogs and humans are a problem.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 561.26,
+      "endSec": 566.64,
+      "en": "Understanding how humans shape stray dogs' behavior may help alleviate this problem.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 568.21,
+      "endSec": 572.63,
+      "en": "According to the researchers of the new study, stray dogs are intelligent creatures.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 573.63,
+      "endSec": 578.39,
+      "en": "They closely observe humans and use their understanding of us to make a decision.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 579.68,
+      "endSec": 587.22,
+      "en": "Treating stray dogs with sensitivity and respect and giving them space, the researchers assert, can reduce much conflict.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 588.89,
+      "endSec": 592.63,
+      "en": "Questions 9 to 11 are based on the passage you have just heard.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 593.49,
+      "endSec": 594.19,
+      "en": "Question 9.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 595.27,
+      "endSec": 600.37,
+      "en": "What does the passage say about 80 % of participating dogs in the new study?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 613.77,
+      "endSec": 614.31,
+      "en": "Question 10.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 615.13,
+      "endSec": 618.57,
+      "en": "What may help alleviate the problem caused by stray dogs?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 631.98,
+      "endSec": 632.58,
+      "en": "Question 11.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 633.44,
+      "endSec": 638.84,
+      "en": "What do the researchers suggest we do to reduce conflicts between stray dogs and humans?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 652.28,
+      "endSec": 652.92,
+      "en": "Passage 2.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 654.1,
+      "endSec": 658.2,
+      "en": "Think your refrigerator is just one big box of evenly cold air?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 658.76,
+      "endSec": 659.28,
+      "en": "Not so.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 659.76,
+      "endSec": 667.06,
+      "en": "The temperature inside the average fridge actually varies from front to back, bottom to top, and everywhere in between.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 668.19,
+      "endSec": 674.71,
+      "en": "Because of this, food product placement within the appliance is far more important than you probably realize.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 675.89,
+      "endSec": 685.99,
+      "en": "The whole purpose of the modern refrigerator is to slow the growth of bacteria which thrive in temperatures from 4.4 to 60 degrees Celsius.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 686.95,
+      "endSec": 694.58,
+      "en": "As a result, refrigerators are typically set at or below that low end to protect foods against bacteria.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 696.12,
+      "endSec": 707.5,
+      "en": "Although it might seem like time spent organizing the fridge will spoil your day, doing so will actually make it more user -friendly, easier to clean, and food safety conscious.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 708.48,
+      "endSec": 719.26,
+      "en": "Those little bins on the inside of refrigerator doors are convenient, but they don't maintain a consistent temperature, so definitely refrain from putting perishable foods in there.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 720.3,
+      "endSec": 727.26,
+      "en": "The top area is not as cold as the bottom of the fridge, so save it for the foods that don't need extra chilli temperatures.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 728.54,
+      "endSec": 732.26,
+      "en": "Store foods that are ready to eat or already cooked on the top shelf.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 733.75,
+      "endSec": 738.75,
+      "en": "The middle shelf is the most temperature controlled part of the fridge, so place eggs here.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 740.09,
+      "endSec": 745.57,
+      "en": "Drinks and prepared foods can also live on the middle shelf if you run out of room up top.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 746.77,
+      "endSec": 755.05,
+      "en": "The back of the bottom shelf is the coldest spot in the fridge, so store perishable dairy products here to keep them edible longer.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 755.81,
+      "endSec": 763.43,
+      "en": "Never store foods with high water content here because the water within them can and will freeze, effectively ruining them.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 764.74,
+      "endSec": 769.22,
+      "en": "Questions 12 to 15 are based on the passage you have just heard.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 770.0,
+      "endSec": 770.64,
+      "en": "Question 12.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 771.58,
+      "endSec": 775.16,
+      "en": "Why is food product placement within the fridge very important?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 788.69,
+      "endSec": 789.55,
+      "en": "Question 13.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 790.33,
+      "endSec": 794.01,
+      "en": "What does the passage say is the whole purpose of the modern refrigerator?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 807.7,
+      "endSec": 808.6,
+      "en": "Question 14.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 809.38,
+      "endSec": 812.68,
+      "en": "Where in the fridge should we store foods already cooked?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 825.99,
+      "endSec": 827.03,
+      "en": "Question 15.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 827.75,
+      "endSec": 832.85,
+      "en": "Why should we never store foods with high water content at the back of the bottom shelf?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 846.2,
+      "endSec": 847.1,
+      "en": "Section C.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 847.98,
+      "endSec": 848.2,
+      "en": "Directions.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 848.9,
+      "endSec": 855.3,
+      "en": "In this section you will hear three recordings of lectures or talks followed by three or four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 855.96,
+      "endSec": 858.06,
+      "en": "The recordings will be played only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 858.68,
+      "endSec": 865.12,
+      "en": "After you hear a question you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 865.58,
+      "endSec": 870.98,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the center.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 872.48,
+      "endSec": 873.26,
+      "en": "Recording 1.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 873.99,
+      "endSec": 880.23,
+      "en": "My current research is mainly looking at factors like stress and how it affects our immune system.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 881.17,
+      "endSec": 887.63,
+      "en": "So the current projects that I'm quite excited about are looking at older people and factors that are important to them.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 888.48,
+      "endSec": 896.8,
+      "en": "In one project we are looking at hip fracture in older people which is a common event and we're trying to understand the impact of depression.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 897.65,
+      "endSec": 907.21,
+      "en": "Often people in hospital with a hip fracture develop depression and these are the people that then go on to become feeble a lot more quickly than others.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 908.11,
+      "endSec": 908.95,
+      "en": "They get infections.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 909.87,
+      "endSec": 911.85,
+      "en": "Often these infections lead to death.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 912.55,
+      "endSec": 915.67,
+      "en": "So we're trying to slow down that progression to feebleness.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 916.82,
+      "endSec": 923.2,
+      "en": "So if we can better understand how these factors interact then we can actually start doing something about it.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 924.36,
+      "endSec": 937.18,
+      "en": "The impact that my research will have in Birmingham first of all is obviously for older people because these are the people that are having hip fractures and developing depression and we're trying to",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 937.18,
+      "endSec": 939.44,
+      "en": "improve their health and their quality of life.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 940.42,
+      "endSec": 944.4,
+      "en": "But this isn't just a problem in Birmingham or even in the UK.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 945.14,
+      "endSec": 946.68,
+      "en": "This is a problem globally.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 947.46,
+      "endSec": 948.32,
+      "en": "People are aging.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 948.32,
+      "endSec": 957.42,
+      "en": "There's a lot more people in the older generation who are living for longer but not necessarily staying healthy for a large part of their lives.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 958.18,
+      "endSec": 967.62,
+      "en": "So the last part of their life can often be full of ill health and we're trying to understand factors that can contribute to the quality of life later on.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 968.96,
+      "endSec": 974.38,
+      "en": "I think the thing that excites me most about my research is that it feels real and relevant.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 975.12,
+      "endSec": 982.32,
+      "en": "Lots of academics are probably very excited about their research but it might not be that relevant to those around them.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 982.78,
+      "endSec": 987.7,
+      "en": "Whereas I feel that the work I do is relevant to everyone because everyone is aging.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 988.86,
+      "endSec": 999.4,
+      "en": "Health is an issue for everyone regardless of their age and what I'm trying to do is understand the factors that affect health and how we can improve the quality of life in people.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1000.73,
+      "endSec": 1003.77,
+      "en": "So that's one of the things that really excites me about it.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1004.74,
+      "endSec": 1016.24,
+      "en": "One of the other things is rather than just taking one perspective, so rather than looking at aging and health just from the perspective of the psychologist, we are now bringing together a lot",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1016.24,
+      "endSec": 1023.3,
+      "en": "of different techniques and a lot of different viewpoints to actually look at the sort of different factors affecting health.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1025.54,
+      "endSec": 1029.66,
+      "en": "Questions 16 to 18 are based on the recording you have just heard.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1030.34,
+      "endSec": 1031.02,
+      "en": "Question 16.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1032.08,
+      "endSec": 1035.54,
+      "en": "What does the speaker say is quite common among older people?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1048.87,
+      "endSec": 1049.59,
+      "en": "Question 17.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1050.57,
+      "endSec": 1053.77,
+      "en": "What does the speaker think excites her most about her research?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1067.29,
+      "endSec": 1067.97,
+      "en": "Question 18.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1068.77,
+      "endSec": 1071.41,
+      "en": "How does the speaker approach her research project?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1085.03,
+      "endSec": 1085.51,
+      "en": "Recording 2.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1086.77,
+      "endSec": 1089.67,
+      "en": "Americans are obsessed with celebrity chefs.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1090.45,
+      "endSec": 1097.45,
+      "en": "We talk about them and try to eat like them, but could we learn something more from them than recipes and techniques?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1098.88,
+      "endSec": 1107.42,
+      "en": "According to Market Data Enterprises, Americans spend nearly $10 billion a year on self -help and personal organization products.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1107.92,
+      "endSec": 1118.42,
+      "en": "The market is huge, partly because most colleges and graduate schools don't teach basic organization, but cooking schools and professional kitchens do.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1119.31,
+      "endSec": 1126.35,
+      "en": "Perhaps the principles of cooking organization can be extended to help even those of us who aren't top chefs.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1127.84,
+      "endSec": 1133.36,
+      "en": "The system that makes kitchens function is called mise en place, or literally put in place.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1133.96,
+      "endSec": 1139.4,
+      "en": "It's a French phrase that means to gather and arrange the ingredients and tools needed for cooking.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1140.68,
+      "endSec": 1144.02,
+      "en": "But for many professional cooks, the phrase means something deeper.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1144.56,
+      "endSec": 1146.3,
+      "en": "Some cooks call it their religion.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1147.1,
+      "endSec": 1155.34,
+      "en": "It helps them coordinate vast amounts of labor and material, and transforms the lives of its practitioners through focus and self -discipline.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1156.75,
+      "endSec": 1160.41,
+      "en": "Students at the Culinary Institute of America view it as a way of life.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1161.13,
+      "endSec": 1169.87,
+      "en": "It's a way of concentrating their mind to only focus on the aspects that they need to be working on at the moment to kind of rid themselves of distractions.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1170.91,
+      "endSec": 1174.81,
+      "en": "And it's a habit that some students carry with them even when they're not in the kitchen.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1175.57,
+      "endSec": 1177.35,
+      "en": "They mise en place their life.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1178.09,
+      "endSec": 1179.63,
+      "en": "They set up their books for class.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1180.11,
+      "endSec": 1181.23,
+      "en": "They set up their chef whites.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1181.81,
+      "endSec": 1182.65,
+      "en": "They shine their shoes.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1183.25,
+      "endSec": 1186.57,
+      "en": "They know everything that they need every step of the day.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1187.52,
+      "endSec": 1190.54,
+      "en": "Then how does one attain this level of organization?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1191.48,
+      "endSec": 1194.88,
+      "en": "The key to high level organization is the mindset.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1195.82,
+      "endSec": 1200.44,
+      "en": "Cooks can easily do six hours of preparation for a three -hour dinner shift.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1201.18,
+      "endSec": 1207.14,
+      "en": "Mise en place forces cooks to account for every minute of their time and every movement.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1208.3,
+      "endSec": 1219.76,
+      "en": "Every component of one single dish is in one single corner, so their hand literally moves inches, explains Dwayne Limpuma, an instructor at the Culinary Institute of America.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1220.7,
+      "endSec": 1227.68,
+      "en": "Once students set up their station, I should be able to cover up their eyes, and they should know that their knives are always here.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1228.32,
+      "endSec": 1229.94,
+      "en": "Their oil is always right here.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1230.38,
+      "endSec": 1232.72,
+      "en": "Their salt and pepper is always right here.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1233.79,
+      "endSec": 1238.47,
+      "en": "But practiced at its highest level, mise en place says that time is precious.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1239.51,
+      "endSec": 1240.59,
+      "en": "Resources are precious.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1241.37,
+      "endSec": 1242.53,
+      "en": "Space is precious.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1243.11,
+      "endSec": 1246.37,
+      "en": "Your self -respect and the respect of others are precious.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1246.97,
+      "endSec": 1247.75,
+      "en": "Use them wisely.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1248.75,
+      "endSec": 1250.39,
+      "en": "Isn't that a philosophy for our time?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1252.1,
+      "endSec": 1256.84,
+      "en": "Questions 19 to 21 are based on the recording you have just heard.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1257.98,
+      "endSec": 1258.78,
+      "en": "Question 19.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1259.7,
+      "endSec": 1264.04,
+      "en": "What does the speaker say about most colleges and graduate schools in America?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1277.7,
+      "endSec": 1278.42,
+      "en": "Question 20.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1279.18,
+      "endSec": 1285.06,
+      "en": "How do students at the Culinary Institute of America view mise en place or put in place?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1298.84,
+      "endSec": 1299.8,
+      "en": "Question 21.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1300.42,
+      "endSec": 1303.82,
+      "en": "What does the speaker advise us to do at the end of the talk?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1316.75,
+      "endSec": 1318.47,
+      "en": "Recording 3.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1319.5,
+      "endSec": 1324.2,
+      "en": "Why do we stop making goals for ourselves and stop progressing in life?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1325.15,
+      "endSec": 1331.09,
+      "en": "One reason is the belief that we should accept who we are and not constantly strive to improve ourselves.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1332.04,
+      "endSec": 1339.92,
+      "en": "The mistake we make with this is that, whilst self -acceptance is imperative, it should actually be used as the basis for growth.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1341.12,
+      "endSec": 1350.26,
+      "en": "When we are not growing, learning, and seeking improvements in our lives, we tend to stagnate, accepting what is, and stop believing we can be better.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1351.91,
+      "endSec": 1356.45,
+      "en": "A key tool for creating goals and progressing is using our imagination.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1357.94,
+      "endSec": 1368.34,
+      "en": "Yet, as is so often the case, by the time we've reached midlife, we've stopped dreaming about what we want to achieve and feel quite negatively about goal setting.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1369.53,
+      "endSec": 1377.51,
+      "en": "Instead of feeling confidence, happiness, and satisfaction from achieving our goals, we feel we are always falling short.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1378.48,
+      "endSec": 1381.54,
+      "en": "That leads to disappointment and we stop dreaming.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1382.41,
+      "endSec": 1391.31,
+      "en": "We stop imagining the life we'd like to have or the person we'd like to be, quickly finding ourselves shattered by the pain of our reality.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1392.81,
+      "endSec": 1400.03,
+      "en": "Up until now, unless we work in the creative industry, we've found the idea of using play a bit childish.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1401.19,
+      "endSec": 1405.41,
+      "en": "In the West, we are mostly operating from our heads, the rational mind.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1406.49,
+      "endSec": 1414.13,
+      "en": "But it's beginning to be better understood because using our imagination is actually one of the most powerful things we could ever do.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1415.44,
+      "endSec": 1424.74,
+      "en": "The problem with finding ourselves irritated for not achieving the goal is because the goal always changes and we're always adapting, whether we realize it or not.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1425.53,
+      "endSec": 1430.25,
+      "en": "What happens, therefore, is that we end up feeling like we are never going to reach our goals.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1431.33,
+      "endSec": 1438.19,
+      "en": "And herein lies one of the biggest misconceptions and reasons for failure, dissatisfaction and unhappiness.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1439.07,
+      "endSec": 1442.57,
+      "en": "We measure against the goal rather than where we've come from.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1443.53,
+      "endSec": 1446.57,
+      "en": "Dan Sullivan calls this the gap and the gain.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1447.39,
+      "endSec": 1455.37,
+      "en": "We measure always against the goal, which we never feel we're reaching, rather than the gain, that is, where we've come from.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1456.38,
+      "endSec": 1461.26,
+      "en": "In measuring where we've come from, rather than where we're trying to get to, we see results.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1462.5,
+      "endSec": 1465.3,
+      "en": "We see things we've taken for granted or not noticed.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1466.08,
+      "endSec": 1469.08,
+      "en": "It's a simple, yet profound change in perception.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1469.9,
+      "endSec": 1474.7,
+      "en": "And what I love about it is the power it has to instantly shift us up a gear.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1475.54,
+      "endSec": 1480.9,
+      "en": "It's so, so simple, yet has an immediate, positive impact on our thinking.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1482.69,
+      "endSec": 1487.73,
+      "en": "Questions 22 to 25 are based on the recording you have just heard.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1488.25,
+      "endSec": 1489.11,
+      "en": "Question 22.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1490.25,
+      "endSec": 1493.71,
+      "en": "What should self -acceptance be used as, according to the speaker?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1507.24,
+      "endSec": 1508.24,
+      "en": "Question 23.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1509.2,
+      "endSec": 1511.92,
+      "en": "What do people tend to do when they have reached midlife?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1525.22,
+      "endSec": 1526.2,
+      "en": "Question 24.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1526.96,
+      "endSec": 1530.58,
+      "en": "Why do we find ourselves irritated for not achieving the goal?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1543.71,
+      "endSec": 1544.85,
+      "en": "Question 25.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1545.87,
+      "endSec": 1549.89,
+      "en": "What does the speaker say has an immediate, positive impact on our thinking?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1563.56,
+      "endSec": 1565.5,
+      "en": "That's the end of listening comprehension.",
+      "episode": "lect3"
+    }
+  ]
+}

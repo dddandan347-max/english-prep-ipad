@@ -462,14 +462,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                 <div className="flex flex-wrap gap-1.5">
                   <input
                     type="text"
-                    value={form.ankiNoteType || '研六精读Pro·语境与长难句双模卡'}
+                    value={form.ankiNoteType || '基础'}
                     onChange={(e) => setForm({ ...form, ankiNoteType: e.target.value })}
                     className="min-w-44 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5"
                   />
                   {[
                     { nt: '研六精读Pro·语境与长难句双模卡', label: '专用双模卡', f: 'Front', b: 'Back' },
-                    { nt: '基础', label: '中文基础', f: '正面', b: '背面' },
-                    { nt: '问答题', label: '问答题', f: '正面', b: '背面' },
+                    { nt: '基础', label: '中文基础', f: 'Front', b: 'Back' },
+                    { nt: '问答题', label: '问答题', f: 'Front', b: 'Back' },
                     { nt: 'Basic', label: '英文Basic', f: 'Front', b: 'Back' },
                   ].map((opt) => (
                     <button
@@ -484,7 +484,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                         })
                       }
                       className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                        (form.ankiNoteType || '研六精读Pro·语境与长难句双模卡') === opt.nt
+                        (form.ankiNoteType || '基础') === opt.nt
                           ? 'bg-blue-600 text-white'
                           : 'bg-[var(--bg-panel)]'
                       }`}
@@ -497,12 +497,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                   <div className="mt-1.5 rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
                     ⚠️ 中文版 Anki 里没有名为 Basic 的笔记类型（默认叫「基础」）。填 Basic
                     会让秒送报 <b>No such notetype id: 'Basic'</b>，并连带触发 Anki
-                    的「检查数据库」提示。点上面的「基础」即可修正。
+                    的「检查数据库」提示。点上面的「中文基础」即可修正。
                   </div>
                 )}
                 <div className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                  不确定叫什么？去 Anki 的「浏览 → 笔记类型」看准确名字原样填进来。导入过本 App
-                  的 .apkg 后，也可填「研六精读Pro·语境与长难句双模卡」。
+                  字段名只有 Front / Back 两种写法（Anki 不翻译字段名，中文版也一样）。不确定类型
+                  叫什么？去 Anki 的「浏览 → 笔记类型」看准确名字原样填进来。
                 </div>
               </div>
 

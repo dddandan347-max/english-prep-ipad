@@ -1023,14 +1023,14 @@ export async function generateFullListeningBreakdown(params: {
   if (pending.length === 0) return { failedBatches: 0 };
 
   const batches: Array<typeof pending> = [];
-  for (let i = 0; i < pending.length; i += 5) {
-    batches.push(pending.slice(i, i + 5));
+  for (let i = 0; i < pending.length; i += 12) {
+    batches.push(pending.slice(i, i + 12));
   }
 
   let done = 0;
   let failedBatches = 0;
   let cursor = 0;
-  const workers = Array.from({ length: Math.min(3, batches.length) }, async () => {
+  const workers = Array.from({ length: Math.min(4, batches.length) }, async () => {
     while (cursor < batches.length) {
       if (signal?.aborted) break;
       const batch = batches[cursor++];

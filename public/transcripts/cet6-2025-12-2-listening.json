@@ -1,0 +1,1453 @@
+{
+  "backend": "cuda:float16",
+  "durationSec": 1555.13,
+  "elapsedSec": 29.49,
+  "segments": [
+    {
+      "startSec": 1.49,
+      "endSec": 4.29,
+      "en": "College English Test Band 6.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 4.85,
+      "endSec": 5.39,
+      "en": "Parts 2.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 5.91,
+      "endSec": 7.43,
+      "en": "Listening Comprehension.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 7.55,
+      "endSec": 8.33,
+      "en": "Section A.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 9.17,
+      "endSec": 9.17,
+      "en": "Directions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 10.29,
+      "endSec": 13.03,
+      "en": "In this section you will hear two long conversations.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 13.79,
+      "endSec": 16.97,
+      "en": "At the end of each conversation you will hear four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 17.65,
+      "endSec": 21.37,
+      "en": "Both the conversation and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 21.95,
+      "endSec": 29.23,
+      "en": "After you hear a question you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 29.61,
+      "endSec": 34.97,
+      "en": "Then mark the corresponding letter on answer sheet one with a single line through the centre.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 37.27,
+      "endSec": 37.81,
+      "en": "Conversation One.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 39.39,
+      "endSec": 41.33,
+      "en": "I must say I love our canteen.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 41.69,
+      "endSec": 43.13,
+      "en": "It's such a great meeting point.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 43.79,
+      "endSec": 44.79,
+      "en": "Yeah, it really is.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 45.13,
+      "endSec": 46.63,
+      "en": "Both for students and teachers.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 47.53,
+      "endSec": 48.33,
+      "en": "Shame about the food.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 48.83,
+      "endSec": 49.51,
+      "en": "What do you mean?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 49.73,
+      "endSec": 51.03,
+      "en": "I think the food is fine.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 51.65,
+      "endSec": 53.61,
+      "en": "I would say the food is just okay.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 54.11,
+      "endSec": 56.47,
+      "en": "But the prices are absurd, don't you agree?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 57.13,
+      "endSec": 58.21,
+      "en": "I don't actually.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 58.61,
+      "endSec": 61.13,
+      "en": "I personally think they're perfectly appropriate.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 61.89,
+      "endSec": 65.81,
+      "en": "If it's overpriced, why does it get so frantically busy at lunch times?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 66.63,
+      "endSec": 66.85,
+      "en": "Hmm.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 67.43,
+      "endSec": 68.41,
+      "en": "You make a good point.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 69.05,
+      "endSec": 70.85,
+      "en": "I guess a lot of it is good value.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 71.43,
+      "endSec": 72.61,
+      "en": "Maybe even most of it.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 73.03,
+      "endSec": 78.31,
+      "en": "However, don't you think six bucks for a slice of apple crumble is beyond most students' budgets?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.05,
+      "endSec": 79.57,
+      "en": "Ah, yes.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 79.57,
+      "endSec": 81.31,
+      "en": "Yes, desserts are overpriced.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 81.69,
+      "endSec": 82.43,
+      "en": "I'll give you that.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 83.05,
+      "endSec": 86.39,
+      "en": "To be honest, I've forgotten about those as I never eat them.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 86.91,
+      "endSec": 90.61,
+      "en": "I never really crave sweet things or any fancy delicacies.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 91.95,
+      "endSec": 94.55,
+      "en": "What I always go for is their scrambled eggs.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 95.07,
+      "endSec": 96.65,
+      "en": "They have such a great variety.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 97.68,
+      "endSec": 99.12,
+      "en": "Yeah, those are good.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 99.64,
+      "endSec": 101.38,
+      "en": "They also come out really fast.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 102.04,
+      "endSec": 104.9,
+      "en": "Actually, that's one of the best things about the canteen.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 105.26,
+      "endSec": 105.88,
+      "en": "The speed.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 106.56,
+      "endSec": 114.22,
+      "en": "If I fancy something more substantial than a sandwich, but I don't have much time for lunch, the university canteen is always a good option.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 114.92,
+      "endSec": 119.98,
+      "en": "The kitchen staff work at such a brisk pace, they really deserve to be complimented for it.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 120.44,
+      "endSec": 120.78,
+      "en": "Totally.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 121.3,
+      "endSec": 123.32,
+      "en": "And it's such a great environment, too.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 123.7,
+      "endSec": 125.62,
+      "en": "Like, the entire building is beautiful.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 126.12,
+      "endSec": 127.08,
+      "en": "It is very nice.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 127.4,
+      "endSec": 129.94,
+      "en": "The massive glass windows make all the difference.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 130.38,
+      "endSec": 131.48,
+      "en": "I think they're so cool.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 132.1,
+      "endSec": 135.32,
+      "en": "Apparently, they did a massive renovation a few years ago.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 135.62,
+      "endSec": 136.88,
+      "en": "It cost them a pretty penny.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 137.52,
+      "endSec": 138.28,
+      "en": "I'm not surprised.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 138.84,
+      "endSec": 143.0,
+      "en": "It's a very versatile space, suitable both for eating and relaxing.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 143.56,
+      "endSec": 144.18,
+      "en": "And for working.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 144.62,
+      "endSec": 144.96,
+      "en": "You're right.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 145.52,
+      "endSec": 146.16,
+      "en": "Working, too.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 146.76,
+      "endSec": 152.64,
+      "en": "I've used my laptop there once or twice, and there's always a group project or meeting going on at the far end.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 154.0,
+      "endSec": 157.68,
+      "en": "Questions 1 to 4 are based on the conversation you have just heard.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 158.5,
+      "endSec": 159.14,
+      "en": "Question 1.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 159.74,
+      "endSec": 162.94,
+      "en": "What does the woman say about the food at the canteen?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 176.5,
+      "endSec": 177.14,
+      "en": "Question 2.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 177.84,
+      "endSec": 182.44,
+      "en": "How does the woman feel about the canteen's sweet things or fancy delicacies?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 196.08,
+      "endSec": 196.76,
+      "en": "Question 3.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 197.46,
+      "endSec": 200.96,
+      "en": "What does the man say is one of the best things about the canteen?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 214.43,
+      "endSec": 215.17,
+      "en": "Question 4.",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 215.75,
+      "endSec": 218.53,
+      "en": "What did the canteen undergo a few years ago?",
+      "episode": "conv1"
+    },
+    {
+      "startSec": 232.33,
+      "endSec": 233.25,
+      "en": "Conversation 2.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 234.16,
+      "endSec": 234.5,
+      "en": "Hi, Tony.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 235.12,
+      "endSec": 239.5,
+      "en": "Today, we're talking about how managers can get along better with young people at work.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 240.59,
+      "endSec": 244.05,
+      "en": "We often hear young people today have a poor work ethic.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 244.51,
+      "endSec": 246.85,
+      "en": "That's not really justified, though, is it?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 247.35,
+      "endSec": 247.89,
+      "en": "Not really.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 248.49,
+      "endSec": 254.25,
+      "en": "In reality, young people of this age group are as varied and multifaceted as any other generation.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 255.11,
+      "endSec": 260.09,
+      "en": "Yeah, but if you are struggling to work with young people in your workspace, what can you do?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 260.65,
+      "endSec": 263.99,
+      "en": "Well, it's essential to connect with them to learn about their values.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 264.65,
+      "endSec": 270.85,
+      "en": "It's also really important to recognise the way young people want to balance their work life with their personal life.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 271.9,
+      "endSec": 276.88,
+      "en": "So they generally don't want to defer happiness in return for career advancement?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 277.54,
+      "endSec": 277.92,
+      "en": "Absolutely.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 278.48,
+      "endSec": 285.88,
+      "en": "They are not willing to sacrifice their personal lives for their work lives, and this leads people to equate that with an unwillingness to work hard.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 286.34,
+      "endSec": 289.8,
+      "en": "Right, but that couldn't be further from the truth, could it?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 290.06,
+      "endSec": 298.7,
+      "en": "Young people will work extremely hard during their defined work hours, but they expect to have their time off, like weekends and nights, free from work.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 299.4,
+      "endSec": 303.22,
+      "en": "So how should managers go about assessing young people's productivity?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 304.62,
+      "endSec": 314.54,
+      "en": "Generally young people believe their productivity should not be measured by the number of hours they work, since someone can work for eight hours and accomplish next to nothing of significance for the company.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 315.06,
+      "endSec": 320.26,
+      "en": "Instead, young people measure their productivity levels by the quality of the work they perform.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 320.26,
+      "endSec": 326.24,
+      "en": "But we often hear that young people want to feel more than just being a part of a big machine.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 327.22,
+      "endSec": 330.34,
+      "en": "Such a perspective can be hard to discredit, can't it?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 331.04,
+      "endSec": 333.14,
+      "en": "It's important to legitimise their work.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 333.76,
+      "endSec": 339.0,
+      "en": "Young workers want to work on projects that matter to themselves, the company, or the world at large.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 339.62,
+      "endSec": 344.18,
+      "en": "They must feel the need to stay working at a company whose values align with their own.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 344.84,
+      "endSec": 345.96,
+      "en": "Thanks for your advice.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 347.63,
+      "endSec": 352.21,
+      "en": "Questions 5 to 8 are based on the conversation you have just heard.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 352.9,
+      "endSec": 353.58,
+      "en": "Question 5.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 354.78,
+      "endSec": 359.7,
+      "en": "According to the woman, what view about today's young people is not really justified?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 373.3,
+      "endSec": 373.9,
+      "en": "Question 6.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 374.84,
+      "endSec": 379.3,
+      "en": "What does the man say is important for managers to get along better with young workers?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 392.89,
+      "endSec": 393.67,
+      "en": "Question 7.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 394.67,
+      "endSec": 398.59,
+      "en": "How do young people measure their productivity levels according to the man?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 412.04,
+      "endSec": 412.74,
+      "en": "Question 8.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 413.81,
+      "endSec": 417.17,
+      "en": "What companies does the man think would appeal to young workers?",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 431.15,
+      "endSec": 431.59,
+      "en": "Section B.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 432.53,
+      "endSec": 432.61,
+      "en": "Directions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 433.57,
+      "endSec": 435.75,
+      "en": "In this section you will hear two passages.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 436.45,
+      "endSec": 440.41,
+      "en": "At the end of each passage you will hear three or four questions.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 441.11,
+      "endSec": 444.95,
+      "en": "Both the passage and the questions will be spoken only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 445.55,
+      "endSec": 453.17,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 453.59,
+      "endSec": 459.05,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the centre.",
+      "episode": "conv2"
+    },
+    {
+      "startSec": 460.31,
+      "endSec": 460.97,
+      "en": "Passage 1.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 461.79,
+      "endSec": 470.67,
+      "en": "Many restaurants are trying to persuade customers to eat more sustainably, moving away from environmentally unfriendly meat towards greener dishes.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 471.83,
+      "endSec": 483.93,
+      "en": "Although it sounds counter -intuitive, restaurants which include specific vegetarian sections on their menus may be unintentionally encouraging customers to eat meat, a new study suggests.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 485.43,
+      "endSec": 499.36,
+      "en": "Behavioral scientist Linda Bacon, one of the study's authors, said, Restaurants can have a positive impact on the environment by encouraging their customers to choose more plant -based food and less meat.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 500.56,
+      "endSec": 511.78,
+      "en": "However, our findings suggest that while certain restaurant menu designs can encourage some consumers to make pro -environmental food choices, they can have the opposite effect on others.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 513.5,
+      "endSec": 521.6,
+      "en": "The study involved 750 people, half of whom frequently ate vegetarian food and half of whom rarely ate it.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 522.18,
+      "endSec": 523.86,
+      "en": "No vegetarians were included.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 525.38,
+      "endSec": 529.72,
+      "en": "They were given different menus and asked to choose a meal as if they were eating out with friends.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 531.25,
+      "endSec": 544.98,
+      "en": "Placing vegetarian dishes in a separate section did not have a significant effect on the choices made by infrequent vegetarian food eaters, but it did have a notable effect on the frequent eaters, lowering",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 544.98,
+      "endSec": 549.1,
+      "en": "their chance of picking a vegetarian option by 65%.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 549.26,
+      "endSec": 564.64,
+      "en": "The researchers also discovered that presenting a vegetarian dish as the chef's recommendation or including a more appealing description of a non -meat meal leads to a greater proportion of infrequent vegetarian eaters choosing",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 564.64,
+      "endSec": 566.02,
+      "en": "a vegetarian option.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 567.16,
+      "endSec": 577.28,
+      "en": "But again, these altered menu designs backfired with those who ate vegetarian food more frequently, leading them to be less likely to choose a vegetarian dish.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 578.93,
+      "endSec": 582.81,
+      "en": "Questions 9 to 11 are based on the passage you have just heard.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 583.37,
+      "endSec": 584.13,
+      "en": "Question 9.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 585.17,
+      "endSec": 590.25,
+      "en": "What does a new study suggest about restaurants including vegetarian sections on their menus?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 604.0,
+      "endSec": 604.42,
+      "en": "Question 10.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 605.28,
+      "endSec": 608.78,
+      "en": "How was the study carried out on 750 participants?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 622.5,
+      "endSec": 623.12,
+      "en": "Question 11.",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 623.88,
+      "endSec": 628.3,
+      "en": "How do altered menu designs affect frequent eaters of vegetarian food?",
+      "episode": "pass1"
+    },
+    {
+      "startSec": 641.8,
+      "endSec": 642.56,
+      "en": "Passage 2.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 643.89,
+      "endSec": 653.33,
+      "en": "Nottingham Trent University and the Chinese Academy of Sciences have been trying to find a way to prevent deadly outdoor air pollution from penetrating indoors.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 654.58,
+      "endSec": 665.82,
+      "en": "They found that if pollution is frozen to around minus 18 degrees Celsius in a condensing tube, the particles gather together and fall to the bottom, allowing fresh clean air to pass through.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 666.67,
+      "endSec": 669.67,
+      "en": "Their method was able to remove 99 % of pollutants.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 670.39,
+      "endSec": 679.02,
+      "en": "It is hoped that the work could pave the way for simple modification of air conditioning units so that they can also clean polluted indoor air.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 680.63,
+      "endSec": 689.57,
+      "en": "Outdoor air pollution in cities is a global problem, whether it be haze, plaguing Kolkata or poor air impacting the health of children in London schools.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 691.0,
+      "endSec": 698.98,
+      "en": "While there are some existing technologies to purify indoor air, they can be inefficient, expensive or produce harmful by -products.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 699.97,
+      "endSec": 710.11,
+      "en": "When outdoor air quality is poor, people tend to spend even more time indoors, but outdoor pollution also leads to indoor pollution and people still suffer.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 711.07,
+      "endSec": 716.01,
+      "en": "It is estimated that pollution is linked to over 40,000 early deaths in Britain each year.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 717.25,
+      "endSec": 728.47,
+      "en": "Professor Gong Pan of the Chinese Academy of Sciences said, We have shown in our experiments that simply by circulating polluted air through a small freezing chamber, we can remove most of the fine",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 728.47,
+      "endSec": 730.09,
+      "en": "particles and gas pollutants.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 730.89,
+      "endSec": 739.65,
+      "en": "Our study makes it possible to add an air cleaner option to household appliances in areas which might experience extremely poor air conditions.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 740.63,
+      "endSec": 747.83,
+      "en": "By controlling indoor air pollution and improving air quality in this way, this work could be greatly beneficial to public health.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 749.27,
+      "endSec": 753.25,
+      "en": "Questions 12 -15 are based on the passage you have just heard.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 754.13,
+      "endSec": 761.88,
+      "en": "Question 12 - What does the passage say about Nottingham Trent University and the Chinese Academy of Sciences?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 775.63,
+      "endSec": 782.37,
+      "en": "Question 13 - What do we learn from the passage about existing technologies to purify indoor air?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 795.79,
+      "endSec": 801.09,
+      "en": "Question 14 - What do people tend to do when outdoor air quality is poor?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 814.48,
+      "endSec": 821.84,
+      "en": "Question 15 - What did Professor Gong Pan of the Chinese Academy of Sciences say about their study?",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 835.43,
+      "endSec": 843.79,
+      "en": "Section C - Directions In this section, you will hear three recordings of lectures or talks followed by three or four questions.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 844.51,
+      "endSec": 846.45,
+      "en": "The recordings will be played only once.",
+      "episode": "dir"
+    },
+    {
+      "startSec": 847.13,
+      "endSec": 853.25,
+      "en": "After you hear a question, you must choose the best answer from the four choices marked A, B, C and D.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 853.83,
+      "endSec": 858.79,
+      "en": "Then mark the corresponding letter on answer sheet 1 with a single line through the centre.",
+      "episode": "pass2"
+    },
+    {
+      "startSec": 860.21,
+      "endSec": 867.49,
+      "en": "Recording 1 - Research recently carried out by my team suggests that fish may be self -aware.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 868.58,
+      "endSec": 872.68,
+      "en": "A certain species of fish recently passed the well -known mirror test.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 873.28,
+      "endSec": 877.24,
+      "en": "This is a test that demonstrates self -recognition in animals.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 878.71,
+      "endSec": 885.77,
+      "en": "Only a few animals, such as humans, apes, dolphins and some birds can recognize themselves in a mirror.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 886.71,
+      "endSec": 894.95,
+      "en": "And only these animals capable of self -recognition will attempt to remove marks placed on their skin after noticing them in the reflection.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 896.54,
+      "endSec": 900.38,
+      "en": "This ability suggests the level of higher intelligence and awareness.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 901.16,
+      "endSec": 904.36,
+      "en": "This is not shown by children until around 18 months.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 906.07,
+      "endSec": 908.95,
+      "en": "Until now, no fish has demonstrated the ability.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 909.85,
+      "endSec": 920.51,
+      "en": "But our experiments show the fish in question will scrape up against hard surfaces to remove marks placed on its body by our researchers after viewing itself in a mirror.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 922.57,
+      "endSec": 931.45,
+      "en": "The behaviors we observe leave little doubt that this fish behaviorally fulfills all criteria of the mirror test as originally laid out.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 933.15,
+      "endSec": 940.71,
+      "en": "The fish in our study never attempted to remove the marks when no mirror was present or when the marks were just placed on the mirror.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 941.91,
+      "endSec": 949.27,
+      "en": "Unmarked fish also did not attempt to remove marks from themselves when interacting with a marked fish on the other side of a window.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 950.63,
+      "endSec": 961.73,
+      "en": "These results show either that fish are self -aware or that the mirror test, which is considered to be the gold standard test used to denote higher intelligence, may be flawed.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 963.21,
+      "endSec": 974.63,
+      "en": "What is less clear is whether these behaviors should be considered as evidence that fish are self -aware, even though in the past these same behaviors have been interpreted as self -awareness in so",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 974.63,
+      "endSec": 975.59,
+      "en": "many other animals.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 976.73,
+      "endSec": 984.41,
+      "en": "Depending on your position, you might reject the interpretation that these behaviors in a fish satisfy passing the test at all.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 985.21,
+      "endSec": 993.45,
+      "en": "But on what objective basis can you do this when the behaviors they show are so functionally similar to those of other species that have passed the test?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 994.69,
+      "endSec": 998.13,
+      "en": "Results from our research raise more questions than answers.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 999.01,
+      "endSec": 1005.67,
+      "en": "What if self -awareness develops like an onion, building layer upon layer, rather than appearing all at once?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1006.52,
+      "endSec": 1013.68,
+      "en": "Perhaps, in order to explore self -awareness further, we should stop looking at responses to the mirror as a decisive test.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1014.54,
+      "endSec": 1027.2,
+      "en": "Only with a richer theory of the self and a larger test battery will we be able to determine all of the various levels of self -awareness, including where exactly fish fit in.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1028.65,
+      "endSec": 1032.83,
+      "en": "Questions 16 to 18 are based on the recording you have just heard.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1033.74,
+      "endSec": 1034.44,
+      "en": "Question 16.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1035.34,
+      "endSec": 1037.68,
+      "en": "What do we learn about the well -known mirror test?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1051.22,
+      "endSec": 1052.04,
+      "en": "Question 17.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1052.96,
+      "endSec": 1057.46,
+      "en": "What does the study by the speaker's team show about the fish they experimented with?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1057.46,
+      "endSec": 1058.36,
+      "en": "Question",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1071.13,
+      "endSec": 1071.79,
+      "en": "18.",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1072.74,
+      "endSec": 1075.6,
+      "en": "What does the speaker say about the results of their research?",
+      "episode": "lect1"
+    },
+    {
+      "startSec": 1089.47,
+      "endSec": 1089.89,
+      "en": "Recording 2.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1091.39,
+      "endSec": 1097.73,
+      "en": "Reading with a young child is important, but does it matter whether you read from an electronic book or traditional print?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1098.45,
+      "endSec": 1102.37,
+      "en": "As any parent knows, small children are generally keen on screens.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1103.15,
+      "endSec": 1114.81,
+      "en": "So the finding from a new study that very young children enjoy electronic books more than printed picture books may not come as a huge surprise, but the following additional findings might.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1115.63,
+      "endSec": 1125.05,
+      "en": "Both parents and children behave differently when reading electronic versus printed picture books, and the children who read the electronic books learned more.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1126.75,
+      "endSec": 1138.17,
+      "en": "Previous studies of young children have suggested that electronic books, which incorporate extra features such as dictionaries and images that depict story events, may have advantages over print.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1139.42,
+      "endSec": 1148.8,
+      "en": "In fact, multiple studies have found that electronic books support story comprehension and vocabulary games beyond what is provided by printed books.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1149.68,
+      "endSec": 1160.18,
+      "en": "But there's also work suggesting that children sometimes invest less mental effort in learning from electronic books, and the parents talk less about content when sharing such books.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1161.58,
+      "endSec": 1168.7,
+      "en": "The study we're looking at today aims to give us a better understanding of how good electronic books are for young children.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1169.6,
+      "endSec": 1176.44,
+      "en": "For this study, researchers videoed children aged 17 to 26 months reading with one of their parents.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1177.4,
+      "endSec": 1186.36,
+      "en": "Each parent and child pair was randomly assigned to read either two educational electronic books or two printed books with the same content.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1187.47,
+      "endSec": 1194.59,
+      "en": "While the parent read the words in the printed books aloud, the electronic books had audio of voice actors reading the text.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1195.83,
+      "endSec": 1203.65,
+      "en": "The researchers found that parents who read the printed books pointed more frequently to pages than parents who read the electronic books.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1204.53,
+      "endSec": 1206.47,
+      "en": "But the opposite was true for the children.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1207.37,
+      "endSec": 1215.89,
+      "en": "Children who read the electronic books also commented more on the content, and learned more new words than the children who read printed books.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1216.55,
+      "endSec": 1221.29,
+      "en": "This greater learning is ascribed to greater engagement with the electronic books.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1223.1,
+      "endSec": 1226.56,
+      "en": "It's important to note that the electronic books in the study were simple.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1227.24,
+      "endSec": 1233.44,
+      "en": "While they included background music, animation and sound effects, there were no other extra features.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1234.18,
+      "endSec": 1241.46,
+      "en": "It's also important to note that there's research on older children finding that electronic books don't always bolster learning.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1242.72,
+      "endSec": 1244.66,
+      "en": "Parents and educators need to beware.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1245.38,
+      "endSec": 1250.28,
+      "en": "Extra features in electronic books may increase children's participation with them.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1251.1,
+      "endSec": 1258.12,
+      "en": "However, if these features don't draw attention to the educational content, they may not serve as a supportive feature.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1260.06,
+      "endSec": 1264.26,
+      "en": "Questions 19 to 21 are based on the recording you have just heard.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1265.31,
+      "endSec": 1266.21,
+      "en": "Question 19.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1267.11,
+      "endSec": 1270.47,
+      "en": "What finding from the new study might come as a huge surprise?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1284.22,
+      "endSec": 1285.25,
+      "en": "Question 20.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1286.13,
+      "endSec": 1290.63,
+      "en": "What do we learn about previous studies of young children reading electronic books?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1304.57,
+      "endSec": 1305.21,
+      "en": "Question 21.",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1306.09,
+      "endSec": 1311.55,
+      "en": "What extra features should be included in electronic books to bolster children's learning?",
+      "episode": "lect2"
+    },
+    {
+      "startSec": 1324.95,
+      "endSec": 1325.93,
+      "en": "Recording 3.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1327.66,
+      "endSec": 1329.06,
+      "en": "Let me be honest with you.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1329.54,
+      "endSec": 1333.28,
+      "en": "If you're living your life full of regrets, you're wasting your time.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1334.2,
+      "endSec": 1338.78,
+      "en": "Why would you go through life regretting the very decisions that made you who you are today?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1339.84,
+      "endSec": 1344.72,
+      "en": "There are plenty of unfavorable decisions we've made, but does that mean we should regret them?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1345.3,
+      "endSec": 1351.65,
+      "en": "No. I've had many moments where I sit and think about all the things I wish I could have done differently.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1352.41,
+      "endSec": 1357.63,
+      "en": "However, just because things could be different, it doesn't necessarily mean they would be better.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1358.67,
+      "endSec": 1364.53,
+      "en": "You don't have to continually be thinking of all your past decisions and whether or not you made the right one.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1365.09,
+      "endSec": 1369.55,
+      "en": "You can't go back and change anything, so what's the point in worrying about it?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1370.54,
+      "endSec": 1376.36,
+      "en": "Every single decision you've ever made, positive or negative, has made you the person you are today.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1377.21,
+      "endSec": 1381.91,
+      "en": "We want to go back and change parts of our past, but what would be the benefit of that?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1382.53,
+      "endSec": 1386.11,
+      "en": "We would have lost the valuable knowledge from the lessons we learned.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1387.32,
+      "endSec": 1391.92,
+      "en": "There are reasons you make the choices you do, and that tells us about who you are.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1392.82,
+      "endSec": 1400.82,
+      "en": "So when it comes to any decision in life, be unapologetically yourself, because at the end of the day, it was you who made that decision.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1402.19,
+      "endSec": 1408.75,
+      "en": "With less time spent focused on regrets, you'll finally have time to focus on the more essential things in life.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1409.74,
+      "endSec": 1414.44,
+      "en": "In any situation, you grow more as a person with every decision you make.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1415.32,
+      "endSec": 1420.36,
+      "en": "Life is full of lessons to learn, so we can't let regret stop us from moving forward.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1421.57,
+      "endSec": 1429.43,
+      "en": "We don't know if we've made the right or wrong choice until after it's already been made, so it can be easy to start regretting your decision.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1430.71,
+      "endSec": 1435.11,
+      "en": "But if the decision has already been made, what's the purpose of dwelling on it?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1435.77,
+      "endSec": 1436.57,
+      "en": "There isn't one.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1437.31,
+      "endSec": 1439.09,
+      "en": "All you can do is move forward.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1439.85,
+      "endSec": 1443.17,
+      "en": "You can't let yourself sit there and worry about every past choice.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1443.69,
+      "endSec": 1444.83,
+      "en": "We aren't all perfect.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1446.35,
+      "endSec": 1453.29,
+      "en": "Whenever you make a decision, there will always be a possibility for regret later, but that's how life is supposed to be.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1453.97,
+      "endSec": 1455.67,
+      "en": "You will make poor decisions in life.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1456.05,
+      "endSec": 1456.59,
+      "en": "We all do.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1457.62,
+      "endSec": 1460.78,
+      "en": "But it's what you do with the lessons learned that matters.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1461.9,
+      "endSec": 1463.92,
+      "en": "Think about every decision you've ever made.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1464.44,
+      "endSec": 1465.5,
+      "en": "Were they always the best?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1465.96,
+      "endSec": 1466.62,
+      "en": "Of course not.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1467.18,
+      "endSec": 1469.72,
+      "en": "But look at how far you've come since then.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1471.29,
+      "endSec": 1476.73,
+      "en": "Questions 22 to 25 are based on the recording you have just heard.",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1477.95,
+      "endSec": 1482.53,
+      "en": "What should we do with the unfavorable decisions we've made?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1497.38,
+      "endSec": 1501.7,
+      "en": "What does the speaker say about every single decision we've ever made?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1516.55,
+      "endSec": 1519.33,
+      "en": "What is life full of, according to the speaker?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1534.13,
+      "endSec": 1538.75,
+      "en": "What is said to be of real importance when we make poor decisions in life?",
+      "episode": "lect3"
+    },
+    {
+      "startSec": 1551.95,
+      "endSec": 1554.31,
+      "en": "That's the end of listening comprehension.",
+      "episode": "lect3"
+    }
+  ]
+}
