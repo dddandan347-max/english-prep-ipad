@@ -261,7 +261,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     if (item) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: `${section.title} · P${item.pIdx + 1}-S${item.sIdx + 1}`,
-        artist: '研六精读 Pro · 全篇磨耳朵',
+        artist: '短短英语 · 全篇磨耳朵',
       });
     }
     navigator.mediaSession.setActionHandler('pause', stopSequentialListening);

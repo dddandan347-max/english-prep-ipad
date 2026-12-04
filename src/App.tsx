@@ -313,12 +313,14 @@ export const App: React.FC = () => {
           {/* Calm Minimal Bookshelf Header */}
           <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
-                <GraduationCap className="h-5 w-5" />
-              </div>
+              <img
+                src="./icon-192.png"
+                alt="短短英语"
+                className="h-9 w-9 rounded-xl object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/15"
+              />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base font-extrabold tracking-tight">研六精读 Pro</h1>
+                  <h1 className="text-base font-extrabold tracking-tight">短短英语</h1>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       serverOnline === true

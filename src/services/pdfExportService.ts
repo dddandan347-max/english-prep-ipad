@@ -109,7 +109,7 @@ export function exportAnnotatedPaperPdf(
 </head>
 <body>
   <h1>${escapeHtml(paper.title)} · ${escapeHtml(section.title)}（第 ${attempt.round} 刷）</h1>
-  <div class="sub">含原卷矢量手写批注（${passageStrokes.length} 笔）与逐题解析 · 研六精读 Pro 导出</div>
+  <div class="sub">含原卷矢量手写批注（${passageStrokes.length} 笔）与逐题解析 · 短短英语 导出</div>
   <div class="sheet">
     ${paragraphsHtml}
     <svg class="ink-layer" viewBox="0 0 ${svgW} ${svgH}" preserveAspectRatio="none">

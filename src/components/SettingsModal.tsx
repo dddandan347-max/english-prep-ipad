@@ -73,7 +73,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
     const json = await exportFullBackupJson();
     const filename = `EngPrepPro_Backup_${new Date().toISOString().slice(0, 10)}.json`;
     const blob = new Blob([json], { type: 'application/json' });
-    await shareOrDownloadFile(blob, filename, '备份研六精读 Pro 全量学习记录与手写笔迹');
+    await shareOrDownloadFile(blob, filename, '备份短短英语全量学习记录与手写笔迹');
     setStatusMsg('✅ 已生成全量备份文件（含刷题快照、Apple Pencil 笔迹与 Anki 卡片库）');
   };
 

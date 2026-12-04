@@ -198,7 +198,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     if (!('mediaSession' in navigator) || !effectiveSrc) return;
     navigator.mediaSession.metadata = new MediaMetadata({
       title: `CET-6 真题听力 · ${sectionId}`,
-      artist: '研六精读 Pro',
+      artist: '短短英语',
     });
     navigator.mediaSession.setActionHandler('play', () => {
       void audioRef.current?.play();

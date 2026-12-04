@@ -57,7 +57,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       </div>`
       )
       .join('');
-    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>研六精读 Pro · A4 错题复盘本</title><style>@page{size:A4;margin:16mm;}body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1c1917;}</style></head><body><h1 style="font-size:18px;margin-bottom:4px;">研六精读 Pro · 个人 A4 错题本 (${new Date().toISOString().slice(0, 10)})</h1><p style="font-size:12px;color:#57534e;margin-bottom:16px;">客观正确率 ${stats.accuracy}% · 错题 ${stats.wrongRecords.length} 道</p>${cardsHtml || '<p>暂无已交卷错题记录。</p>'}<script>window.onload=()=>setTimeout(()=>window.print(),300);</script></body></html>`;
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>短短英语 · A4 错题复盘本</title><style>@page{size:A4;margin:16mm;}body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1c1917;}</style></head><body><h1 style="font-size:18px;margin-bottom:4px;">短短英语 · 个人 A4 错题本 (${new Date().toISOString().slice(0, 10)})</h1><p style="font-size:12px;color:#57534e;margin-bottom:16px;">客观正确率 ${stats.accuracy}% · 错题 ${stats.wrongRecords.length} 道</p>${cardsHtml || '<p>暂无已交卷错题记录。</p>'}<script>window.onload=()=>setTimeout(()=>window.print(),300);</script></body></html>`;
     await shareOrDownloadFile(
       new Blob([html], { type: 'text/html;charset=utf-8' }),
       `EngPrep_WrongBook_A4_${new Date().toISOString().slice(0, 10)}.html`,
