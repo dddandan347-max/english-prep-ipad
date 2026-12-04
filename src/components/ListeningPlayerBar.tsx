@@ -23,6 +23,17 @@ interface ListeningPlayerBarProps {
   hqAudioUrl?: string;
   segments?: ListeningSegment[];
   isReviewMode: boolean;
+  compactTranscript?: boolean;
+  jumpRequest?: {
+    startSec: number;
+    endSec?: number;
+    loopSegId?: string | null;
+    autoPlay?: boolean;
+    nonce: number;
+  } | null;
+  subOffsetSec?: number;
+  onSubOffsetChange?: (next: number) => void;
+  onTimeUpdate?: (timeSec: number, isPlaying: boolean) => void;
 }
 
 function normalizeRawGithubUrl(url: string): string {
@@ -59,6 +70,11 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   hqAudioUrl,
   segments = [],
   isReviewMode,
+  compactTranscript = false,
+  jumpRequest,
+  subOffsetSec: controlledOffset,
+  onSubOffsetChange,
+  onTimeUpdate,
 }) => {
   const audioRef = useRef<HTMLAudioElement>(null);
   const hlsRef = useRef<Hls | null>(null);
@@ -69,12 +85,20 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   const [cachedSrc, setCachedSrc] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
   const [loopSegId, setLoopSegId] = useState<string | null>(null);
+  const [abStart, setAbStart] = useState<number | null>(null);
+  const [abEnd, setAbEnd] = useState<number | null>(null);
   const [showEnSub, setShowEnSub] = useState(true);
   const [showZhSub, setShowZhSub] = useState(true);
   const [preferHq, setPreferHq] = useState(true);
   const [proxyFailed, setProxyFailed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [subOffsetSec, setSubOffsetSec] = useState(0);
+  const [internalOffsetSec, setInternalOffsetSec] = useState(0);
+  const subOffsetSec = controlledOffset ?? internalOffsetSec;
+  const setSubOffsetSec = (updater: number | ((prev: number) => number)) => {
+    const next = typeof updater === 'function' ? updater(subOffsetSec) : updater;
+    setInternalOffsetSec(next);
+    onSubOffsetChange?.(next);
+  };
   const [dictationMode, setDictationMode] = useState(false);
   const [dictInputs, setDictInputs] = useState<Record<string, string>>({});
 
@@ -83,10 +107,13 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     setCurrentTime(0);
     setDuration(0);
     setLoopSegId(null);
+    setAbStart(null);
+    setAbEnd(null);
     setProxyFailed(false);
     setLoadError(null);
     setCachedSrc(null);
-    setSubOffsetSec(0);
+    setInternalOffsetSec(0);
+    onSubOffsetChange?.(0);
     void db.cachedAudios.get(sectionId).then((rec) => {
       if (rec?.base64DataUrl) setCachedSrc(rec.base64DataUrl);
     });
@@ -285,6 +312,13 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     const el = audioRef.current;
     if (!el) return;
     setCurrentTime(el.currentTime);
+    onTimeUpdate?.(el.currentTime, !el.paused);
+
+    if (abStart !== null && abEnd !== null && abEnd > abStart + 0.4 && el.currentTime >= abEnd) {
+      el.currentTime = abStart;
+      void el.play();
+      return;
+    }
 
     if (loopSegId) {
       const seg = segments.find((s) => s.id === loopSegId);
@@ -294,6 +328,21 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       }
     }
   };
+
+  useEffect(() => {
+    if (!jumpRequest) return;
+    const el = audioRef.current;
+    if (jumpRequest.loopSegId !== undefined) {
+      setLoopSegId(jumpRequest.loopSegId);
+    }
+    if (!el || !effectiveSrc) return;
+    el.currentTime = Math.max(0, jumpRequest.startSec);
+    setCurrentTime(el.currentTime);
+    if (jumpRequest.autoPlay !== false) {
+      applyPitchPreserveRate(el, rate);
+      void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    }
+  }, [jumpRequest?.nonce]);
 
   const jumpToSegment = (seg: ListeningSegment, enableLoop = false) => {
     const el = audioRef.current;
@@ -389,6 +438,41 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
             {rate}x
           </button>
 
+          {/* AB Loop Marker for intensive phonetic repetition */}
+          <button
+            type="button"
+            title="点击先后设定 A 点与 B 点开启区间无限复读"
+            onClick={() => {
+              if (abStart === null) {
+                setAbStart(currentTime);
+                setAbEnd(null);
+              } else if (abEnd === null) {
+                if (currentTime > abStart + 0.5) {
+                  setAbEnd(currentTime);
+                  if (audioRef.current) audioRef.current.currentTime = abStart;
+                } else {
+                  setAbStart(currentTime);
+                }
+              } else {
+                setAbStart(null);
+                setAbEnd(null);
+              }
+            }}
+            className={`rounded-lg border px-2 py-1 text-[11px] font-bold ${
+              abStart !== null && abEnd !== null
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : abStart !== null
+                ? 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            {abStart === null
+              ? 'A-B复读'
+              : abEnd === null
+              ? `A:${fmtTime(abStart)} 点设B`
+              : `🔁 ${fmtTime(abStart)}-${fmtTime(abEnd)}`}
+          </button>
+
           {hqAudioUrl && audioUrl && !cachedSrc && (
             <button
               type="button"
@@ -481,8 +565,8 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
         </div>
       )}
 
-      {/* Review Mode: Sentence-by-sentence loop, offset tuner, dictation & subtitle mask */}
-      {isReviewMode && segments.length > 0 && (
+      {/* Review Mode: Legacy mini list when compactTranscript is false */}
+      {!compactTranscript && isReviewMode && segments.length > 0 && (
         <div className="mt-2 space-y-2 border-t border-[var(--border-subtle)] pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[var(--text-secondary)]">

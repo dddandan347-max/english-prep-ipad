@@ -921,3 +921,131 @@ export async function generateWeeklyWeaknessReport(params: {
     { useReasoner: false, temperature: 0.35 }
   );
 }
+
+export async function generateListeningPhoneticBatch(params: {
+  sectionId: string;
+  segments: Array<{ id: string; en: string; zh?: string; qNum: number }>;
+  signal?: AbortSignal;
+}): Promise<Record<string, IntensiveSentenceNote>> {
+  const { sectionId, segments, signal } = params;
+  const cacheSectionKey = `listening::${sectionId}`;
+  const numbered = segments
+    .map((s) => `[${s.id} | Q${s.qNum}] ${s.en}`)
+    .join('\n');
+
+  const prompt = `你是大学英语六级（CET-6）听力与美音语音教练。请对下列六级听力原声关键句进行「连读/弱读/失爆语音解码 + 听力信号词 + 同义替换预警 + 意群跟读切分」，严格返回紧凑 JSON：
+
+【听力句段】：
+${numbered}
+
+JSON 格式：
+{
+  "notes": [
+    {
+      "id": "与输入方括号内完全一致的 id",
+      "logicRole": "从【转折答案句 / 建议请求 / 对比最高级 / 因果定位 / 问答核心 / 主旨概括】选一",
+      "phoneticDecoding": "点出2-3处真实易漏听的连读(linking)、弱读(e.g. to→tə)、辅音失爆(t/d/k/p)或重音关键词，简明标出怎么连读",
+      "paraphraseAlert": "听力核心习语与六级选项常见同义替换提示（40字以内）",
+      "translation": "口语化精准顺译",
+      "clauses": [
+        { "segment": "按语音停顿切分的英文意群片段", "role": "重读/意群作用", "color": "从 blue / amber / emerald / purple 选一", "explanation": "简短语音/语义提示" }
+      ]
+    }
+  ]
+}`;
+
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你只输出合法紧凑的 JSON 对象。' },
+      { role: 'user', content: prompt },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.2, signal }
+  );
+
+  const parsed = extractJsonObject<{
+    notes: Array<{
+      id: string;
+      logicRole?: string;
+      phoneticDecoding?: string;
+      paraphraseAlert?: string;
+      translation?: string;
+      clauses?: Array<{ segment: string; role: string; color: string; explanation?: string }>;
+    }>;
+  }>(raw);
+
+  const result: Record<string, IntensiveSentenceNote> = {};
+  for (const n of parsed.notes || []) {
+    const segObj = segments.find((s) => s.id === n.id);
+    if (!segObj) continue;
+    result[segObj.id] = {
+      sentenceKey: segObj.id,
+      sentence: segObj.en,
+      logicRole: n.logicRole || '问答核心',
+      mainTrunk: n.phoneticDecoding || '',
+      translation: n.translation || segObj.zh || '',
+      highlights: n.paraphraseAlert || '',
+      clauses: (Array.isArray(n.clauses) ? n.clauses : []).map((c) => ({
+        segment: c.segment || '',
+        role: c.role || '意群',
+        color: c.color === 'amber' || c.color === 'emerald' || c.color === 'purple' ? c.color : 'blue',
+        explanation: c.explanation || '',
+      })),
+    };
+  }
+
+  await db.transaction('rw', db.intensiveCache, async () => {
+    const existing = await db.intensiveCache.get(cacheSectionKey);
+    await db.intensiveCache.put({
+      sectionId: cacheSectionKey,
+      notesBySentenceKey: {
+        ...(existing?.notesBySentenceKey || {}),
+        ...result,
+      },
+      updatedAt: Date.now(),
+    });
+  });
+
+  return result;
+}
+
+export async function generateFullListeningBreakdown(params: {
+  sectionId: string;
+  segments: Array<{ id: string; en: string; zh?: string; qNum: number }>;
+  existingNotes: Record<string, IntensiveSentenceNote>;
+  signal?: AbortSignal;
+  onProgress?: (msg: string, pct: number) => void;
+}): Promise<{ failedBatches: number }> {
+  const { sectionId, segments, existingNotes, signal, onProgress } = params;
+  const pending = segments.filter((s) => {
+    const note = existingNotes[s.id];
+    return !note || !note.mainTrunk;
+  });
+  if (pending.length === 0) return { failedBatches: 0 };
+
+  const batches: Array<typeof pending> = [];
+  for (let i = 0; i < pending.length; i += 5) {
+    batches.push(pending.slice(i, i + 5));
+  }
+
+  let done = 0;
+  let failedBatches = 0;
+  let cursor = 0;
+  const workers = Array.from({ length: Math.min(3, batches.length) }, async () => {
+    while (cursor < batches.length) {
+      if (signal?.aborted) break;
+      const batch = batches[cursor++];
+      try {
+        await generateListeningPhoneticBatch({ sectionId, segments: batch, signal });
+      } catch {
+        if (!signal?.aborted) failedBatches++;
+      }
+      done++;
+      onProgress?.(
+        `已完成 ${done}/${batches.length} 组语音连读与考点解码…`,
+        Math.round((done / batches.length) * 100)
+      );
+    }
+  });
+  await Promise.all(workers);
+  return { failedBatches };
+}

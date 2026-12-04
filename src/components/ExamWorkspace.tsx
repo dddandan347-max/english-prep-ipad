@@ -69,6 +69,7 @@ import { WordDetailPopover } from './WordDetailPopover';
 import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
 import { IntensiveReadingView } from './IntensiveReadingView';
+import { IntensiveListeningView } from './IntensiveListeningView';
 import { ReviewNotesPane } from './ReviewNotesPane';
 import { captureAndRecognizeHandwriting, enhanceHandwritingImage } from '@/services/ocrService';
 import {
@@ -437,6 +438,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   }, [currentSection, focusedQuestionId]);
 
   const [writingChecks, setWritingChecks] = useState<Record<string, boolean>>({});
+  const [listeningSubOffset, setListeningSubOffset] = useState<number>(0);
+  const [listeningTimeSec, setListeningTimeSec] = useState<number>(0);
+  const [focusedListeningSegId, setFocusedListeningSegId] = useState<string | null>(null);
+  const [listeningJumpReq, setListeningJumpReq] = useState<{
+    startSec: number;
+    endSec?: number;
+    loopSegId?: string | null;
+    autoPlay?: boolean;
+    nonce: number;
+  } | null>(null);
 
   const sectionSynonyms = useLiveQuery(
     async () => {
@@ -1076,7 +1087,13 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               }`}
             >
               <Microscope className="h-3.5 w-3.5" />
-              <span>{intensiveMode ? '原卷视图' : '逐句精读'}</span>
+              <span>
+                {intensiveMode
+                  ? '原卷视图'
+                  : currentSection.type === 'listening'
+                  ? '听力精听工坊'
+                  : '逐句精读'}
+              </span>
             </button>
           )}
 
@@ -1394,7 +1411,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   }`}
                 >
                   <Microscope className="h-4 w-4" />
-                  <span>逐句精读 + 原题</span>
+                  <span>{currentSection.type === 'listening' ? '🎧 四步精听工坊 + 原题' : '逐句精读 + 原题'}</span>
                 </button>
 
                 <button
@@ -1504,6 +1521,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 hqAudioUrl={currentSection.hqAudioUrl}
                 segments={currentSection.transcriptSegments}
                 isReviewMode={isReviewMode}
+                compactTranscript={intensiveMode}
+                subOffsetSec={listeningSubOffset}
+                onSubOffsetChange={setListeningSubOffset}
+                jumpRequest={listeningJumpReq}
+                onTimeUpdate={(sec) => setListeningTimeSec(sec)}
               />
             )}
 
@@ -1599,7 +1621,38 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             )}
 
             {/* Unified Full-Sheet Passage + Pure-Handwriting Margin Pad (drawable between & across paragraphs!) */}
-            {intensiveMode ? (
+            {intensiveMode && currentSection.type === 'listening' ? (
+              <IntensiveListeningView
+                section={currentSection}
+                userAnswers={currentAttempt.userAnswers}
+                isReviewMode={isReviewMode}
+                blindMarkedLemmas={blindMarkedSet}
+                currentTimeSec={listeningTimeSec}
+                subOffsetSec={listeningSubOffset}
+                focusedSegId={focusedListeningSegId}
+                fontSizePx={fontSizePx}
+                onJumpAudio={(seg, loop) => {
+                  setFocusedListeningSegId(seg.id);
+                  setListeningJumpReq({
+                    startSec: Math.max(0, seg.startSec + listeningSubOffset),
+                    endSec: seg.endSec + listeningSubOffset,
+                    loopSegId: loop ? seg.id : null,
+                    autoPlay: true,
+                    nonce: Date.now() + Math.random(),
+                  });
+                }}
+                onSubOffsetChange={setListeningSubOffset}
+                onTapWord={(p) => void handleTapWord(p)}
+                onJumpToQuestion={(qNum) => {
+                  const targetQ = currentSection.questions.find((qq) => qq.number === qNum);
+                  if (targetQ) {
+                    setFocusedQuestionId(targetQ.id);
+                    questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                }}
+                onToast={showToast}
+              />
+            ) : intensiveMode ? (
               <IntensiveReadingView
                 section={currentSection}
                 category={paper.category}
@@ -2308,6 +2361,33 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                             <span>定位至原文第 {q.evidenceParaIndex + 1} 段</span>
                           </button>
                         )}
+
+                        {currentSection.type === 'listening' &&
+                          currentSection.transcriptSegments &&
+                          currentSection.transcriptSegments[q.number - 1] && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const seg = currentSection.transcriptSegments![q.number - 1];
+                                setIntensiveMode(true);
+                                setFocusedListeningSegId(seg.id);
+                                setListeningJumpReq({
+                                  startSec: Math.max(0, seg.startSec + listeningSubOffset),
+                                  endSec: seg.endSec + listeningSubOffset,
+                                  loopSegId: null,
+                                  autoPlay: true,
+                                  nonce: Date.now() + Math.random(),
+                                });
+                              }}
+                              className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/15 px-2.5 py-1 font-semibold text-indigo-700 active:scale-95 dark:text-indigo-300"
+                            >
+                              <Headphones className="h-3.5 w-3.5" />
+                              <span>
+                                定位原声第 {q.number} 句 ({Math.floor(currentSection.transcriptSegments[q.number - 1].startSec / 60)}:
+                                {String(Math.floor(currentSection.transcriptSegments[q.number - 1].startSec % 60)).padStart(2, '0')})
+                              </span>
+                            </button>
+                          )}
                       </div>
 
                       {!isObjective && (
