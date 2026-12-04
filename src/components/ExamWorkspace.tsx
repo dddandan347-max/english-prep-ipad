@@ -1632,6 +1632,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             {intensiveMode && currentSection.type === 'listening' ? (
               <IntensiveListeningView
                 section={currentSection}
+                paperId={paper.id}
+                round={currentRound}
+                inkConfig={inkConfig}
+                strokesByAnchor={strokesByAnchor}
+                onInkHistoryPush={pushInkHistory}
+                onPencilToggleTool={() =>
+                  setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                }
                 userAnswers={currentAttempt.userAnswers}
                 isReviewMode={isReviewMode}
                 blindMarkedLemmas={blindMarkedSet}

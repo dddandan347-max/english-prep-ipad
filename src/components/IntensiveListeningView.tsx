@@ -21,7 +21,9 @@ import {
 } from 'lucide-react';
 import { db } from '@/db/database';
 import type { ExamSection, ListeningSegment } from '@/types/exam';
+import type { InkStroke } from '@/types/ink';
 import type { SentenceMasteryRecord } from '@/types/vocab';
+import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { cleanWordToken } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
@@ -50,6 +52,12 @@ const CET6_EPISODES: EpisodeDef[] = [
 
 interface IntensiveListeningViewProps {
   section: ExamSection;
+  paperId: string;
+  round: number;
+  inkConfig: ActiveInkConfig;
+  strokesByAnchor: Record<string, InkStroke[]>;
+  onInkHistoryPush?: (action: InkHistoryAction) => void;
+  onPencilToggleTool?: () => void;
   userAnswers: Record<string, string>;
   isReviewMode: boolean;
   blindMarkedLemmas: Set<string>;
@@ -127,6 +135,12 @@ function tokenizeContentWords(text: string): Set<string> {
 
 export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
   section,
+  paperId,
+  round,
+  inkConfig,
+  strokesByAnchor,
+  onInkHistoryPush,
+  onPencilToggleTool,
   userAnswers,
   isReviewMode,
   blindMarkedLemmas,
@@ -168,14 +182,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
       return {};
     }
   });
-  const [shorthandNotes, setShorthandNotes] = useState<Record<string, string>>(() => {
-    try {
-      const raw = localStorage.getItem(`engprep_l_short_${section.id}`);
-      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
-    } catch {
-      return {};
-    }
-  });
   const [showZhMask, setShowZhMask] = useState<boolean>(false);
   const [showDirections, setShowDirections] = useState<boolean>(false);
   const [shadowingSegId, setShadowingSegId] = useState<string | null>(null);
@@ -200,6 +206,13 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
 
   const segRefs = useRef<Record<string, HTMLElement | null>>({});
   const shadowTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (isReviewMode) {
+      setStepMode('analyze');
+      setAnalyzeSubView('passage');
+    }
+  }, [isReviewMode]);
 
   useEffect(() => {
     return () => {
@@ -286,7 +299,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     }
   };
 
-  // Persist dictation & shorthand drafts locally
+  // Persist dictation drafts locally
   useEffect(() => {
     try {
       localStorage.setItem(`engprep_l_dict_${section.id}`, JSON.stringify(dictInputs));
@@ -294,14 +307,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
       // ignore
     }
   }, [dictInputs, section.id]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(`engprep_l_short_${section.id}`, JSON.stringify(shorthandNotes));
-    } catch {
-      // ignore
-    }
-  }, [shorthandNotes, section.id]);
 
   useEffect(() => {
     if (!focusedSegId) return;
@@ -782,7 +787,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
       {/* 4-Step Mode Bar */}
       <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
         {[
-          { k: 'blind' as const, title: '① 盲听抓核', desc: '遮字听音速记' },
+          { k: 'blind' as const, title: '① 盲听抓核', desc: '整段纯手写速记' },
           { k: 'dictation' as const, title: '② 听写跟读', desc: '多档挖空+跟读' },
           { k: 'analyze' as const, title: '③ 全篇精读解码', desc: '完整全文+连读+Anki' },
           { k: 'grind' as const, title: '④ 磨耳朵连播', desc: '专攻错题/卡壳' },
@@ -810,11 +815,14 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
         {stepMode === 'blind' && (
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <span className="font-semibold text-[var(--text-secondary)]">
-              🙈 盲听模式：隐藏原文与译文，点击任意句 ▶ 反复听音，在框里随手写速记关键词。
+              ✍️ 整段盲听手写区：按整篇隐藏原文听音，直接用 Apple Pencil 在整段画布手写速记（不转文字）。
             </span>
             <button
               type="button"
-              onClick={() => setStepMode('analyze')}
+              onClick={() => {
+                setStepMode('analyze');
+                setAnalyzeSubView('passage');
+              }}
               className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
             >
               听完进入全篇精读 →
@@ -963,13 +971,89 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
           <div className="font-bold text-[var(--text-primary)]">当前视图暂无句子</div>
           <p>可在第 ③ 步把没听懂的句段标为「👂 连读模糊」或「📚 词汇卡壳」，再来这里专攻磨耳朵。</p>
         </div>
+      ) : stepMode === 'blind' ? (
+        /* WHOLE-EPISODE HANDWRITTEN BLIND-LISTENING SHEETS (No text-conversion inputs, full episodes) */
+        <div className="space-y-4">
+          {episodeGroups.map(({ ep, items }) => {
+            const firstSeg = items[0].seg;
+            const lastSeg = items[items.length - 1].seg;
+            const anchorId = `listening-blind-${ep.id}`;
+            return (
+              <section
+                key={ep.id}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/75 overflow-hidden"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-lg bg-blue-600 px-2.5 py-0.5 text-xs font-extrabold text-white">
+                      {ep.label}
+                    </span>
+                    <span className="font-mono text-[11px] text-[var(--text-secondary)]">
+                      {fmtSec(firstSeg.startSec)} – {fmtSec(lastSeg.endSec)} · 整段 {items.length} 句
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {Array.from({ length: ep.qRange[1] - ep.qRange[0] + 1 }, (_, k) => ep.qRange[0] + k).map((qn) => (
+                      <button
+                        key={qn}
+                        type="button"
+                        onClick={() => onJumpToQuestion?.(qn)}
+                        className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)] hover:bg-blue-500/15"
+                      >
+                        Q{qn}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() => onJumpAudio(firstSeg, false)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                    >
+                      <Play className="h-3 w-3" /> 播放整段
+                    </button>
+                  </div>
+                </div>
+
+                <InkAnchorOverlay
+                  paperId={paperId}
+                  sectionId={section.id}
+                  anchorId={anchorId}
+                  round={round}
+                  currentLayer={isReviewMode ? 'review' : 'exam'}
+                  inkConfig={inkConfig}
+                  strokes={strokesByAnchor[anchorId] || []}
+                  onScribbleErased={(cnt) => onToast(`🧽 涂抹擦除了 ${cnt} 笔笔记`)}
+                  onInkHistoryPush={onInkHistoryPush}
+                  onPencilToggleTool={onPencilToggleTool}
+                  className="min-h-44 p-3.5"
+                >
+                  <div
+                    className="min-h-40 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)]/55 p-3 flex flex-col justify-between"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
+                      backgroundSize: '16px 16px',
+                    }}
+                  >
+                    <div className="text-[11px] font-semibold text-[var(--text-secondary)]/80 select-none">
+                      🙈 原文已隐藏 — 播放整段音频，直接用 Apple Pencil 手写速记全段脉络、人物立场与转折词（不转文字）
+                    </div>
+                    <div className="text-[10px] text-[var(--text-secondary)]/60 select-none">
+                      听完后点击右上角「听完进入全篇精读 →」对照完整原文与红笔复盘
+                    </div>
+                  </div>
+                </InkAnchorOverlay>
+              </section>
+            );
+          })}
+        </div>
       ) : stepMode === 'analyze' && analyzeSubView === 'passage' ? (
-        /* COHESIVE FULL-PASSAGE INTENSIVE READING VIEW BY EPISODE */
+        /* COHESIVE FULL-PASSAGE INTENSIVE READING VIEW BY EPISODE (With Full Ink Overlay) */
         <div className="space-y-4">
           {episodeGroups.map(({ ep, items }) => {
             const firstSeg = items[0].seg;
             const lastSeg = items[items.length - 1].seg;
             const epAllTranslated = items.every(({ seg }) => Boolean(notesMap[seg.id]?.translation || seg.zh));
+            const passageAnchorId = `listening-passage-${ep.id}`;
             return (
               <section
                 key={ep.id}
@@ -1005,87 +1089,115 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                   </div>
                 </div>
 
-                {/* Flowing Passage Text: Click sentence to play audio, click word to pop dictionary */}
-                <div
-                  style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.92 }}
-                  className="font-serif space-y-2.5"
+                <InkAnchorOverlay
+                  paperId={paperId}
+                  sectionId={section.id}
+                  anchorId={passageAnchorId}
+                  round={round}
+                  currentLayer={isReviewMode ? 'review' : 'exam'}
+                  inkConfig={inkConfig}
+                  strokes={strokesByAnchor[passageAnchorId] || []}
+                  onScribbleErased={(cnt) => onToast(`🧽 涂抹擦除了 ${cnt} 笔精读标注`)}
+                  onInkHistoryPush={onInkHistoryPush}
+                  onPencilToggleTool={onPencilToggleTool}
+                  className="space-y-3 rounded-xl"
                 >
-                  <p>
-                    {items.map(({ seg, idx }) => {
-                      const adjStart = seg.startSec + subOffsetSec;
-                      const adjEnd = seg.endSec + subOffsetSec;
-                      const isLive = currentTimeSec >= adjStart && currentTimeSec < adjEnd;
-                      const isFocused = focusedSegId === seg.id;
-                      const hasQ = (seg.matchedQNumbers || []).length > 0;
-                      const isWrongSeg =
-                        isReviewMode &&
-                        (seg.matchedQNumbers || []).some((qNum) => {
-                          const q = questionByNum.get(qNum);
-                          return q && (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase();
-                        });
-                      return (
-                        <span
-                          key={seg.id}
-                          ref={(el) => {
-                            segRefs.current[seg.id] = el;
-                          }}
-                          className={`inline rounded px-1 py-0.5 transition-colors ${
-                            isLive || isFocused
-                              ? 'bg-blue-500/20 ring-1 ring-blue-500/45'
-                              : isWrongSeg
-                              ? 'bg-rose-500/12 border-b-2 border-rose-500/60'
-                              : hasQ
-                              ? 'bg-amber-500/12 border-b border-amber-500/50'
-                              : ''
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onJumpAudio(seg, false)}
-                            title={`从 ${fmtSec(adjStart)} 播放此句`}
-                            className="mr-1 inline-flex items-center rounded bg-stone-500/12 px-1 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)] hover:bg-blue-600 hover:text-white align-baseline"
-                          >
-                            ▶
-                          </button>
-                          {(seg.matchedQNumbers || []).map((qNum) => (
-                            <button
-                              key={qNum}
-                              type="button"
-                              onClick={() => onJumpToQuestion?.(qNum)}
-                              className={`mr-1 inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white align-baseline ${
-                                isWrongSeg ? 'bg-rose-600' : 'bg-amber-600'
-                              }`}
-                            >
-                              Q{qNum}
-                            </button>
-                          ))}
-                          {renderInteractiveWords(seg, idx)}{' '}
-                        </span>
-                      );
-                    })}
-                  </p>
-                </div>
-
-                {/* Integrated Paragraph Translation & AI Phonetic Highlights for Episode */}
-                {!showZhMask && items.some(({ seg }) => Boolean(notesMap[seg.id]?.translation || seg.zh)) && (
-                  <div className="rounded-xl bg-[var(--bg-panel)] p-3 text-xs leading-relaxed text-[var(--text-secondary)] space-y-1.5">
-                    <div className="font-bold text-[var(--text-primary)]">📝 本幕中文顺译与考点提示：</div>
+                  {/* Flowing Passage Text: Click sentence to play audio, click word to pop dictionary, write freely with Apple Pencil */}
+                  <div
+                    style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.92 }}
+                    className="font-serif space-y-2.5"
+                  >
                     <p>
-                      {items
-                        .map(({ seg }) => notesMap[seg.id]?.translation || seg.zh)
-                        .filter(Boolean)
-                        .join(' ')}
+                      {items.map(({ seg, idx }) => {
+                        const adjStart = seg.startSec + subOffsetSec;
+                        const adjEnd = seg.endSec + subOffsetSec;
+                        const isLive = currentTimeSec >= adjStart && currentTimeSec < adjEnd;
+                        const isFocused = focusedSegId === seg.id;
+                        const hasQ = (seg.matchedQNumbers || []).length > 0;
+                        const isWrongSeg =
+                          isReviewMode &&
+                          (seg.matchedQNumbers || []).some((qNum) => {
+                            const q = questionByNum.get(qNum);
+                            return q && (userAnswers[q.id] || '').trim().toUpperCase() !== q.answer.trim().toUpperCase();
+                          });
+                        return (
+                          <span
+                            key={seg.id}
+                            ref={(el) => {
+                              segRefs.current[seg.id] = el;
+                            }}
+                            className={`inline rounded px-1 py-0.5 transition-colors ${
+                              isLive || isFocused
+                                ? 'bg-blue-500/20 ring-1 ring-blue-500/45'
+                                : isWrongSeg
+                                ? 'bg-rose-500/12 border-b-2 border-rose-500/60'
+                                : hasQ
+                                ? 'bg-amber-500/12 border-b border-amber-500/50'
+                                : ''
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => onJumpAudio(seg, false)}
+                              title={`从 ${fmtSec(adjStart)} 播放此句`}
+                              className="mr-1 inline-flex items-center rounded bg-stone-500/12 px-1 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)] hover:bg-blue-600 hover:text-white align-baseline"
+                            >
+                              ▶
+                            </button>
+                            {(seg.matchedQNumbers || []).map((qNum) => (
+                              <button
+                                key={qNum}
+                                type="button"
+                                onClick={() => onJumpToQuestion?.(qNum)}
+                                className={`mr-1 inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[10px] font-extrabold text-white align-baseline ${
+                                  isWrongSeg ? 'bg-rose-600' : 'bg-amber-600'
+                                }`}
+                              >
+                                Q{qNum}
+                              </button>
+                            ))}
+                            {renderInteractiveWords(seg, idx)}{' '}
+                          </span>
+                        );
+                      })}
                     </p>
-                    {items
-                      .filter(({ seg }) => Boolean(notesMap[seg.id]?.mainTrunk))
-                      .slice(0, 6)
-                      .map(({ seg }) => (
-                        <div key={seg.id} className="text-[11px] text-indigo-700 dark:text-indigo-300">
-                          🔊 <b>[{fmtSec(seg.startSec)}]</b> {notesMap[seg.id].mainTrunk}
-                        </div>
-                      ))}
                   </div>
-                )}
+
+                  {/* Integrated Paragraph Translation & AI Phonetic Highlights for Episode */}
+                  {!showZhMask && items.some(({ seg }) => Boolean(notesMap[seg.id]?.translation || seg.zh)) && (
+                    <div className="rounded-xl bg-[var(--bg-panel)] p-3 text-xs leading-relaxed text-[var(--text-secondary)] space-y-1.5">
+                      <div className="font-bold text-[var(--text-primary)]">📝 本幕中文顺译与考点提示：</div>
+                      <p>
+                        {items
+                          .map(({ seg }) => notesMap[seg.id]?.translation || seg.zh)
+                          .filter(Boolean)
+                          .join(' ')}
+                      </p>
+                      {items
+                        .filter(({ seg }) => Boolean(notesMap[seg.id]?.mainTrunk))
+                        .slice(0, 6)
+                        .map(({ seg }) => (
+                          <div key={seg.id} className="text-[11px] text-indigo-700 dark:text-indigo-300">
+                            🔊 <b>[{fmtSec(seg.startSec)}]</b> {notesMap[seg.id].mainTrunk}
+                          </div>
+                        ))}
+                    </div>
+                  )}
+
+                  {/* Built-in Handwritten Summary Pad below the whole cohesive passage */}
+                  <div
+                    className="min-h-24 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)]/50 px-3 py-2 flex items-end justify-end"
+                    style={{
+                      backgroundImage:
+                        'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
+                      backgroundSize: '16px 16px',
+                    }}
+                  >
+                    <span className="text-[10px] text-[var(--text-secondary)]/65 select-none">
+                      ✍️ 本幕整篇精读手写复盘区（直接用 Apple Pencil 圈画正文并在此总结）
+                    </span>
+                  </div>
+                </InkAnchorOverlay>
               </section>
             );
           })}
@@ -1197,23 +1309,6 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                     </button>
                   </div>
                 </div>
-
-                {stepMode === 'blind' && (
-                  <div className="space-y-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3">
-                    <div className="text-[11px] text-[var(--text-secondary)]">
-                      🙈 原文已隐藏 — 听音随手速记关键词与逻辑转折
-                    </div>
-                    <input
-                      type="text"
-                      value={shorthandNotes[seg.id] || ''}
-                      onChange={(e) =>
-                        setShorthandNotes((prev) => ({ ...prev, [seg.id]: e.target.value }))
-                      }
-                      placeholder="输入或 Apple Pencil 随手写速记笔记…"
-                      className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
-                    />
-                  </div>
-                )}
 
                 {stepMode === 'dictation' && (
                   <div className="space-y-2 rounded-xl bg-[var(--bg-panel)] p-3">
