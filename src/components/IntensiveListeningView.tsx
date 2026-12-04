@@ -682,65 +682,185 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
   void segIdByQuestionNum;
 
   return (
-    <div className="space-y-3.5">
-      {/* Full-Transcript Verbatim Status / One-Click GPU Completion Banner */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-3.5 py-2.5 text-xs ${
-          isFullVerbatim
-            ? 'border-emerald-500/35 bg-emerald-500/[0.07]'
-            : 'border-amber-500/40 bg-amber-500/[0.08]'
-        }`}
-      >
-        <div>
-          {isFullVerbatim ? (
-            <span className="font-bold text-emerald-800 dark:text-emerald-300">
-              ✅ 已加载整套录音逐句全文（共 {segments.length} 句完整对话/短文/讲座，中间无缺句 · 精准时间轴）
-            </span>
+    <div className="space-y-3">
+      {/* Compact Studio Bar 1: Segmented Steps + Contextual Action + Full-Text Status */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/75 p-2">
+        <div className="flex items-center rounded-xl bg-[var(--bg-panel)] p-0.5 text-xs font-semibold">
+          {[
+            { k: 'blind' as const, label: '盲听手写' },
+            { k: 'dictation' as const, label: '听写跟读' },
+            { k: 'analyze' as const, label: '全篇精读' },
+            { k: 'grind' as const, label: '磨耳朵' },
+          ].map((step) => (
+            <button
+              key={step.k}
+              type="button"
+              onClick={() => setStepMode(step.k)}
+              className={`rounded-lg px-2.5 py-1 transition-colors ${
+                stepMode === step.k
+                  ? 'bg-blue-600 text-white shadow-2xs'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              {step.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          {!isFullVerbatim ? (
+            <button
+              type="button"
+              disabled={transcribingFull}
+              onClick={() => void handleTranscribeFullOnServer(false)}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700 disabled:opacity-60"
+            >
+              <Wand2 className="h-3 w-3" />
+              <span>{transcribingFull ? 'GPU 还原中…' : `补全全文 (${segments.length}句)`}</span>
+            </button>
           ) : (
-            <span className="font-semibold text-amber-900 dark:text-amber-200">
-              ⚠️ 当前内置为 {segments.length} 句考点摘录（中间有省略）。点右侧可用本机 RTX GPU 一键还原整套 ~240 句完整原文：
+            <span className="rounded-lg bg-emerald-500/12 px-2 py-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+              全文 {segments.length}句
             </span>
           )}
-        </div>
-        {!isFullVerbatim && (
-          <button
-            type="button"
-            disabled={transcribingFull}
-            onClick={() => void handleTranscribeFullOnServer(false)}
-            className="inline-flex items-center gap-1 rounded-xl bg-amber-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-amber-700 disabled:opacity-60"
-          >
-            <Wand2 className="h-3.5 w-3.5" />
-            <span>{transcribingFull ? 'GPU 听音还原全文中 (约25秒)…' : '一键还原整套完整原文'}</span>
-          </button>
-        )}
-      </div>
 
-      {/* Episode Tabs */}
-      <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] font-extrabold text-[var(--text-secondary)]">
-            🎙️ 六级听力分幕导航（自动识别 Conversation / Passage / Recording）：
-          </span>
-          <div className="flex items-center gap-2">
-            {isFullVerbatim && (
+          {stepMode === 'blind' && (
+            <button
+              type="button"
+              onClick={() => {
+                setStepMode('analyze');
+                setAnalyzeSubView('passage');
+              }}
+              className="rounded-lg bg-blue-600/15 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-600/25 dark:text-blue-300"
+            >
+              对照全文 →
+            </button>
+          )}
+
+          {stepMode === 'dictation' && (
+            <>
+              <div className="flex items-center rounded-lg bg-[var(--bg-panel)] p-0.5 text-[11px] font-semibold">
+                {[
+                  { k: 'easy' as const, label: '1词' },
+                  { k: 'medium' as const, label: '3词' },
+                  { k: 'hard' as const, label: '整句' },
+                ].map((d) => (
+                  <button
+                    key={d.k}
+                    type="button"
+                    onClick={() => setDictDiff(d.k)}
+                    className={`rounded-md px-2 py-0.5 ${
+                      dictDiff === d.k ? 'bg-indigo-600 text-white' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {d.label}
+                  </button>
+                ))}
+              </div>
+              <span className="font-mono text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                {dictationSummary.correctBlanks}/{dictationSummary.totalBlanks} ({dictationSummary.pct}%)
+              </span>
+            </>
+          )}
+
+          {stepMode === 'analyze' && (
+            <>
+              <div className="flex items-center rounded-lg bg-[var(--bg-panel)] p-0.5 text-[11px] font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setAnalyzeSubView('passage')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 ${
+                    analyzeSubView === 'passage' ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <FileText className="h-3 w-3" /> 连贯
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAnalyzeSubView('cards')}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 ${
+                    analyzeSubView === 'cards' ? 'bg-[var(--bg-card)] text-[var(--text-primary)] shadow-2xs' : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <Layers className="h-3 w-3" /> 卡片
+                </button>
+              </div>
+
               <button
                 type="button"
-                onClick={() => setShowDirections((v) => !v)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-semibold"
+                disabled={generatingAi}
+                onClick={() => void handleGeneratePhonetics(filteredItems)}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-indigo-700 disabled:opacity-60"
               >
-                {showDirections ? '隐藏 Directions' : '显示 Directions'}
+                <Sparkles className="h-3 w-3" />
+                <span>{generatingAi ? `${genPct}%` : 'AI 解码'}</span>
               </button>
-            )}
-            <div className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px]">
-              <span>对齐:</span>
-              <button type="button" onClick={() => onSubOffsetChange(subOffsetSec - 1)} className="px-1 font-bold">-1s</button>
-              <span className="font-mono font-bold">{subOffsetSec >= 0 ? `+${subOffsetSec}` : subOffsetSec}s</span>
-              <button type="button" onClick={() => onSubOffsetChange(subOffsetSec + 1)} className="px-1 font-bold">+1s</button>
-            </div>
-          </div>
-        </div>
+              {generatingAi && (
+                <button
+                  type="button"
+                  onClick={() => genAbortRef.current?.abort()}
+                  className="rounded-lg bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700"
+                >
+                  取消
+                </button>
+              )}
 
-        <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowZhMask((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                  showZhMask ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300' : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {showZhMask ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
+                <span>{showZhMask ? '遮译' : '译文'}</span>
+              </button>
+            </>
+          )}
+
+          {stepMode === 'grind' && (
+            <>
+              <button
+                type="button"
+                onClick={() => (grindPlaying ? stopGrindLoop() : void handleStartGrindLoop())}
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold text-white ${
+                  grindPlaying ? 'bg-rose-600' : 'bg-emerald-600'
+                }`}
+              >
+                {grindPlaying ? <Square className="h-3 w-3" /> : <Headphones className="h-3 w-3" />}
+                <span>{grindPlaying ? '停止' : `连播 (${filteredItems.length})`}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGrindSource((s) => (s === 'original' ? 'tts' : 'original'))}
+                className="rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold text-[var(--text-secondary)]"
+              >
+                {grindSource === 'original' ? '原声切片' : 'AI 清晰'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setGrindRepeat((r) => (r === 1 ? 2 : 1))}
+                className="rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold"
+              >
+                {grindRepeat}遍
+              </button>
+              <button
+                type="button"
+                onClick={() => setGrindPauseGap((v) => !v)}
+                className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                  grindPauseGap ? 'bg-blue-500/12 text-blue-700 dark:text-blue-300' : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                }`}
+              >
+                {grindPauseGap ? '留白' : '连放'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Compact Studio Bar 2: Episode Filter Pills + Alignment */}
+      <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+        <div className="flex flex-wrap items-center gap-1">
           {CET6_EPISODES.map((ep) => {
             const epSegCount =
               ep.id === 'all'
@@ -756,213 +876,45 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                 }
               }
             }
+            const shortLabel = ep.label.split(' ')[0];
             return (
               <button
                 key={ep.id}
                 type="button"
                 onClick={() => setEpisodeId(ep.id)}
-                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 text-[11px] font-bold transition-colors ${
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold transition-colors ${
                   episodeId === ep.id
-                    ? 'bg-blue-600 text-white shadow-xs'
-                    : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-blue-400'
+                    ? 'bg-stone-800 text-white dark:bg-stone-100 dark:text-stone-900'
+                    : 'bg-[var(--bg-card)]/80 text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                <span>{ep.label}</span>
-                <span className="opacity-70 text-[10px]">({epSegCount})</span>
+                <span>{shortLabel}</span>
                 {isReviewMode && wrongCnt > 0 && (
-                  <span
-                    className={`rounded-full px-1.5 text-[10px] ${
-                      episodeId === ep.id ? 'bg-rose-500 text-white' : 'bg-rose-500/15 text-rose-600'
-                    }`}
-                  >
-                    错{wrongCnt}
-                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-rose-500" title={`错 ${wrongCnt} 题`} />
                 )}
               </button>
             );
           })}
         </div>
-      </div>
 
-      {/* 4-Step Mode Bar */}
-      <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-        {[
-          { k: 'blind' as const, title: '① 盲听抓核', desc: '整段纯手写速记' },
-          { k: 'dictation' as const, title: '② 听写跟读', desc: '多档挖空+跟读' },
-          { k: 'analyze' as const, title: '③ 全篇精读解码', desc: '完整全文+连读+Anki' },
-          { k: 'grind' as const, title: '④ 磨耳朵连播', desc: '专攻错题/卡壳' },
-        ].map((step) => (
-          <button
-            key={step.k}
-            type="button"
-            onClick={() => setStepMode(step.k)}
-            className={`rounded-xl border px-3 py-2 text-left transition-all ${
-              stepMode === step.k
-                ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-indigo-400'
-            }`}
-          >
-            <div className="text-xs font-extrabold">{step.title}</div>
-            <div className={`text-[10px] ${stepMode === step.k ? 'text-indigo-100' : 'text-[var(--text-secondary)]'}`}>
-              {step.desc}
-            </div>
-          </button>
-        ))}
-      </div>
-
-      {/* Step Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] px-3 py-2 text-xs">
-        {stepMode === 'blind' && (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <span className="font-semibold text-[var(--text-secondary)]">
-              ✍️ 整段盲听手写区：按整篇隐藏原文听音，直接用 Apple Pencil 在整段画布手写速记（不转文字）。
-            </span>
+        <div className="flex items-center gap-1.5 text-[11px]">
+          {isFullVerbatim && (
             <button
               type="button"
-              onClick={() => {
-                setStepMode('analyze');
-                setAnalyzeSubView('passage');
-              }}
-              className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
+              onClick={() => setShowDirections((v) => !v)}
+              className={`rounded-lg px-2 py-0.5 font-medium ${
+                showDirections ? 'bg-stone-700 text-white' : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+              }`}
             >
-              听完进入全篇精读 →
+              Directions
             </button>
+          )}
+          <div className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-card)] px-2 py-0.5 text-[var(--text-secondary)]">
+            <button type="button" onClick={() => onSubOffsetChange(subOffsetSec - 1)} className="px-1 font-bold hover:text-[var(--text-primary)]">-1s</button>
+            <span className="font-mono font-semibold">{subOffsetSec >= 0 ? `+${subOffsetSec}` : subOffsetSec}s</span>
+            <button type="button" onClick={() => onSubOffsetChange(subOffsetSec + 1)} className="px-1 font-bold hover:text-[var(--text-primary)]">+1s</button>
           </div>
-        )}
-
-        {stepMode === 'dictation' && (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-bold text-[var(--text-secondary)]">难度:</span>
-              {[
-                { k: 'easy' as const, label: '1词热身' },
-                { k: 'medium' as const, label: '3核心词' },
-                { k: 'hard' as const, label: '整句听写' },
-              ].map((d) => (
-                <button
-                  key={d.k}
-                  type="button"
-                  onClick={() => setDictDiff(d.k)}
-                  className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                    dictDiff === d.k
-                      ? 'bg-indigo-600 text-white'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-                  }`}
-                >
-                  {d.label}
-                </button>
-              ))}
-            </div>
-            <span className="font-mono text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
-              拼写命中 {dictationSummary.correctBlanks} / {dictationSummary.totalBlanks} ({dictationSummary.pct}%)
-            </span>
-          </div>
-        )}
-
-        {stepMode === 'analyze' && (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {/* Sub-view switcher: Full Cohesive Reading vs Card-by-Card */}
-              <div className="flex overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]">
-                <button
-                  type="button"
-                  onClick={() => setAnalyzeSubView('passage')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold ${
-                    analyzeSubView === 'passage' ? 'bg-blue-600 text-white' : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <FileText className="h-3.5 w-3.5" /> 全篇连贯精读
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAnalyzeSubView('cards')}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold ${
-                    analyzeSubView === 'cards' ? 'bg-blue-600 text-white' : 'text-[var(--text-secondary)]'
-                  }`}
-                >
-                  <Layers className="h-3.5 w-3.5" /> 逐句卡片解码
-                </button>
-              </div>
-
-              <button
-                type="button"
-                disabled={generatingAi}
-                onClick={() => void handleGeneratePhonetics(filteredItems)}
-                className="inline-flex items-center gap-1 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs disabled:opacity-60"
-              >
-                <Sparkles className="h-3.5 w-3.5" />
-                <span>
-                  {generatingAi
-                    ? `${genProgress || '解码中…'} (${genPct}%)`
-                    : `✨ DeepSeek 翻译+语音解码 (${filteredItems.length}句)`}
-                </span>
-              </button>
-              {generatingAi && (
-                <button
-                  type="button"
-                  onClick={() => genAbortRef.current?.abort()}
-                  className="rounded-lg bg-rose-500/15 px-2 py-1 text-[11px] font-bold text-rose-700"
-                >
-                  取消
-                </button>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowZhMask((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold"
-            >
-              {showZhMask ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-              <span>{showZhMask ? '盲译：遮中文' : '中英全显'}</span>
-            </button>
-          </div>
-        )}
-
-        {stepMode === 'grind' && (
-          <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => (grindPlaying ? stopGrindLoop() : void handleStartGrindLoop())}
-                className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold text-white shadow-xs ${
-                  grindPlaying ? 'bg-rose-600' : 'bg-emerald-600'
-                }`}
-              >
-                {grindPlaying ? <Square className="h-3 w-3" /> : <Headphones className="h-3.5 w-3.5" />}
-                <span>{grindPlaying ? '停止磨耳朵' : `🎧 专攻连播 (${filteredItems.length}句)`}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setGrindSource((s) => (s === 'original' ? 'tts' : 'original'))}
-                className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2 py-1 text-[11px] font-bold text-blue-700 dark:text-blue-300"
-              >
-                {grindSource === 'original' ? '音源：真题原声切片' : '音源：AI 清晰跟读音'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setGrindRepeat((r) => (r === 1 ? 2 : 1))}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-bold"
-              >
-                每句 {grindRepeat} 遍
-              </button>
-              <button
-                type="button"
-                onClick={() => setGrindPauseGap((v) => !v)}
-                className={`rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                  grindPauseGap
-                    ? 'border-blue-500/40 bg-blue-500/12 text-blue-700 dark:text-blue-300'
-                    : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-                }`}
-              >
-                {grindPauseGap ? '句间留白 1.2s ✓' : '无间隔连播'}
-              </button>
-            </div>
-            <span className="text-[11px] text-[var(--text-secondary)]">
-              已筛出做错题与卡壳句
-            </span>
-          </div>
-        )}
+        </div>
       </div>
 
       {/* BODY CONTENT */}
@@ -1027,19 +979,16 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                   className="min-h-44 p-3.5"
                 >
                   <div
-                    className="min-h-40 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)]/55 p-3 flex flex-col justify-between"
+                    className="min-h-40 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)]/50 p-3 flex items-end justify-end"
                     style={{
                       backgroundImage:
                         'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
                       backgroundSize: '16px 16px',
                     }}
                   >
-                    <div className="text-[11px] font-semibold text-[var(--text-secondary)]/80 select-none">
-                      🙈 原文已隐藏 — 播放整段音频，直接用 Apple Pencil 手写速记全段脉络、人物立场与转折词（不转文字）
-                    </div>
-                    <div className="text-[10px] text-[var(--text-secondary)]/60 select-none">
-                      听完后点击右上角「听完进入全篇精读 →」对照完整原文与红笔复盘
-                    </div>
+                    <span className="text-[10px] text-[var(--text-secondary)]/55 select-none">
+                      盲听手写草稿区
+                    </span>
                   </div>
                 </InkAnchorOverlay>
               </section>
@@ -1193,8 +1142,8 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
                       backgroundSize: '16px 16px',
                     }}
                   >
-                    <span className="text-[10px] text-[var(--text-secondary)]/65 select-none">
-                      ✍️ 本幕整篇精读手写复盘区（直接用 Apple Pencil 圈画正文并在此总结）
+                    <span className="text-[10px] text-[var(--text-secondary)]/55 select-none">
+                      手写复盘草稿
                     </span>
                   </div>
                 </InkAnchorOverlay>

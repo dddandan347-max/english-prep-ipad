@@ -36,6 +36,7 @@ import {
   Headphones,
   Play,
   Pause,
+  MoreHorizontal,
 } from 'lucide-react';
 import {
   startAmbientNoise,
@@ -377,6 +378,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [draftPadOpen, setDraftPadOpen] = useState<boolean>(true);
   const [showLeftTopBtn, setShowLeftTopBtn] = useState<boolean>(false);
   const [showRightTopBtn, setShowRightTopBtn] = useState<boolean>(false);
+  const [showMoreMenu, setShowMoreMenu] = useState<boolean>(false);
+  const [showInkMenu, setShowInkMenu] = useState<boolean>(false);
   const leftPaneRef = useRef<HTMLDivElement>(null);
   const rightPaneRef = useRef<HTMLDivElement>(null);
   const questionCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -579,6 +582,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         setXraySentence(null);
         setImageLightboxOpen(false);
         setEditingMarginTarget(null);
+        setShowMoreMenu(false);
+        setShowInkMenu(false);
         setShowSubmitConfirm(false);
         setDeleteTargetAttempt(null);
         return;
@@ -927,9 +932,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-col bg-[var(--bg-app)] text-[var(--text-primary)] safe-area-bottom">
-      {/* Top Bar */}
-      <header className="safe-area-top flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 shadow-2xs">
-        <div className="flex items-center gap-2.5">
+      {/* Row 1: Calm Primary Header */}
+      <header className="safe-area-top relative z-30 flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2">
+        <div className="flex min-w-0 items-center gap-2">
           <button
             type="button"
             onClick={() => {
@@ -940,522 +945,541 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               }
               onBack();
             }}
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold active:scale-95"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] active:scale-95"
           >
             <ArrowLeft className="h-4 w-4" />
             <span>书架</span>
           </button>
 
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="text-sm font-bold">{paper.title}</span>
-              {/* Multi-round switcher + delete */}
-              <div className="flex flex-wrap items-center gap-1">
-                {(allMatchingAttempts || []).map((att) => {
-                  const isActive = att.id === currentAttempt.id;
-                  return (
-                    <div
-                      key={att.id}
-                      className={`inline-flex items-center overflow-hidden rounded-lg text-[11px] font-bold transition-colors ${
-                        isActive
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-stone-500/15 text-[var(--text-secondary)]'
-                      }`}
+          <span className="h-4 w-px shrink-0 bg-[var(--border-subtle)]" />
+
+          <span className="truncate text-sm font-bold tracking-tight">{paper.title}</span>
+
+          {/* Compact Multi-round pills */}
+          <div className="hidden sm:flex shrink-0 items-center gap-1 rounded-lg bg-[var(--bg-card)] p-0.5">
+            {(allMatchingAttempts || []).map((att) => {
+              const isActive = att.id === currentAttempt.id;
+              return (
+                <div
+                  key={att.id}
+                  className={`inline-flex items-center overflow-hidden rounded-md text-[11px] font-semibold transition-colors ${
+                    isActive
+                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setActiveAttemptId(att.id)}
+                    className="px-2 py-0.5"
+                  >
+                    第{att.round}刷{att.status === 'submitted' ? ' ✓' : ''}
+                  </button>
+                  {isActive && (
+                    <button
+                      type="button"
+                      title={`删除第${att.round}刷记录`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteTargetAttempt(att);
+                      }}
+                      className="pr-1.5 text-[var(--text-secondary)] hover:text-rose-600"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setActiveAttemptId(att.id)}
-                        className="px-2 py-0.5 hover:opacity-90"
-                      >
-                        第{att.round}刷{att.status === 'submitted' ? ' ✓' : ''}
-                      </button>
-                      <button
-                        type="button"
-                        title={`删除第${att.round}刷记录`}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setDeleteTargetAttempt(att);
-                        }}
-                        className={`px-1.5 py-0.5 transition-colors ${
-                          isActive
-                            ? 'hover:bg-blue-700 text-white/85 hover:text-white'
-                            : 'hover:bg-rose-500/20 hover:text-rose-600'
-                        }`}
-                      >
-                        <Trash2 className="h-3 w-3" />
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
+                      <Trash2 className="h-2.5 w-2.5" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </div>
 
-        {/* Center Controls: Timer + Strict/Practice Switch */}
-        <div className="flex items-center gap-2">
+        {/* Center / Right Controls */}
+        <div className="flex shrink-0 items-center gap-1.5">
+          {/* Timer */}
           <button
             type="button"
             disabled={isReviewMode}
             onClick={() => setTimerPaused((p) => !p)}
-            title={isReviewMode ? '复盘用时统计' : timerPaused ? '点击手动开始计时' : '点击暂停计时'}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+            title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时' : '点击暂停计时'}
+            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
               isReviewMode
-                ? 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                ? 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
                 : remainingSec < 0
-                ? 'border-amber-400/60 bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
                 : timerPaused
-                ? 'border-blue-500/50 bg-blue-500/12 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300'
-                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                ? 'bg-blue-500/10 text-blue-700 dark:text-blue-300'
+                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
           >
             {isReviewMode ? (
               <Clock className="h-3.5 w-3.5" />
             ) : timerPaused ? (
-              <Play className="h-3.5 w-3.5" />
+              <Play className="h-3 w-3" />
             ) : (
-              <Pause className="h-3.5 w-3.5" />
+              <Pause className="h-3 w-3" />
             )}
             <span>
               {isReviewMode
-                ? `用时 ${fmtClock(currentAttempt.elapsedSeconds)}`
-                : timerPaused
-                ? `${liveElapsedSec === 0 ? '开始计时 ' : '继续 '}${fmtClock(liveElapsedSec)} / ${targetMinutes}m`
-                : `正计时 ${fmtClock(liveElapsedSec)} / ${targetMinutes}m`}
+                ? fmtClock(currentAttempt.elapsedSeconds)
+                : `${fmtClock(liveElapsedSec)} / ${targetMinutes}m`}
             </span>
           </button>
-
-          {/* #92 Built-in Web Audio Ambient White Noise Toggle */}
-          <button
-            type="button"
-            onClick={() => {
-              const order: Array<AmbientPreset | 'off'> = ['off', 'brown', 'rain', 'cafe'];
-              const next = order[(order.indexOf(ambientPreset) + 1) % order.length];
-              setAmbientPreset(next);
-              if (next === 'off') {
-                stopAmbientNoise();
-                showToast('🔇 已关闭沉浸白噪音');
-              } else {
-                startAmbientNoise(next);
-                showToast(
-                  next === 'rain' ? '🌧️ 沉浸白噪音：细雨声' : next === 'cafe' ? '☕ 沉浸白噪音：咖啡厅暖音' : '🎧 沉浸白噪音：图书馆低噪'
-                );
-              }
-            }}
-            title="切换考场白噪音（零网络音频合成）"
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
-              ambientPreset !== 'off'
-                ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Headphones className="h-3.5 w-3.5" />
-            <span>
-              {ambientPreset === 'off' ? '白噪音' : ambientPreset === 'rain' ? '细雨' : ambientPreset === 'cafe' ? '咖啡厅' : '自习室'}
-            </span>
-          </button>
-
-          {!isReviewMode && (
-            <button
-              type="button"
-              onClick={() =>
-                void db.attempts.update(currentAttempt.id, {
-                  mode: currentAttempt.mode === 'strict' ? 'practice' : 'strict',
-                })
-              }
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                currentAttempt.mode === 'strict'
-                  ? 'bg-amber-500/15 text-amber-800 ring-1 ring-amber-500/40 dark:text-amber-300'
-                  : 'bg-emerald-500/15 text-emerald-800 ring-1 ring-emerald-500/40 dark:text-emerald-300'
-              }`}
-            >
-              {currentAttempt.mode === 'strict' ? (
-                <>
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  <span>严格模考 (点词盲标)</span>
-                </>
-              ) : (
-                <>
-                  <BookOpenCheck className="h-3.5 w-3.5" />
-                  <span>自由练习 (点词即查)</span>
-                </>
-              )}
-            </button>
-          )}
-
-          {!isReviewMode && currentAttempt.mode === 'practice' && (
-            <button
-              type="button"
-              onClick={() => setIntensiveMode((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                intensiveMode
-                  ? 'bg-indigo-600 text-white'
-                  : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
-              }`}
-            >
-              <Microscope className="h-3.5 w-3.5" />
-              <span>
-                {intensiveMode
-                  ? '原卷视图'
-                  : currentSection.type === 'listening'
-                  ? '听力精听工坊'
-                  : '逐句精读'}
-              </span>
-            </button>
-          )}
 
           {!isReviewMode ? (
-            <button
-              type="button"
-              onClick={() => setShowSubmitConfirm(true)}
-              className="rounded-xl bg-blue-600 px-4 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-blue-700 active:scale-95"
-            >
-              交卷并进入批改精读
-            </button>
-          ) : (
-            <div className="flex items-center gap-1.5">
+            <>
               <button
                 type="button"
-                title="误交卷了？点此撤回为作答中状态"
-                onClick={() => void handleReopenAttempt()}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:border-amber-500"
+                title={currentAttempt.mode === 'strict' ? '严格模考：点词先标生词，交卷后查词' : '自由练习：点击单词立即查词与拆句'}
+                onClick={() =>
+                  void db.attempts.update(currentAttempt.id, {
+                    mode: currentAttempt.mode === 'strict' ? 'practice' : 'strict',
+                  })
+                }
+                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  currentAttempt.mode === 'strict'
+                    ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                    : 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
+                }`}
               >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>撤回继续做</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleStartNewBrushRound()}
-                className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                <span>无痕开启第 {(allMatchingAttempts?.[allMatchingAttempts.length - 1]?.round || 1) + 1} 刷</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </header>
-
-      {/* Secondary Bar: Section Switcher (if full paper) + Apple Pencil Ink Kit */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-1.5">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
-          {activeSections.map((sec) => (
-            <button
-              key={sec.id}
-              type="button"
-              onClick={() => setCurrentSectionId(sec.id)}
-              className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
-                sec.id === currentSection.id
-                  ? 'bg-blue-600 text-white shadow-2xs'
-                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-              }`}
-            >
-              {sec.title}
-            </button>
-          ))}
-        </div>
-
-        {/* Apple Pencil Floating Palette */}
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* Pen Drawing On/Off */}
-          <button
-            type="button"
-            title="开启时：Apple Pencil 落笔即写，手指只管滑屏和点词；关闭时：笔也可直接点选项"
-            onClick={() => setInkConfig((c) => ({ ...c, enabled: !c.enabled }))}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-bold ${
-              inkConfig.enabled
-                ? isReviewMode
-                  ? 'bg-red-500/15 text-red-600 dark:text-red-400'
-                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <span>
-              {inkConfig.enabled
-                ? isReviewMode
-                  ? '🖊️ 笔:红笔复盘 | 👆 手:滑屏点词'
-                  : '✏️ 笔:批注 | 👆 手:滑屏点词'
-                : '⏸️ 笔已暂停(可点选)'}
-            </span>
-          </button>
-
-          {/* Pen Tool */}
-          <button
-            type="button"
-            onClick={() => setInkConfig((c) => ({ ...c, tool: 'pen', size: 3.0 }))}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
-              inkConfig.tool === 'pen'
-                ? 'bg-stone-800 text-white dark:bg-white dark:text-stone-900'
-                : 'bg-[var(--bg-panel)]'
-            }`}
-          >
-            <PenTool className="h-3.5 w-3.5" /> 钢笔
-          </button>
-
-          {/* Highlighter Tool */}
-          <button
-            type="button"
-            onClick={() =>
-              setInkConfig((c) => ({
-                ...c,
-                tool: 'highlighter',
-                color: '#eab308',
-                size: 6.5,
-              }))
-            }
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
-              inkConfig.tool === 'highlighter'
-                ? 'bg-amber-400 text-stone-950 font-bold'
-                : 'bg-[var(--bg-panel)]'
-            }`}
-          >
-            <Highlighter className="h-3.5 w-3.5" /> 荧光笔
-          </button>
-
-          {/* Color Swatches (Quick Orbs) */}
-          {[
-            { c: '#1d4ed8', label: '题干蓝' },
-            { c: '#15803d', label: '定位绿' },
-            { c: '#eab308', label: '重点黄' },
-            { c: '#dc2626', label: '复盘红' },
-            { c: '#1f2937', label: '纯黑' },
-          ].map((sw) => (
-            <button
-              key={sw.c}
-              type="button"
-              title={sw.label}
-              onClick={() => setInkConfig((prev) => ({ ...prev, color: sw.c }))}
-              style={{ backgroundColor: sw.c }}
-              className={`h-5 w-5 rounded-full border-2 transition-transform ${
-                inkConfig.color === sw.c ? 'scale-115 border-white ring-2 ring-blue-500' : 'border-transparent opacity-80'
-              }`}
-            />
-          ))}
-
-          {/* Lasso */}
-          <button
-            type="button"
-            title="套索框选笔迹挪位或改色删除"
-            onClick={() => setInkConfig((c) => ({ ...c, tool: 'lasso' }))}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
-              inkConfig.tool === 'lasso'
-                ? 'bg-blue-600 text-white'
-                : 'bg-[var(--bg-panel)]'
-            }`}
-          >
-            <Lasso className="h-3.5 w-3.5" /> 套索
-          </button>
-
-          {/* Eraser */}
-          <button
-            type="button"
-            onClick={() => setInkConfig((c) => ({ ...c, tool: 'eraser' }))}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
-              inkConfig.tool === 'eraser'
-                ? 'bg-rose-600 text-white'
-                : 'bg-[var(--bg-panel)]'
-            }`}
-          >
-            <Eraser className="h-3.5 w-3.5" /> 橡皮
-          </button>
-
-          {/* Scribble-to-Erase Toggle */}
-          <button
-            type="button"
-            title="苹果备忘录风格：不用切橡皮，在写错的字线上快速来回涂抹 3 下即可直接擦除"
-            onClick={() => setInkConfig((c) => ({ ...c, scribbleToErase: !c.scribbleToErase }))}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
-              inkConfig.scribbleToErase
-                ? 'bg-amber-500/15 font-semibold text-amber-800 dark:text-amber-300'
-                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <span>✨ 涂抹擦除</span>
-          </button>
-
-          {/* Undo & Redo */}
-          <button
-            type="button"
-            title="撤销上一笔 (Cmd/Ctrl+Z)"
-            onClick={() => void handleUndoLastStroke()}
-            className="rounded-lg bg-[var(--bg-panel)] p-1.5 hover:bg-stone-500/15"
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            title="重做 (Cmd/Ctrl+Shift+Z)"
-            disabled={inkRedoStack.length === 0}
-            onClick={() => void handleRedoInk()}
-            className="rounded-lg bg-[var(--bg-panel)] p-1.5 hover:bg-stone-500/15 disabled:opacity-35"
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </button>
-
-          {/* Export Annotated PDF */}
-          <button
-            type="button"
-            title="导出含手写笔迹与解析的可打印 PDF"
-            onClick={() =>
-              exportAnnotatedPaperPdf(paper, currentSection, currentAttempt, sectionStrokes || [])
-            }
-            className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs hover:bg-stone-500/15"
-          >
-            <FileDown className="h-3.5 w-3.5" /> <span>导PDF</span>
-          </button>
-
-          {/* Layer Visibility */}
-          <button
-            type="button"
-            title="显示/隐藏全部手写笔迹"
-            onClick={() =>
-              setInkConfig((c) => ({
-                ...c,
-                showExamLayer: !c.showExamLayer,
-                showReviewLayer: !c.showExamLayer,
-              }))
-            }
-            className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs"
-          >
-            {inkConfig.showExamLayer ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>笔迹</span>
-          </button>
-
-          {/* Toggle Per-Material Draft Pads */}
-          <button
-            type="button"
-            title="在每段阅读材料 / 翻译材料 / 作文题目下方留出点阵手写与文字草稿区"
-            onClick={() => onUpdateSettings({ showMarginNotes: !settings.showMarginNotes })}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
-              settings.showMarginNotes
-                ? 'bg-indigo-500/15 font-semibold text-indigo-700 dark:text-indigo-300'
-                : 'bg-[var(--bg-panel)]'
-            }`}
-          >
-            <Columns2 className="h-3.5 w-3.5" />
-            <span>材料草稿区</span>
-          </button>
-
-          {/* Signal Words Radar Toggle */}
-          <button
-            type="button"
-            title="自动标出转折让步、因果结论及作者正负态度信号词"
-            onClick={() => setHighlightSignals((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
-              highlightSignals
-                ? 'bg-rose-500/15 font-semibold text-rose-700 dark:text-rose-300'
-                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <span>🧭 路标词</span>
-          </button>
-
-          {/* Optional Finger/Mouse Draw Toggle (for testing on Windows or when Pencil is charging) */}
-          <button
-            type="button"
-            title="iPad 默认落笔即画、手指滑屏查词；开启此项可用手指或电脑鼠标直接画线"
-            onClick={() =>
-              setInkConfig((c) => ({ ...c, allowTouchOrMouseDraw: !c.allowTouchOrMouseDraw }))
-            }
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
-              inkConfig.allowTouchOrMouseDraw
-                ? 'bg-purple-600 text-white font-semibold'
-                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Hand className="h-3.5 w-3.5" />
-            <span>{inkConfig.allowTouchOrMouseDraw ? '手绘开' : '手笔分离'}</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Review Summary Banner (Visible after submitting) */}
-      {isReviewMode && (
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-500/25 bg-emerald-500/[0.08] px-4 py-2 text-xs">
-          <div className="flex flex-wrap items-center gap-4">
-            {objectiveStats.totalObj > 0 && (
-              <span className="font-bold text-emerald-800 dark:text-emerald-300">
-                📊 客观题正确率：{objectiveStats.correctObj} / {objectiveStats.totalObj}（
-                {Math.round((objectiveStats.correctObj / objectiveStats.totalObj) * 100)}% · 得分{' '}
-                {objectiveStats.earnedScore}/{objectiveStats.maxObjScore}）
-              </span>
-            )}
-            <span className="text-[var(--text-secondary)]">
-              本篇盲标生词：<b>{currentAttempt.blindMarkedWords?.length || 0}</b> 个（现在点击文中任意词可直接查熟词僻义）
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {(isReviewMode || currentAttempt.mode === 'practice') && (
-              <>
-                {isReviewMode && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIntensiveMode(true);
-                      setReviewRightMode('notes');
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
-                      intensiveMode && reviewRightMode === 'notes'
-                        ? 'bg-emerald-600 text-white'
-                        : 'border border-emerald-500/40 bg-emerald-500/12 text-emerald-800 dark:text-emerald-300'
-                    }`}
-                  >
-                    <BookOpen className="h-4 w-4" />
-                    <span>📖 复习版（精读 + 笔记）</span>
-                  </button>
+                {currentAttempt.mode === 'strict' ? (
+                  <ShieldAlert className="h-3.5 w-3.5" />
+                ) : (
+                  <BookOpenCheck className="h-3.5 w-3.5" />
                 )}
+                <span>{currentAttempt.mode === 'strict' ? '模考' : '自由练'}</span>
+              </button>
 
+              {currentAttempt.mode === 'practice' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setIntensiveMode(true);
-                    setReviewRightMode('questions');
-                  }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
-                    intensiveMode && reviewRightMode === 'questions'
+                  onClick={() => setIntensiveMode((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    intensiveMode
                       ? 'bg-indigo-600 text-white'
-                      : 'border border-indigo-500/40 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                      : 'bg-[var(--bg-card)] text-[var(--text-primary)] hover:bg-stone-500/15'
                   }`}
                 >
-                  <Microscope className="h-4 w-4" />
-                  <span>{currentSection.type === 'listening' ? '🎧 四步精听工坊 + 原题' : '逐句精读 + 原题'}</span>
+                  <Microscope className="h-3.5 w-3.5" />
+                  <span>
+                    {intensiveMode ? '原卷' : currentSection.type === 'listening' ? '精听' : '精读'}
+                  </span>
                 </button>
+              )}
 
+              <button
+                type="button"
+                onClick={() => setShowSubmitConfirm(true)}
+                className="rounded-lg bg-blue-600 px-3.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-blue-700 active:scale-95"
+              >
+                交卷
+              </button>
+            </>
+          ) : (
+            <>
+              {/* Clean 3-way segmented control replacing noisy review banner */}
+              <div className="flex items-center rounded-lg bg-[var(--bg-card)] p-0.5 text-xs font-semibold">
                 <button
                   type="button"
                   onClick={() => {
                     setIntensiveMode(false);
                     setReviewRightMode('questions');
                   }}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold shadow-xs active:scale-95 ${
+                  className={`rounded-md px-2.5 py-1 transition-colors ${
                     !intensiveMode && reviewRightMode === 'questions'
-                      ? 'bg-stone-800 text-white dark:bg-stone-100 dark:text-stone-900'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  <PenTool className="h-3.5 w-3.5" />
-                  <span>原卷手写批注</span>
+                  原卷批注
                 </button>
-              </>
-            )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIntensiveMode(true);
+                    setReviewRightMode('questions');
+                  }}
+                  className={`rounded-md px-2.5 py-1 transition-colors ${
+                    intensiveMode && reviewRightMode === 'questions'
+                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {currentSection.type === 'listening' ? '全篇精听' : '逐句精读'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIntensiveMode(true);
+                    setReviewRightMode('notes');
+                  }}
+                  className={`rounded-md px-2.5 py-1 transition-colors ${
+                    intensiveMode && reviewRightMode === 'notes'
+                      ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
+                  笔记总览
+                </button>
+              </div>
 
-            {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
               <button
                 type="button"
-                disabled={batchExporting}
-                onClick={() => void handleHarvestBlindWordsToApkg()}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs hover:bg-emerald-700 active:scale-95"
+                onClick={() => void handleStartNewBrushRound()}
+                className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white shadow-2xs hover:bg-indigo-700 active:scale-95"
               >
-                <BookmarkCheck className="h-4 w-4" />
-                <span>
-                  {batchExporting
-                    ? '正在生成 .apkg…'
-                    : `一键收割 ${currentAttempt.blindMarkedWords.length} 个盲标词 → Anki (.apkg)`}
-                </span>
+                <RotateCcw className="h-3 w-3" />
+                <span>第{(allMatchingAttempts?.[allMatchingAttempts.length - 1]?.round || 1) + 1}刷</span>
               </button>
+            </>
+          )}
+
+          {/* Overflow Menu for secondary workspace utilities */}
+          <div className="relative">
+            <button
+              type="button"
+              title="更多工具（白噪音 / 导出PDF / 撤回 / Anki）"
+              onClick={() => {
+                setShowInkMenu(false);
+                setShowMoreMenu((v) => !v);
+              }}
+              className={`rounded-lg p-1.5 transition-colors ${
+                showMoreMenu || ambientPreset !== 'off'
+                  ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+
+            {showMoreMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-9 z-40 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1.5 text-xs shadow-xl space-y-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    const order: Array<AmbientPreset | 'off'> = ['off', 'brown', 'rain', 'cafe'];
+                    const next = order[(order.indexOf(ambientPreset) + 1) % order.length];
+                    setAmbientPreset(next);
+                    if (next === 'off') {
+                      stopAmbientNoise();
+                      showToast('🔇 已关闭沉浸白噪音');
+                    } else {
+                      startAmbientNoise(next);
+                      showToast(
+                        next === 'rain' ? '🌧️ 白噪音：细雨' : next === 'cafe' ? '☕ 白噪音：咖啡厅' : '🎧 白噪音：自习室'
+                      );
+                    }
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Headphones className="h-3.5 w-3.5 text-indigo-600" /> 考场白噪音
+                  </span>
+                  <span className="text-[11px] text-[var(--text-secondary)]">
+                    {ambientPreset === 'off' ? '关' : ambientPreset === 'rain' ? '细雨' : ambientPreset === 'cafe' ? '咖啡厅' : '自习室'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowMoreMenu(false);
+                    exportAnnotatedPaperPdf(paper, currentSection, currentAttempt, sectionStrokes || []);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium hover:bg-[var(--bg-card)]"
+                >
+                  <FileDown className="h-3.5 w-3.5 text-blue-600" /> 导出含笔迹 PDF
+                </button>
+
+                {isReviewMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      void handleReopenAttempt();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-medium hover:bg-[var(--bg-card)]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5 text-amber-600" /> 撤回继续作答
+                  </button>
+                )}
+
+                {isReviewMode && (currentAttempt.blindMarkedWords?.length || 0) > 0 && (
+                  <button
+                    type="button"
+                    disabled={batchExporting}
+                    onClick={() => {
+                      setShowMoreMenu(false);
+                      void handleHarvestBlindWordsToApkg();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 font-semibold text-emerald-700 hover:bg-emerald-500/10 dark:text-emerald-300"
+                  >
+                    <BookmarkCheck className="h-3.5 w-3.5" />
+                    <span>收割 {currentAttempt.blindMarkedWords.length} 个盲标词 → Anki</span>
+                  </button>
+                )}
+              </div>
             )}
           </div>
+        </div>
+      </header>
+
+      {/* Row 2: Slim GoodNotes Pen Bar + Section Switcher / Quiet Review Stats */}
+      <div className="relative z-20 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/75 px-3.5 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5 overflow-x-auto">
+          {activeSections.length > 1 ? (
+            activeSections.map((sec) => (
+              <button
+                key={sec.id}
+                type="button"
+                onClick={() => setCurrentSectionId(sec.id)}
+                className={`shrink-0 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  sec.id === currentSection.id
+                    ? 'bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {sec.title}
+              </button>
+            ))
+          ) : isReviewMode && objectiveStats.totalObj > 0 ? (
+            <div className="flex items-center gap-2 text-xs">
+              <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                正确率 {objectiveStats.correctObj}/{objectiveStats.totalObj}（
+                {Math.round((objectiveStats.correctObj / objectiveStats.totalObj) * 100)}%）
+              </span>
+              <span className="text-[var(--text-secondary)]">
+                得分 {objectiveStats.earnedScore}/{objectiveStats.maxObjScore}
+              </span>
+              {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
+                <button
+                  type="button"
+                  disabled={batchExporting}
+                  onClick={() => void handleHarvestBlindWordsToApkg()}
+                  className="rounded-md bg-emerald-600/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-600/25 dark:text-emerald-300"
+                >
+                  收割 {currentAttempt.blindMarkedWords.length} 词
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="text-xs font-semibold text-[var(--text-secondary)]">
+              {currentSection.title} · 建议 {currentSection.suggestedMinutes} 分钟
+            </span>
+          )}
+        </div>
+
+        {/* GoodNotes-style Unified Compact Pen Palette */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            title="开启时：Apple Pencil 落笔即写，手指只管滑屏与点词"
+            onClick={() => setInkConfig((c) => ({ ...c, enabled: !c.enabled }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold transition-colors ${
+              inkConfig.enabled
+                ? isReviewMode
+                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <PenTool className="h-3 w-3" />
+            <span>{inkConfig.enabled ? (isReviewMode ? '红笔复盘' : '笔写开') : '笔暂停'}</span>
+          </button>
+
+          {/* Segmented Drawing Tools */}
+          <div className="flex items-center rounded-lg bg-[var(--bg-panel)] p-0.5">
+            {[
+              { k: 'pen' as const, label: '钢笔', icon: PenTool, onPick: () => setInkConfig((c) => ({ ...c, tool: 'pen', size: 3.0 })) },
+              { k: 'highlighter' as const, label: '荧光', icon: Highlighter, onPick: () => setInkConfig((c) => ({ ...c, tool: 'highlighter', color: '#eab308', size: 6.5 })) },
+              { k: 'lasso' as const, label: '套索', icon: Lasso, onPick: () => setInkConfig((c) => ({ ...c, tool: 'lasso' })) },
+              { k: 'eraser' as const, label: '橡皮', icon: Eraser, onPick: () => setInkConfig((c) => ({ ...c, tool: 'eraser' })) },
+            ].map((t) => {
+              const Icon = t.icon;
+              const active = inkConfig.tool === t.k;
+              return (
+                <button
+                  key={t.k}
+                  type="button"
+                  onClick={t.onPick}
+                  className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? t.k === 'eraser'
+                        ? 'bg-rose-600 text-white'
+                        : t.k === 'highlighter'
+                        ? 'bg-amber-400 text-stone-950'
+                        : 'bg-stone-800 text-white dark:bg-stone-100 dark:text-stone-900'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Icon className="h-3 w-3" />
+                  <span className="hidden md:inline">{t.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Color Dots */}
+          <div className="flex items-center gap-1 px-0.5">
+            {[
+              { c: '#1d4ed8', label: '蓝' },
+              { c: '#15803d', label: '绿' },
+              { c: '#eab308', label: '黄' },
+              { c: '#dc2626', label: '红' },
+              { c: '#1f2937', label: '黑' },
+            ].map((sw) => (
+              <button
+                key={sw.c}
+                type="button"
+                title={sw.label}
+                onClick={() => setInkConfig((prev) => ({ ...prev, color: sw.c }))}
+                style={{ backgroundColor: sw.c }}
+                className={`h-4 w-4 rounded-full border transition-transform ${
+                  inkConfig.color === sw.c
+                    ? 'scale-120 border-white ring-2 ring-blue-500'
+                    : 'border-black/15 opacity-80 hover:opacity-100'
+                }`}
+              />
+            ))}
+          </div>
+
+          {/* Undo / Redo */}
+          <div className="flex items-center rounded-lg bg-[var(--bg-panel)] p-0.5">
+            <button
+              type="button"
+              title="撤销 (Cmd/Ctrl+Z)"
+              onClick={() => void handleUndoLastStroke()}
+              className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="重做"
+              disabled={inkRedoStack.length === 0}
+              onClick={() => void handleRedoInk()}
+              className="rounded-md p-1 text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)] disabled:opacity-35"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {/* Compact Toggle: Draft Pads + More Ink Options */}
+          <button
+            type="button"
+            title="显示/隐藏段落草稿区"
+            onClick={() => onUpdateSettings({ showMarginNotes: !settings.showMarginNotes })}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+              settings.showMarginNotes
+                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <Columns2 className="h-3.5 w-3.5" />
+            <span>草稿区</span>
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              title="画笔与阅读辅助选项"
+              onClick={() => {
+                setShowMoreMenu(false);
+                setShowInkMenu((v) => !v);
+              }}
+              className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                showInkMenu || highlightSignals || inkConfig.allowTouchOrMouseDraw || !inkConfig.showExamLayer
+                  ? 'bg-stone-700 text-white dark:bg-stone-200 dark:text-stone-900'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+              }`}
+            >
+              辅助 ▾
+            </button>
+
+            {showInkMenu && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="absolute right-0 top-8 z-40 w-52 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-1.5 text-xs shadow-xl space-y-1"
+              >
+                <button
+                  type="button"
+                  onClick={() => setInkConfig((c) => ({ ...c, scribbleToErase: !c.scribbleToErase }))}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span>涂抹擦除手势</span>
+                  <span className={inkConfig.scribbleToErase ? 'font-bold text-blue-600' : 'text-[var(--text-secondary)]'}>
+                    {inkConfig.scribbleToErase ? '开' : '关'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInkConfig((c) => ({
+                      ...c,
+                      showExamLayer: !c.showExamLayer,
+                      showReviewLayer: !c.showExamLayer,
+                    }))
+                  }
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    {inkConfig.showExamLayer ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                    显示手写笔迹
+                  </span>
+                  <span className={inkConfig.showExamLayer ? 'font-bold text-blue-600' : 'text-[var(--text-secondary)]'}>
+                    {inkConfig.showExamLayer ? '开' : '隐藏'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setHighlightSignals((v) => !v)}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span>路标逻辑词雷达</span>
+                  <span className={highlightSignals ? 'font-bold text-rose-600' : 'text-[var(--text-secondary)]'}>
+                    {highlightSignals ? '开' : '关'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setInkConfig((c) => ({ ...c, allowTouchOrMouseDraw: !c.allowTouchOrMouseDraw }))
+                  }
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hand className="h-3.5 w-3.5" /> 手指/鼠标绘图
+                  </span>
+                  <span className={inkConfig.allowTouchOrMouseDraw ? 'font-bold text-purple-600' : 'text-[var(--text-secondary)]'}>
+                    {inkConfig.allowTouchOrMouseDraw ? '允许' : '仅笔'}
+                  </span>
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Slim Review Summary Strip ONLY when multi-section paper hides accuracy above */}
+      {isReviewMode && activeSections.length > 1 && objectiveStats.totalObj > 0 && (
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-1.5 text-xs">
+          <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+            本节正确率 {objectiveStats.correctObj}/{objectiveStats.totalObj}（
+            {Math.round((objectiveStats.correctObj / objectiveStats.totalObj) * 100)}% · {objectiveStats.earnedScore}/{objectiveStats.maxObjScore}分）
+          </span>
+          {(currentAttempt.blindMarkedWords?.length || 0) > 0 && (
+            <button
+              type="button"
+              disabled={batchExporting}
+              onClick={() => void handleHarvestBlindWordsToApkg()}
+              className="rounded-md bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white"
+            >
+              收割 {currentAttempt.blindMarkedWords.length} 盲标词
+            </button>
+          )}
         </div>
       )}
 
@@ -1698,8 +1722,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between px-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
-                  <span>✍️ 听力分篇速记草稿区（每段材料独立画布，支持 Apple Pencil 速记与复盘红笔对照）</span>
+                <div className="flex items-center justify-between px-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                  <span>听力分篇速记草稿区</span>
                 </div>
 
                 {[
@@ -1811,8 +1835,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                           ) : (
                             <div />
                           )}
-                          <div className="text-[10px] text-[var(--text-secondary)]/65 select-none">
-                            ✍️ Apple Pencil 直接在此打草稿（人物关系 / 转折细节 / 数字时间 / 态度关键词）
+                          <div className="text-[10px] text-[var(--text-secondary)]/55 select-none">
+                            手写速记区
                           </div>
                         </div>
                       </InkAnchorOverlay>
@@ -1841,11 +1865,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   const typedNote = currentAttempt.marginNotes?.[String(pIdx)] || '';
                   const draftHint =
                     currentSection.type === 'writing'
-                      ? '审题立意 / 提纲框架 / 亮点表达草稿区'
+                      ? '审题立意 / 提纲草稿'
                       : currentSection.type === 'translation_passage' ||
                         currentSection.type === 'translation_sentences'
-                      ? '句式切分 / 重点词汇 / 译文打磨草稿区'
-                      : '本段草稿区（主旨逻辑 / 关键词 / 矢线标注）';
+                      ? '译文草稿'
+                      : '本段草稿';
                   const isSpaciousType =
                     currentSection.type === 'writing' ||
                     currentSection.type === 'translation_passage' ||

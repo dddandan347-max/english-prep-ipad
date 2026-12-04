@@ -310,25 +310,22 @@ export const App: React.FC = () => {
         />
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
-          {/* Top Bookshelf Header */}
-          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-6 py-4 shadow-2xs">
+          {/* Calm Minimal Bookshelf Header */}
+          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm">
-                <GraduationCap className="h-6 w-6" />
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white shadow-xs">
+                <GraduationCap className="h-5 w-5" />
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-lg font-extrabold tracking-tight">
-                    研六精读 Pro · iPad 考场工作台
-                  </h1>
-                  {/* #89 Server Connection Status Pill */}
+                  <h1 className="text-base font-extrabold tracking-tight">研六精读 Pro</h1>
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       serverOnline === true
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                         : serverOnline === false
-                        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                        : 'bg-stone-500/15 text-[var(--text-secondary)]'
+                        ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                        : 'bg-stone-500/12 text-[var(--text-secondary)]'
                     }`}
                   >
                     <span
@@ -336,31 +333,27 @@ export const App: React.FC = () => {
                         serverOnline === true ? 'bg-emerald-500' : serverOnline === false ? 'bg-amber-500' : 'bg-stone-400'
                       }`}
                     />
-                    {serverOnline === true ? 'PC 语音/同步服务已连' : serverOnline === false ? '离线缓存模式' : '检测连接…'}
+                    {serverOnline === true ? '在线同步' : serverOnline === false ? '离线缓存' : '连接中'}
                   </span>
-                </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  Apple Pencil 手笔分离批注 · DeepSeek 熟词僻义与主观题精批 · Anki 双通道制卡
-                  {/* #91 Countdown & daily goal pill */}
                   {studyBannerStats.daysLeft !== null && (
-                    <span className="ml-2 font-semibold text-blue-700 dark:text-blue-300">
-                      · 🎯 距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 ｜ 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
+                    <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+                      距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 · 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
                     </span>
                   )}
-                </p>
+                </div>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => setShowAnkiDrawer(true)}
-                className="relative inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
               >
-                <Layers className="h-4 w-4 text-blue-600" />
-                <span>Anki 制卡篮</span>
+                <Layers className="h-3.5 w-3.5 text-blue-600" />
+                <span>Anki</span>
                 {(unexportedAnkiCount || 0) > 0 && (
-                  <span className="ml-0.5 rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-extrabold text-white">
+                  <span className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
                     {unexportedAnkiCount}
                   </span>
                 )}
@@ -369,79 +362,75 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowAnalytics(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
               >
-                <BarChart3 className="h-4 w-4 text-emerald-600" />
-                <span>错题与学情</span>
+                <BarChart3 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>学情</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowImport(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2 text-xs font-bold active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
               >
-                <FilePlus2 className="h-4 w-4 text-indigo-600" />
+                <FilePlus2 className="h-3.5 w-3.5 text-indigo-600" />
                 <span>导题</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowSettings(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-800 px-3.5 py-2 text-xs font-bold text-white active:scale-95 dark:bg-white dark:text-stone-900"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-800 px-3 py-1.5 text-xs font-semibold text-white active:scale-95 dark:bg-white dark:text-stone-900"
               >
-                <Settings className="h-4 w-4" />
-                <span>设置 {!settings.deepseekApiKey ? '· 待填Key' : ''}</span>
+                <Settings className="h-3.5 w-3.5" />
+                <span>设置{!settings.deepseekApiKey ? ' · Key' : ''}</span>
               </button>
             </div>
           </header>
 
-          {/* Category Switch & Filter Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-3">
-            <div className="flex flex-wrap items-center gap-2">
+          {/* Clean Single-Row Category Switch & Compact Filters */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/65 px-5 py-2.5">
+            <div className="flex items-center rounded-xl bg-[var(--bg-panel)] p-0.5 text-xs font-bold">
               {[
-                { key: 'kaoyan1' as const, label: '考研英语（一）', icon: BookOpen },
-                { key: 'kaoyan2' as const, label: '考研英语（二）', icon: GraduationCap },
-                { key: 'cet6' as const, label: '大学英语六级 (CET-6)', icon: Sparkles },
-                { key: 'ielts' as const, label: 'IELTS 雅思真题', icon: Layers },
-              ].map((cat) => {
-                const Icon = cat.icon;
-                return (
-                  <button
-                    key={cat.key}
-                    type="button"
-                    onClick={() => {
-                      setActiveCategory(cat.key);
-                      setSectionFilter('all');
-                    }}
-                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-extrabold transition-all ${
-                      activeCategory === cat.key
-                        ? 'bg-blue-600 text-white shadow-sm'
-                        : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{cat.label}</span>
-                  </button>
-                );
-              })}
+                { key: 'kaoyan1' as const, label: '考研英一' },
+                { key: 'kaoyan2' as const, label: '考研英二' },
+                { key: 'cet6' as const, label: '大学六级' },
+                { key: 'ielts' as const, label: '雅思真题' },
+              ].map((cat) => (
+                <button
+                  key={cat.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveCategory(cat.key);
+                    setSectionFilter('all');
+                  }}
+                  className={`rounded-lg px-3 py-1.5 transition-colors ${
+                    activeCategory === cat.key
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               <div className="relative">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="搜索年份、话题或原文关键词…"
-                  className="w-56 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] py-1.5 pr-3 pl-8 text-xs focus:border-blue-500 focus:outline-none"
+                  placeholder="搜年份或关键词…"
+                  className="w-44 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] py-1 pr-2.5 pl-7 text-xs focus:border-blue-500 focus:outline-none"
                 />
               </div>
 
               <select
                 value={sectionFilter}
                 onChange={(e) => setSectionFilter(e.target.value as 'all' | SectionType)}
-                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs font-semibold focus:outline-none"
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold focus:outline-none"
               >
                 {SECTION_TYPE_FILTER_LABELS.map((f) => (
                   <option key={f.key} value={f.key}>
@@ -449,49 +438,29 @@ export const App: React.FC = () => {
                   </option>
                 ))}
               </select>
-            </div>
 
-            {/* #50 Topic Tag Clustering Filter Pills + #98 Completion Status Filter Pills */}
-            <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-0.5">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-bold text-[var(--text-secondary)]">话题聚类:</span>
+              <select
+                value={topicFilter}
+                onChange={(e) => setTopicFilter(e.target.value)}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold focus:outline-none"
+              >
                 {TOPIC_CLUSTERS.map((c) => (
-                  <button
-                    key={c.key}
-                    type="button"
-                    onClick={() => setTopicFilter(c.key)}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                      topicFilter === c.key
-                        ? 'bg-indigo-600 text-white'
-                        : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-                    }`}
-                  >
+                  <option key={c.key} value={c.key}>
                     {c.label}
-                  </button>
+                  </option>
                 ))}
-              </div>
+              </select>
 
-              <div className="flex flex-wrap items-center gap-1">
-                {[
-                  { k: 'all' as const, label: '全部状态' },
-                  { k: 'todo' as const, label: '待刷' },
-                  { k: 'in_progress' as const, label: '进行中' },
-                  { k: 'done' as const, label: '已交卷精读' },
-                ].map((sf) => (
-                  <button
-                    key={sf.k}
-                    type="button"
-                    onClick={() => setStatusFilter(sf.k)}
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                      statusFilter === sf.k
-                        ? 'bg-emerald-600 text-white'
-                        : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {sf.label}
-                  </button>
-                ))}
-              </div>
+              <select
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as 'all' | 'todo' | 'in_progress' | 'done')}
+                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold focus:outline-none"
+              >
+                <option value="all">全部进度</option>
+                <option value="todo">待刷</option>
+                <option value="in_progress">进行中</option>
+                <option value="done">已交卷精读</option>
+              </select>
             </div>
           </div>
 
@@ -620,10 +589,10 @@ export const App: React.FC = () => {
                         </div>
                       </div>
 
-                      {/* Single-Section Quick Practice Pills ("单篇即刷即改" + 直达复习版) */}
-                      <div className="mt-4 border-t border-[var(--border-subtle)] pt-3">
-                        <div className="mb-2 text-[11px] font-bold text-[var(--text-secondary)]">
-                          ⚡ 单篇碎片化即刷即改（做完可点「📖复习版」直接看逐句精读与手写笔记）：
+                      {/* Single-Section Quick Practice Pills */}
+                      <div className="mt-3.5 border-t border-[var(--border-subtle)]/70 pt-3">
+                        <div className="mb-2 text-[11px] font-semibold text-[var(--text-secondary)]">
+                          分篇练习
                         </div>
                         <div className="flex flex-wrap gap-2">
                           {visibleSecs.map((sec) => {

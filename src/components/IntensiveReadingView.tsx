@@ -552,179 +552,166 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   };
 
   const contentBody = (
-    <div className="space-y-4">
-      {/* Control Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-500/25 bg-indigo-500/[0.06] p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={generatingPara !== null}
-            onClick={() => void handleGenerateAll()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-sm hover:from-indigo-700 hover:to-blue-700 disabled:opacity-65"
-          >
-            <Sparkles className="h-3.5 w-3.5" />
-            <span>
-              {generatingPara === 'all'
-                ? `${genProgress || '正在并行精拆全篇…'} (${genPct}%)`
-                : '✨ 一键全篇深度精拆（骨架 + 结构 + 译文）'}
-            </span>
-          </button>
-
-          {generatingPara === 'all' && (
+    <div className="space-y-3.5">
+      {/* Calm Two-Tier Studio Header */}
+      <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => genAbortRef.current?.abort()}
-              className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 text-xs font-bold text-rose-700"
+              disabled={generatingPara !== null}
+              onClick={() => void handleGenerateAll()}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-65"
             >
-              取消
+              <Sparkles className="h-3.5 w-3.5" />
+              <span>
+                {generatingPara === 'all'
+                  ? `${genProgress || '精拆中…'} (${genPct}%)`
+                  : 'AI 精拆全篇'}
+              </span>
             </button>
-          )}
 
-          <button
-            type="button"
-            disabled={skeletonLoading}
-            onClick={() => void handleGenerateSkeleton()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-blue-500/35 bg-blue-500/12 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-500/20 dark:text-blue-300 disabled:opacity-55"
-          >
-            <Compass className="h-3.5 w-3.5" />
-            <span>{skeletonLoading ? '提炼中…' : '🧭 文章逻辑骨架图'}</span>
-          </button>
+            {generatingPara === 'all' && (
+              <button
+                type="button"
+                onClick={() => genAbortRef.current?.abort()}
+                className="rounded-lg bg-rose-500/12 px-2 py-1 text-xs font-bold text-rose-700"
+              >
+                取消
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={() =>
-              setMaskMode((m) => (m === 'open' ? 'hard_only' : m === 'hard_only' ? 'all' : 'open'))
-            }
-            className={`inline-flex items-center gap-1 rounded-xl border px-3 py-1.5 text-xs font-semibold ${
-              maskMode !== 'open'
-                ? 'border-amber-500/40 bg-amber-500/15 text-amber-800 dark:text-amber-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-            }`}
-          >
-            {maskMode === 'open' ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-            <span>
-              {maskMode === 'open'
-                ? '译文全展开'
-                : maskMode === 'hard_only'
-                ? '盲译：只遮难句'
-                : '盲译：全部遮盖'}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setTrunkOnlyMode((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-              trunkOnlyMode
-                ? 'border-indigo-500 bg-indigo-600 text-white'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-            }`}
-          >
-            <span>🎯 只看主干</span>
-          </button>
-
-          {/* #94 Collapse mastered sentences */}
-          <button
-            type="button"
-            onClick={() => setCollapseMastered((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-              collapseMastered
-                ? 'border-emerald-500 bg-emerald-600 text-white'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-            }`}
-          >
-            <span>{collapseMastered ? '展开已吃透' : '折叠已吃透'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setOnlyHardFilter((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-              onlyHardFilter
-                ? 'border-rose-500/40 bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
-            }`}
-          >
-            <Filter className="h-3.5 w-3.5" />
-            <span>{onlyHardFilter ? '仅看卡壳句/出题段' : '全部句子'}</span>
-          </button>
-
-          {availableGrammarTags.length > 0 && (
-            <select
-              value={grammarFilter}
-              onChange={(e) => setGrammarFilter(e.target.value)}
-              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1.5 text-xs font-semibold"
-            >
-              <option value="all">全部语法结构</option>
-              {availableGrammarTags.map((t) => (
-                <option key={t} value={t}>
-                  只看：{t}
-                </option>
-              ))}
-            </select>
-          )}
-
-          {Object.keys(notesMap).length > 0 && (
             <button
               type="button"
-              onClick={() => void handleBatchAddHardSentencesToAnki()}
-              className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+              disabled={skeletonLoading}
+              onClick={() => void handleGenerateSkeleton()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-blue-500/10 disabled:opacity-55"
             >
-              <BookmarkPlus className="h-3.5 w-3.5" />
-              <span>难句批量入 Anki</span>
+              <Compass className="h-3.5 w-3.5 text-blue-600" />
+              <span>{skeletonLoading ? '提炼中…' : '逻辑骨架'}</span>
             </button>
-          )}
 
-          {paperId && inkConfig && (
             <button
               type="button"
-              onClick={() => setIntensiveDrawEnabled((v) => !v)}
-              className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-semibold ${
-                intensiveDrawEnabled
-                  ? 'border-blue-600 bg-blue-600 text-white'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-panel)]'
+              onClick={() =>
+                setMaskMode((m) => (m === 'open' ? 'hard_only' : m === 'hard_only' ? 'all' : 'open'))
+              }
+              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                maskMode !== 'open'
+                  ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
               }`}
             >
-              <PenTool className="h-3.5 w-3.5" />
-              <span>{intensiveDrawEnabled ? '精读画线中' : '精读划斜杠'}</span>
+              {maskMode === 'open' ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+              <span>
+                {maskMode === 'open' ? '译文显' : maskMode === 'hard_only' ? '遮难句' : '全遮译'}
+              </span>
             </button>
-          )}
 
-          <span className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold">
-            {flatSentences.length > 0 && (() => {
-              let masteredCnt = 0;
-              let hardCnt = 0;
-              for (const s of flatSentences) {
-                const st = masteryMap.get(`${section.id}::${s.key}`);
-                if (st === 'mastered') masteredCnt++;
-                else if (st === 'vocab_hard' || st === 'syntax_hard') hardCnt++;
-              }
-              return (
-                <>
-                  <span className="text-emerald-700 dark:text-emerald-300">
-                    已吃透 {masteredCnt}/{flatSentences.length}
-                  </span>
-                  {hardCnt > 0 && (
-                    <span className="text-rose-700 dark:text-rose-300">· 卡壳 {hardCnt}</span>
-                  )}
-                  <span className="text-[var(--text-secondary)]">
-                    · 难词{complexity.hardWordRatio}% · 长句{complexity.longSentenceCount}
-                  </span>
-                </>
-              );
-            })()}
-          </span>
+            <button
+              type="button"
+              onClick={() => setTrunkOnlyMode((v) => !v)}
+              className={`rounded-lg px-2 py-1 text-xs font-semibold ${
+                trunkOnlyMode
+                  ? 'bg-indigo-600 text-white'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+              }`}
+            >
+              只看主干
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCollapseMastered((v) => !v)}
+              className={`rounded-lg px-2 py-1 text-xs font-semibold ${
+                collapseMastered
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+              }`}
+            >
+              {collapseMastered ? '展开吃透' : '折叠吃透'}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setOnlyHardFilter((v) => !v)}
+              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                onlyHardFilter
+                  ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                  : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <Filter className="h-3 w-3" />
+              <span>{onlyHardFilter ? '仅难句' : '全部句'}</span>
+            </button>
+
+            {availableGrammarTags.length > 0 && (
+              <select
+                value={grammarFilter}
+                onChange={(e) => setGrammarFilter(e.target.value)}
+                className="rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs font-semibold text-[var(--text-secondary)]"
+              >
+                <option value="all">全部语法</option>
+                {availableGrammarTags.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            )}
+
+            {paperId && inkConfig && (
+              <button
+                type="button"
+                onClick={() => setIntensiveDrawEnabled((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold ${
+                  intensiveDrawEnabled
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <PenTool className="h-3 w-3" />
+                <span>{intensiveDrawEnabled ? '画线中' : '划斜杠'}</span>
+              </button>
+            )}
+
+            {Object.keys(notesMap).length > 0 && (
+              <button
+                type="button"
+                onClick={() => void handleBatchAddHardSentencesToAnki()}
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/12 px-2 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300"
+              >
+                <BookmarkPlus className="h-3 w-3" />
+                <span>难句入库</span>
+              </button>
+            )}
+          </div>
+
+          {flatSentences.length > 0 && (
+            <span className="text-[11px] font-medium text-[var(--text-secondary)]">
+              {(() => {
+                let masteredCnt = 0;
+                let hardCnt = 0;
+                for (const s of flatSentences) {
+                  const st = masteryMap.get(`${section.id}::${s.key}`);
+                  if (st === 'mastered') masteredCnt++;
+                  else if (st === 'vocab_hard' || st === 'syntax_hard') hardCnt++;
+                }
+                return `吃透 ${masteredCnt}/${flatSentences.length}${hardCnt > 0 ? ` · 卡壳 ${hardCnt}` : ''} · 难词 ${complexity.hardWordRatio}%`;
+              })()}
+            </span>
+          )}
         </div>
 
-        {/* Full-Passage Audio "磨耳朵" Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs">
+        {/* Slim Sequential Audio Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)]/70 pt-2 text-xs">
           <Headphones className="h-3.5 w-3.5 text-blue-600" />
-          <span className="font-bold">全篇磨耳朵</span>
+          <span className="font-semibold text-[var(--text-secondary)]">磨耳朵</span>
           {!seqPlaying ? (
             <button
               type="button"
               onClick={() => void startSequentialListening(seqIndex)}
-              className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-2 py-0.5 font-bold text-white"
+              className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white"
             >
               <Play className="h-3 w-3" /> 播放
             </button>
@@ -733,7 +720,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
               <button
                 type="button"
                 onClick={stopSequentialListening}
-                className="inline-flex items-center gap-1 rounded-lg bg-amber-500 px-2 py-0.5 font-bold text-white"
+                className="inline-flex items-center gap-1 rounded-md bg-amber-500 px-2 py-0.5 text-[11px] font-bold text-white"
               >
                 <Pause className="h-3 w-3" /> 暂停
               </button>
@@ -745,7 +732,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                   void startSequentialListening(next);
                 }}
                 title="下一句"
-                className="rounded-lg bg-[var(--bg-card)] p-1"
+                className="rounded-md bg-[var(--bg-panel)] p-1"
               >
                 <SkipForward className="h-3 w-3" />
               </button>
@@ -756,7 +743,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                   setSeqIndex(0);
                 }}
                 title="停止归零"
-                className="rounded-lg bg-[var(--bg-card)] p-1"
+                className="rounded-md bg-[var(--bg-panel)] p-1"
               >
                 <Square className="h-3 w-3" />
               </button>
@@ -766,7 +753,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
           <select
             value={seqScope}
             onChange={(e) => setSeqScope(e.target.value as 'all' | 'para' | 'hard')}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-semibold"
+            className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 text-[11px] font-semibold"
           >
             <option value="all">顺序全篇</option>
             <option value="para">循环本段</option>
@@ -776,9 +763,9 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
           <button
             type="button"
             onClick={() => setSeqRepeatPerSent((r) => (r === 1 ? 2 : 1))}
-            className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+            className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold"
           >
-            {seqRepeatPerSent}遍/句
+            {seqRepeatPerSent}遍
           </button>
 
           <button
@@ -786,7 +773,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
             onClick={() =>
               setSeqRate((r) => (r === 1.0 ? 1.15 : r === 1.15 ? 0.85 : 1.0))
             }
-            className="rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+            className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[11px] font-semibold"
           >
             {seqRate}x
           </button>
@@ -797,7 +784,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
             onChange={(e) => {
               void updateAppSettings({ ttsVoice: e.target.value });
             }}
-            className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-medium"
+            className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 text-[11px] font-medium"
           >
             {EDGE_TTS_VOICES.map((v) => (
               <option key={v.id} value={v.id}>
@@ -817,12 +804,12 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                   flatSentences.map((s) => s.sentence),
                   seqRate
                 );
-                onToast(`📥 已预缓存 ${count} 句神经网络语音（全篇 ${flatSentences.length} 句可离线听）`);
+                onToast(`📥 已预缓存 ${count} 句神经网络语音`);
               } finally {
                 setOfflineCachingTts(false);
               }
             }}
-            className="inline-flex items-center gap-0.5 rounded-md bg-[var(--bg-card)] px-1.5 py-0.5 text-[11px] font-semibold hover:bg-blue-500/15"
+            className="inline-flex items-center gap-0.5 rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 text-[11px] font-semibold hover:bg-blue-500/15"
           >
             <Download className="h-3 w-3" />
             <span>{offlineCachingTts ? '离线中…' : '预下语音'}</span>

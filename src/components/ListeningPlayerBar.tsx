@@ -377,7 +377,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   }, [segments, subOffsetSec]);
 
   return (
-    <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
+    <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3.5 py-2.5">
       <audio
         ref={audioRef}
         preload="metadata"
