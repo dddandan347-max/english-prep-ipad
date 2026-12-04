@@ -199,11 +199,26 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
     [section.questions, section.wordBank, attempt]
   );
 
+  const formatMarginKeyLabel = (rawKey: string): string => {
+    const epMap: Record<string, string> = {
+      'listening-conv1': '对话一 (Q1–4)',
+      'listening-conv2': '对话二 (Q5–8)',
+      'listening-pass1': '短文一 (Q9–11)',
+      'listening-pass2': '短文二 (Q12–15)',
+      'listening-lect1': '讲座一 (Q16–18)',
+      'listening-lect2': '讲座二 (Q19–21)',
+      'listening-lect3': '讲座三 (Q22–25)',
+    };
+    if (epMap[rawKey]) return epMap[rawKey];
+    const n = Number(rawKey);
+    return Number.isFinite(n) ? `第 ${n + 1} 段` : rawKey;
+  };
+
   const marginEntries = useMemo(
     () =>
       Object.entries(attempt.marginNotes || {})
         .filter(([, text]) => Boolean(text?.trim()))
-        .sort((a, b) => Number(a[0]) - Number(b[0])),
+        .sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })),
     [attempt.marginNotes]
   );
 
@@ -237,9 +252,9 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
     }
 
     if (marginEntries.length > 0) {
-      lines.push('## 2. 段落旁批梳理');
-      for (const [paraIdx, note] of marginEntries) {
-        lines.push(`- **第 ${Number(paraIdx) + 1} 段**：${note}`);
+      lines.push('## 2. 段落与材料草稿梳理');
+      for (const [mKey, note] of marginEntries) {
+        lines.push(`- **${formatMarginKeyLabel(mKey)}**：${note}`);
       }
       lines.push('');
     }
@@ -286,8 +301,8 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
           })
         : ['本篇客观题全对！']),
       '',
-      '【段意批注】',
-      ...marginEntries.slice(0, 6).map(([p, t]) => `P${Number(p) + 1}: ${t}`),
+      '【材料草稿与段意批注】',
+      ...marginEntries.slice(0, 6).map(([p, t]) => `${formatMarginKeyLabel(p)}: ${t}`),
       '',
       '【考场盲打生词】',
       attempt.blindMarkedWords.map((b) => b.word).slice(0, 24).join(', ') || '无',
@@ -478,6 +493,52 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
                       preserveAspectRatio="xMidYMid meet"
                     >
                       <StrokePreviewList strokes={bandStrokes} />
+                    </svg>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Per-recording listening scratchpad notes & strokes */}
+        {section.type === 'listening' && (
+          <div className="space-y-2 pt-1">
+            {[
+              { id: 'conv1', label: '对话一 (Q1–4)' },
+              { id: 'conv2', label: '对话二 (Q5–8)' },
+              { id: 'pass1', label: '短文一 (Q9–11)' },
+              { id: 'pass2', label: '短文二 (Q12–15)' },
+              { id: 'lect1', label: '讲座一 (Q16–18)' },
+              { id: 'lect2', label: '讲座二 (Q19–21)' },
+              { id: 'lect3', label: '讲座三 (Q22–25)' },
+            ].map((ep) => {
+              const epStrokes = strokes.filter((s) => s.anchorId === `listening-draft-${ep.id}`);
+              const typed = attempt.marginNotes?.[`listening-${ep.id}`] || '';
+              if (epStrokes.length === 0 && !typed.trim()) return null;
+              return (
+                <div
+                  key={ep.id}
+                  onClick={onSwitchLeftToPaperInk}
+                  className="flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5 text-xs hover:border-blue-500/40"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <span className="inline-block rounded bg-indigo-600/15 px-1.5 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                      {ep.label}
+                    </span>
+                    {typed.trim() && (
+                      <div className="rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]">
+                        📝 {typed}
+                      </div>
+                    )}
+                  </div>
+                  {epStrokes.length > 0 && (
+                    <svg
+                      viewBox={`0 0 ${THUMB_W} ${THUMB_H}`}
+                      className="h-12 w-24 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+                      preserveAspectRatio="xMidYMid meet"
+                    >
+                      <StrokePreviewList strokes={epStrokes} />
                     </svg>
                   )}
                 </div>

@@ -371,10 +371,10 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   );
   const [compactTab, setCompactTab] = useState<'left' | 'right'>('left');
   const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
-  const [editingMarginParaIdx, setEditingMarginParaIdx] = useState<number | null>(null);
+  const [editingMarginTarget, setEditingMarginTarget] = useState<{ key: string; title: string } | null>(null);
   const [editingMarginText, setEditingMarginText] = useState<string>('');
   const [imageLightboxOpen, setImageLightboxOpen] = useState<boolean>(false);
-  const [draftPadOpen, setDraftPadOpen] = useState<boolean>(false);
+  const [draftPadOpen, setDraftPadOpen] = useState<boolean>(true);
   const [showLeftTopBtn, setShowLeftTopBtn] = useState<boolean>(false);
   const [showRightTopBtn, setShowRightTopBtn] = useState<boolean>(false);
   const leftPaneRef = useRef<HTMLDivElement>(null);
@@ -578,7 +578,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         setSelectedWordPopup(null);
         setXraySentence(null);
         setImageLightboxOpen(false);
-        setEditingMarginParaIdx(null);
+        setEditingMarginTarget(null);
         setShowSubmitConfirm(false);
         setDeleteTargetAttempt(null);
         return;
@@ -1321,9 +1321,10 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <span>笔迹</span>
           </button>
 
-          {/* Toggle Margin Notes Column */}
+          {/* Toggle Per-Material Draft Pads */}
           <button
             type="button"
+            title="在每段阅读材料 / 翻译材料 / 作文题目下方留出点阵手写与文字草稿区"
             onClick={() => onUpdateSettings({ showMarginNotes: !settings.showMarginNotes })}
             className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs ${
               settings.showMarginNotes
@@ -1332,7 +1333,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             }`}
           >
             <Columns2 className="h-3.5 w-3.5" />
-            <span>段意边栏</span>
+            <span>材料草稿区</span>
           </button>
 
           {/* Signal Words Radar Toggle */}
@@ -1677,6 +1678,140 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 onRequestSentenceXray={(sent) => setXraySentence(sent)}
                 onToast={showToast}
               />
+            ) : currentSection.type === 'listening' ? (
+              <div className="space-y-4">
+                {currentSection.paragraphs.length > 0 && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-3.5 py-2.5 text-xs text-[var(--text-secondary)] space-y-1">
+                    {currentSection.paragraphs.map((dirText, dIdx) => (
+                      <div key={dIdx} className="leading-relaxed">
+                        {dirText}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-between px-0.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                  <span>✍️ 听力分篇速记草稿区（每段材料独立画布，支持 Apple Pencil 速记与复盘红笔对照）</span>
+                </div>
+
+                {[
+                  { id: 'conv1', sec: 'Section A', title: '对话一 · Conversation 1', qRange: [1, 4] as [number, number] },
+                  { id: 'conv2', sec: 'Section A', title: '对话二 · Conversation 2', qRange: [5, 8] as [number, number] },
+                  { id: 'pass1', sec: 'Section B', title: '短文一 · Passage 1', qRange: [9, 11] as [number, number] },
+                  { id: 'pass2', sec: 'Section B', title: '短文二 · Passage 2', qRange: [12, 15] as [number, number] },
+                  { id: 'lect1', sec: 'Section C', title: '讲座一 · Recording 1', qRange: [16, 18] as [number, number] },
+                  { id: 'lect2', sec: 'Section C', title: '讲座二 · Recording 2', qRange: [19, 21] as [number, number] },
+                  { id: 'lect3', sec: 'Section C', title: '讲座三 · Recording 3', qRange: [22, 25] as [number, number] },
+                ].map((ep) => {
+                  const epQs = currentSection.questions.filter(
+                    (qq) => qq.number >= ep.qRange[0] && qq.number <= ep.qRange[1]
+                  );
+                  if (epQs.length === 0) return null;
+                  const anchorId = `listening-draft-${ep.id}`;
+                  const noteKey = `listening-${ep.id}`;
+                  const typedNote = currentAttempt.marginNotes?.[noteKey] || '';
+                  return (
+                    <div
+                      key={ep.id}
+                      className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 overflow-hidden shadow-2xs"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-3.5 py-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-blue-600/15 px-1.5 py-0.5 text-[10px] font-extrabold text-blue-700 dark:text-blue-300">
+                            {ep.sec}
+                          </span>
+                          <span className="text-xs font-bold text-[var(--text-primary)]">{ep.title}</span>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {epQs.map((q) => {
+                              const ans = currentAttempt.userAnswers[q.id];
+                              const isOk =
+                                isReviewMode &&
+                                ans?.trim().toUpperCase() === q.answer.trim().toUpperCase();
+                              return (
+                                <button
+                                  key={q.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setFocusedQuestionId(q.id);
+                                    questionCardRefs.current[q.id]?.scrollIntoView({
+                                      behavior: 'smooth',
+                                      block: 'center',
+                                    });
+                                  }}
+                                  className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold transition-colors ${
+                                    isReviewMode
+                                      ? isOk
+                                        ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                                      : ans
+                                      ? 'bg-blue-600 text-white'
+                                      : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:bg-blue-500/15'
+                                  }`}
+                                >
+                                  Q{q.number}{ans ? `·${ans}` : ''}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <button
+                          type="button"
+                          title="键入纯文字速记笔记"
+                          onClick={(e) => {
+                            if (isStylusClickBlocked(e)) return;
+                            e.stopPropagation();
+                            setEditingMarginTarget({
+                              key: noteKey,
+                              title: `${ep.title} (Q${ep.qRange[0]}–${ep.qRange[1]}) 速记草稿`,
+                            });
+                            setEditingMarginText(typedNote);
+                          }}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-semibold hover:bg-stone-500/15"
+                        >
+                          📝 速记笔记
+                        </button>
+                      </div>
+
+                      <InkAnchorOverlay
+                        paperId={paper.id}
+                        sectionId={currentSection.id}
+                        anchorId={anchorId}
+                        round={currentRound}
+                        currentLayer={isReviewMode ? 'review' : 'exam'}
+                        inkConfig={inkConfig}
+                        strokes={strokesByAnchor[anchorId] || []}
+                        onScribbleErased={(cnt) => showToast(`🧽 涂抹擦除了 ${cnt} 笔草稿`)}
+                        onInkHistoryPush={pushInkHistory}
+                        onPencilToggleTool={() =>
+                          setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                        }
+                        className="min-h-36 p-3"
+                      >
+                        <div
+                          className="min-h-32 rounded-xl border border-dashed border-[var(--border-subtle)]/80 bg-[var(--bg-panel)]/45 p-2.5 flex flex-col justify-between"
+                          style={{
+                            backgroundImage:
+                              'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
+                            backgroundSize: '16px 16px',
+                          }}
+                        >
+                          {typedNote ? (
+                            <div className="rounded-lg bg-[var(--bg-panel)]/90 px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                              {typedNote}
+                            </div>
+                          ) : (
+                            <div />
+                          )}
+                          <div className="text-[10px] text-[var(--text-secondary)]/65 select-none">
+                            ✍️ Apple Pencil 直接在此打草稿（人物关系 / 转折细节 / 数字时间 / 态度关键词）
+                          </div>
+                        </div>
+                      </InkAnchorOverlay>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
             <InkAnchorOverlay
               paperId={paper.id}
@@ -1693,75 +1828,88 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               }
               className="rounded-2xl py-2"
             >
-              <div className="space-y-5">
+              <div className="space-y-6">
                 {currentSection.paragraphs.map((para, pIdx) => {
                   const typedNote = currentAttempt.marginNotes?.[String(pIdx)] || '';
+                  const draftHint =
+                    currentSection.type === 'writing'
+                      ? '审题立意 / 提纲框架 / 亮点表达草稿区'
+                      : currentSection.type === 'translation_passage' ||
+                        currentSection.type === 'translation_sentences'
+                      ? '句式切分 / 重点词汇 / 译文打磨草稿区'
+                      : '本段草稿区（主旨逻辑 / 关键词 / 矢线标注）';
+                  const isSpaciousType =
+                    currentSection.type === 'writing' ||
+                    currentSection.type === 'translation_passage' ||
+                    currentSection.type === 'translation_sentences';
                   return (
                   <div
                     key={pIdx}
                     ref={(el) => {
                       paraRefs.current[pIdx] = el;
                     }}
-                    className={`flex items-stretch gap-3 ${settings.leftHandedMode ? 'flex-row-reverse' : ''}`}
+                    className="space-y-2.5"
                   >
-                    <div className="flex-1">
-                      <InteractiveParagraph
-                        text={para}
-                        paraIndex={pIdx}
-                        blindMarkedLemmas={blindMarkedSet}
-                        collectedLemmas={collectedLemmas}
-                        matchKeywords={matchKeywords}
-                        inlineBlankPreview={inlineBlankPreview}
-                        onTapBlankNumber={(qNumber) => {
-                          const targetQ = currentSection.questions.find((qq) => qq.number === qNumber);
-                          if (targetQ) {
-                            setFocusedQuestionId(targetQ.id);
-                            questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                          }
-                        }}
-                        isHighlightedEvidence={highlightedParaIdx === pIdx}
-                        showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
-                        highlightSignals={highlightSignals}
-                        fontSizePx={fontSizePx}
-                        fontFamily={settings.readingFontFamily || 'serif'}
-                        lineHeight={settings.readingLineHeight || 1.82}
-                        onTapWord={(p) => void handleTapWord(p)}
-                        onRequestSentenceXray={(sent) => setXraySentence(sent)}
-                        onQuickSpeakSentence={(sent) => void playSentencePronunciation(sent, 0.92)}
-                      />
-                    </div>
+                    <InteractiveParagraph
+                      text={para}
+                      paraIndex={pIdx}
+                      blindMarkedLemmas={blindMarkedSet}
+                      collectedLemmas={collectedLemmas}
+                      matchKeywords={matchKeywords}
+                      inlineBlankPreview={inlineBlankPreview}
+                      onTapBlankNumber={(qNumber) => {
+                        const targetQ = currentSection.questions.find((qq) => qq.number === qNumber);
+                        if (targetQ) {
+                          setFocusedQuestionId(targetQ.id);
+                          questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }
+                      }}
+                      isHighlightedEvidence={highlightedParaIdx === pIdx}
+                      showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
+                      highlightSignals={highlightSignals}
+                      fontSizePx={fontSizePx}
+                      fontFamily={settings.readingFontFamily || 'serif'}
+                      lineHeight={settings.readingLineHeight || 1.82}
+                      onTapWord={(p) => void handleTapWord(p)}
+                      onRequestSentenceXray={(sent) => setXraySentence(sent)}
+                      onQuickSpeakSentence={(sent) => void playSentencePronunciation(sent, 0.92)}
+                    />
 
                     {settings.showMarginNotes && (
                       <div
-                        className="w-40 shrink-0 min-h-24 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 p-2.5 flex flex-col justify-between gap-1.5"
+                        className={`rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 px-3 py-2 flex flex-col justify-between gap-1.5 ${
+                          isSpaciousType ? 'min-h-32' : 'min-h-24'
+                        }`}
                         style={{
                           backgroundImage:
-                            'repeating-linear-gradient(to bottom, transparent, transparent 23px, rgba(120,113,108,0.16) 24px)',
+                            'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
+                          backgroundSize: '16px 16px',
                         }}
                       >
-                        <div>
-                          <div className="flex items-center justify-between text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/75 select-none">
-                            <span>¶{pIdx + 1} 旁批区</span>
-                            <button
-                              type="button"
-                              title="编辑纯文字段意笔记"
-                              onClick={(e) => {
-                                if (isStylusClickBlocked(e)) return;
-                                e.stopPropagation();
-                                setEditingMarginParaIdx(pIdx);
-                                setEditingMarginText(typedNote);
-                              }}
-                              className="rounded px-1 py-0.5 hover:bg-stone-500/15"
-                            >
-                              📝
-                            </button>
-                          </div>
-                          {typedNote && (
-                            <div className="mt-1 rounded bg-[var(--bg-panel)]/85 px-1.5 py-1 text-[11px] leading-snug text-[var(--text-primary)]">
-                              {typedNote}
-                            </div>
-                          )}
+                        <div className="flex items-center justify-between text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/80 select-none">
+                          <span>✍️ ¶{pIdx + 1} · {draftHint}</span>
+                          <button
+                            type="button"
+                            title="键入纯文字草稿笔记"
+                            onClick={(e) => {
+                              if (isStylusClickBlocked(e)) return;
+                              e.stopPropagation();
+                              setEditingMarginTarget({
+                                key: String(pIdx),
+                                title: `第 ${pIdx + 1} 段材料草稿笔记`,
+                              });
+                              setEditingMarginText(typedNote);
+                            }}
+                            className="rounded-md bg-[var(--bg-panel)]/75 px-2 py-0.5 hover:bg-stone-500/15"
+                          >
+                            📝 键入笔记
+                          </button>
                         </div>
+                        {typedNote && (
+                          <div className="rounded-lg bg-[var(--bg-panel)]/90 px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                            {typedNote}
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -2867,10 +3015,10 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         </button>
       )}
 
-      {/* Typed Margin Note Editor Modal */}
-      {editingMarginParaIdx !== null && (
+      {/* Typed Margin / Draft Note Editor Modal */}
+      {editingMarginTarget !== null && (
         <div
-          onClick={() => setEditingMarginParaIdx(null)}
+          onClick={() => setEditingMarginTarget(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
         >
           <div
@@ -2878,8 +3026,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xl space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">📝 第 {editingMarginParaIdx + 1} 段文字旁批笔记</h3>
-              <button type="button" onClick={() => setEditingMarginParaIdx(null)} className="rounded p-1 hover:bg-stone-500/15">
+              <h3 className="text-sm font-extrabold">📝 {editingMarginTarget.title}</h3>
+              <button type="button" onClick={() => setEditingMarginTarget(null)} className="rounded p-1 hover:bg-stone-500/15">
                 <X className="h-4 w-4" />
               </button>
             </div>
@@ -2893,7 +3041,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setEditingMarginParaIdx(null)}
+                onClick={() => setEditingMarginTarget(null)}
                 className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold"
               >
                 取消
@@ -2901,12 +3049,12 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <button
                 type="button"
                 onClick={() => {
-                  const key = String(editingMarginParaIdx);
+                  const key = editingMarginTarget.key;
                   void db.attempts.update(currentAttempt.id, {
                     marginNotes: { ...currentAttempt.marginNotes, [key]: editingMarginText.trim() },
                   });
-                  setEditingMarginParaIdx(null);
-                  showToast('📝 段意文字笔记已保存');
+                  setEditingMarginTarget(null);
+                  showToast('📝 草稿笔记已保存');
                 }}
                 className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white"
               >
