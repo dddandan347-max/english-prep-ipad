@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Microscope, X, BookmarkPlus, ExternalLink, Check, RefreshCw } from 'lucide-react';
 import { analyzeSentenceXray } from '@/services/deepseekService';
-import { sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
+import { exportSingleCardApkg, sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
 import { db, getAppSettings } from '@/db/database';
 import type { SentenceXrayAnalysis } from '@/types/vocab';
 import type { AnkiQueueItem } from '@/types/anki';
@@ -184,7 +184,7 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
         </div>
 
         {data && (
-          <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3">
+          <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3">
             <button
               type="button"
               disabled={addedBasket}
@@ -193,7 +193,7 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
                 await db.ankiQueue.put(item);
                 setAddedBasket(true);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-semibold active:scale-95 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-semibold active:scale-95 disabled:opacity-60"
             >
               {addedBasket ? (
                 <>
@@ -210,14 +210,28 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
 
             <button
               type="button"
+              title="自动建好牌组与模板，推荐首次使用"
+              onClick={async () => {
+                const item = await toAnkiItem();
+                await exportSingleCardApkg(item);
+                setAddedBasket(true);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95"
+            >
+              <span>导入 Anki (.apkg 自动建牌组)</span>
+            </button>
+
+            <button
+              type="button"
+              title="需先在 Anki 里建好同名牌组（可先导出一次 .apkg）"
               onClick={async () => {
                 const item = await toAnkiItem();
                 await sendSingleCardViaAnkiUrlScheme(item);
               }}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-indigo-700 active:scale-95"
             >
               <ExternalLink className="h-4 w-4" />
-              <span>秒制 Anki 长难句卡 (自动跳回)</span>
+              <span>URL 秒送</span>
             </button>
           </div>
         )}

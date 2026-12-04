@@ -1,20 +1,53 @@
 ﻿# 研六精读 Pro · 本地服务器（供 iPad 通过 Tailscale 访问）
 # 构建网页（如有更新）并在本机 127.0.0.1:4173 提供服务，由 `tailscale serve` 转成 HTTPS 给 tailnet 内设备访问。
+param(
+  [switch]$Daemon
+)
+
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $root
 
+# Already running? Then do nothing.
+$inUse = Get-NetTCPConnection -LocalPort 4173 -State Listen -ErrorAction SilentlyContinue
+if ($inUse) {
+  if (-not $Daemon) { Write-Host "Server already listening on 4173" }
+  exit 0
+}
+
 $needBuild = -not (Test-Path "dist\index.html")
 if (-not $needBuild) {
   $distTime = (Get-Item "dist\index.html").LastWriteTime
-  $newer = Get-ChildItem "src","public","index.html","vite.config.ts","package.json" -Recurse -File |
+  $newer = Get-ChildItem "src","public","index.html","vite.config.ts","package.json","server" -Recurse -File -ErrorAction SilentlyContinue |
     Where-Object { $_.LastWriteTime -gt $distTime } | Select-Object -First 1
   $needBuild = [bool]$newer
 }
-if ($needBuild) { npm run build }
 
-# Already running? Then do nothing.
-$inUse = Get-NetTCPConnection -LocalPort 4173 -State Listen -ErrorAction SilentlyContinue
-if ($inUse) { Write-Host "Server already listening on 4173"; exit 0 }
+if ($needBuild) {
+  if ($Daemon) {
+    $cacheDir = Join-Path $root ".cache"
+    New-Item -ItemType Directory -Force $cacheDir | Out-Null
+    $p = Start-Process -FilePath "npm.cmd" -ArgumentList @("run", "build") -WorkingDirectory $root -WindowStyle Hidden -Wait -PassThru `
+      -RedirectStandardOutput (Join-Path $cacheDir "build.log") `
+      -RedirectStandardError (Join-Path $cacheDir "build.err.log")
+    if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+  } else {
+    npm run build
+  }
+}
 
-npx vite preview --host 127.0.0.1 --port 4173 --strictPort
+$nodeExe = (Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+if (-not $nodeExe) { $nodeExe = "node.exe" }
+$viteBin = Join-Path $root "node_modules\vite\bin\vite.js"
+
+if ($Daemon) {
+  $cacheDir = Join-Path $root ".cache"
+  New-Item -ItemType Directory -Force $cacheDir | Out-Null
+  Start-Process -FilePath $nodeExe -ArgumentList @($viteBin, "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort") `
+    -WorkingDirectory $root -WindowStyle Hidden `
+    -RedirectStandardOutput (Join-Path $cacheDir "server.log") `
+    -RedirectStandardError (Join-Path $cacheDir "server.err.log") | Out-Null
+  exit 0
+}
+
+& $nodeExe $viteBin preview --host 127.0.0.1 --port 4173 --strictPort

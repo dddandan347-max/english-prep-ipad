@@ -310,7 +310,55 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5"
                 />
               </div>
+
+              <div>
+                <label className="mb-1 block font-semibold text-[var(--text-secondary)]">
+                  URL 秒送模板名 (中文 Anki 常为 Basic 或 问答题)
+                </label>
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={form.ankiNoteType || 'Basic'}
+                    onChange={(e) => setForm({ ...form, ankiNoteType: e.target.value })}
+                    className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5"
+                  />
+                  {['Basic', '问答题'].map((nt) => (
+                    <button
+                      key={nt}
+                      type="button"
+                      onClick={() => setForm({ ...form, ankiNoteType: nt })}
+                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                        (form.ankiNoteType || 'Basic') === nt
+                          ? 'bg-blue-600 text-white'
+                          : 'bg-[var(--bg-panel)]'
+                      }`}
+                    >
+                      {nt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2">
+                <div>
+                  <div className="font-semibold">URL 秒送改入「Default」默认牌组</div>
+                  <div className="text-[11px] text-[var(--text-secondary)]">
+                    若 Anki 尚未导入过 .apkg 建好对应牌组，可开此项避免 No such deck 报错
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={Boolean(form.ankiUrlUseDefaultDeck)}
+                  onChange={(e) =>
+                    setForm({ ...form, ankiUrlUseDefaultDeck: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-blue-600"
+                />
+              </div>
             </div>
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              💡 提示：AnkiMobile 的 URL 秒送要求牌组已存在于 Anki 中。推荐首次先用「导入 Anki (.apkg)」自动建好全部父子牌组，之后再点「URL 秒送」就不会报错。
+            </p>
           </section>
 
           {/* Backup & storage info */}

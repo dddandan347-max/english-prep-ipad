@@ -186,37 +186,69 @@ ${item.pastExamExamplesHtml ? `<div class="ep-sec"><div class="ep-sec-title">�
 
 /**
  * Channel 1: Direct iPadOS AnkiMobile URL Scheme (`anki://x-callback-url/addnote`)
- * Opens AnkiMobile with the formatted card prefilled; swipe back to the web app afterwards.
+ * Note: AnkiMobile URL Scheme requires the target deck & note type to already exist in Anki!
+ * Uses percent-encoding (%20) rather than application/x-www-form-urlencoded (+) for iOS URLComponents.
  */
 export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promise<void> {
   const settings = await getAppSettings();
   const { frontHtml, backHtml } = buildAnkiHtmlPair(item);
   const inlineStyledFront = `<style>${ANKI_CARD_CSS}</style>${frontHtml}`;
-  const tagsStr = item.tags.map((t) => t.replace(/\s+/g, '_')).join(' ');
+  const tagsStr = item.tags
+    .map((t) => t.trim().replace(/\s+/g, '_'))
+    .filter(Boolean)
+    .join(' ');
 
-  const params = new URLSearchParams();
+  const targetDeck = settings.ankiUrlUseDefaultDeck
+    ? 'Default'
+    : item.deckName || 'Default';
+  const noteType = (settings.ankiNoteType || 'Basic').trim() || 'Basic';
+
+  const pairs: [string, string][] = [];
   if (settings.ankiProfileName.trim()) {
-    params.set('profile', settings.ankiProfileName.trim());
+    pairs.push(['profile', settings.ankiProfileName.trim()]);
   }
-  params.set('type', 'Basic');
-  params.set('deck', item.deckName);
-  params.set('fldFront', inlineStyledFront);
-  params.set('fldBack', backHtml);
+  pairs.push(['type', noteType]);
+  pairs.push(['deck', targetDeck]);
+  pairs.push(['fldFront', inlineStyledFront]);
+  pairs.push(['fldBack', backHtml]);
   if (tagsStr) {
-    params.set('tags', tagsStr);
+    pairs.push(['tags', tagsStr]);
   }
 
-  const schemeUrl = `anki://x-callback-url/addnote?${params.toString()}`;
+  const query = pairs
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
+    .join('&');
+
+  const schemeUrl = `anki://x-callback-url/addnote?${query}`;
   await db.ankiQueue.put({ ...item, exportedToAnki: true });
   window.location.href = schemeUrl;
 }
 
-function sha1FieldChecksum(str: string): number {
+function stripHtmlForChecksum(html: string): string {
+  return html.replace(/<[^>]+>/g, '').trim();
+}
+
+async function computeAnkiFieldChecksum(html: string): Promise<number> {
+  const clean = stripHtmlForChecksum(html);
+  try {
+    if (typeof crypto !== 'undefined' && crypto.subtle) {
+      const bytes = new TextEncoder().encode(clean);
+      const digest = await crypto.subtle.digest('SHA-1', bytes);
+      const view = new DataView(digest);
+      return view.getUint32(0, false);
+    }
+  } catch {
+    // fallback below
+  }
   let hash = 0;
-  for (let i = 0; i < str.length; i++) {
-    hash = (hash * 31 + str.charCodeAt(i)) >>> 0;
+  for (let i = 0; i < clean.length; i++) {
+    hash = (hash * 31 + clean.charCodeAt(i)) >>> 0;
   }
   return hash;
+}
+
+export async function exportSingleCardApkg(item: AnkiQueueItem): Promise<{ count: number; filename: string }> {
+  return exportBatchApkg([item]);
 }
 
 /**
@@ -303,15 +335,30 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
     );
   `);
 
-  const MODEL_ID = 1709908801;
-  // Map unique deck names to deterministic deck IDs
+  const MODEL_ID = 1709908801000;
+  // Map unique deck names AND every parent prefix (e.g. "考研英语一" before "考研英语一::阅读词汇")
   const deckMap: Record<string, { id: number; name: string }> = {};
-  let deckSeq = 1709910001;
-  for (const item of items) {
-    const dName = item.deckName || '考研英语一::阅读词汇';
-    if (!deckMap[dName]) {
-      deckMap[dName] = { id: deckSeq++, name: dName };
+  let deckSeq = 1709910001000;
+  const ensureDeckHierarchy = (fullDeckName: string) => {
+    const parts = fullDeckName
+      .split('::')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (parts.length === 0) parts.push('Default');
+    let accum = '';
+    for (const part of parts) {
+      accum = accum ? `${accum}::${part}` : part;
+      if (accum === 'Default') {
+        deckMap[accum] = { id: 1, name: 'Default' };
+      } else if (!deckMap[accum]) {
+        deckMap[accum] = { id: deckSeq++, name: accum };
+      }
     }
+    return deckMap[parts.join('::')].id;
+  };
+
+  for (const item of items) {
+    ensureDeckHierarchy(item.deckName || '考研英语一::阅读词汇');
   }
 
   const decksJson: Record<string, unknown> = {
@@ -335,6 +382,7 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
   };
 
   for (const d of Object.values(deckMap)) {
+    if (d.id === 1) continue;
     decksJson[String(d.id)] = {
       id: d.id,
       mod: nowSec,
@@ -354,6 +402,9 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
     };
   }
 
+  const leafDecks = Object.values(deckMap).filter((d) => d.id !== 1);
+  const firstModelDeckId = (leafDecks[leafDecks.length - 1] || Object.values(deckMap)[0]).id;
+
   const modelsJson = {
     [String(MODEL_ID)]: {
       id: MODEL_ID,
@@ -362,7 +413,7 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
       mod: nowSec,
       usn: -1,
       sortf: 0,
-      did: Object.values(deckMap)[0].id,
+      did: firstModelDeckId,
       tmpls: [
         {
           name: '真题语境记忆卡',
@@ -444,15 +495,18 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
     `INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')`
   );
 
-  items.forEach((item, idx) => {
+  for (let idx = 0; idx < items.length; idx++) {
+    const item = items[idx];
     const noteId = nowMs + idx * 2;
     const cardId = nowMs + idx * 2 + 1;
-    const guid = `ep_${item.id.slice(-10)}_${idx}`;
+    const guid = `ep_${nowMs.toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
     const { frontHtml, backHtml } = buildAnkiHtmlPair(item);
     const keyField = item.lemma || item.sentence?.slice(0, 40) || item.id;
     const flds = [frontHtml, backHtml, keyField].join('\x1f');
-    const tags = ` ${item.tags.map((t) => t.replace(/\s+/g, '_')).join(' ')} `;
-    const deckId = deckMap[item.deckName || '考研英语一::阅读词汇'].id;
+    const cleanTags = item.tags.map((t) => t.trim().replace(/\s+/g, '_')).filter(Boolean);
+    const tags = cleanTags.length > 0 ? ` ${cleanTags.join(' ')} ` : '';
+    const deckId = ensureDeckHierarchy(item.deckName || '考研英语一::阅读词汇');
+    const csum = await computeAnkiFieldChecksum(frontHtml);
 
     insertNoteStmt.run([
       noteId,
@@ -462,10 +516,10 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
       tags,
       flds,
       keyField,
-      sha1FieldChecksum(frontHtml),
+      csum,
     ]);
     insertCardStmt.run([cardId, noteId, deckId, nowSec, idx + 1]);
-  });
+  }
 
   insertNoteStmt.free();
   insertCardStmt.free();

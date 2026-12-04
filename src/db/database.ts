@@ -89,6 +89,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ankiKaoyanSentenceDeck: '考研英语一::长难句与翻译',
   ankiCet6VocabDeck: '英语六级::核心词汇',
   ankiProfileName: '',
+  ankiNoteType: 'Basic',
+  ankiUrlUseDefaultDeck: false,
   pronunciationAccent: 'us',
   ttsVoice: 'auto',
 };

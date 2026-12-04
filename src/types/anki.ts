@@ -47,6 +47,8 @@ export interface AppSettings {
   ankiKaoyanSentenceDeck: string;
   ankiCet6VocabDeck: string;
   ankiProfileName: string;   // Optional profile parameter for AnkiMobile URL Scheme
+  ankiNoteType?: string;     // Note type for URL Scheme ('Basic' or '问答题')
+  ankiUrlUseDefaultDeck?: boolean; // Fallback to 'Default' for URL Scheme when custom deck isn't created yet
   pronunciationAccent: 'us' | 'uk';
   ttsVoice?: string;         // 'auto' or specific Edge Neural voice shortName
 }

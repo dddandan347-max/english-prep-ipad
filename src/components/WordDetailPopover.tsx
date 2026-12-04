@@ -14,7 +14,7 @@ import {
 import { lookupLocalVocab, searchPastExamOccurrences } from '@/services/vocabIndexService';
 import { analyzeWordInContext } from '@/services/deepseekService';
 import { playWordPronunciation } from '@/services/speechService';
-import { sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
+import { exportSingleCardApkg, sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
 import { db, getAppSettings } from '@/db/database';
 import type { ContextAiWordAnalysis } from '@/types/vocab';
 import type { ExamCategory } from '@/types/exam';
@@ -137,6 +137,12 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
   const handleDirectAnkiJump = async () => {
     const item = await buildQueueItem();
     await sendSingleCardViaAnkiUrlScheme(item);
+  };
+
+  const handleSingleApkgShare = async () => {
+    const item = await buildQueueItem();
+    await exportSingleCardApkg(item);
+    setAddedToBasket(true);
   };
 
   const hasPolysemyWarning = Boolean(aiData?.isPolysemy || entry?.polysemy);
@@ -367,17 +373,17 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
           <span className="text-xs text-[var(--text-secondary)]">
             来源：{sourceLabel}
           </span>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={addedToBasket}
               onClick={() => void handleAddToBasket()}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 text-xs font-semibold shadow-xs active:scale-95 disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs font-semibold shadow-xs active:scale-95 disabled:opacity-60"
             >
               {addedToBasket ? (
                 <>
                   <Check className="h-4 w-4 text-emerald-600" />
-                  <span>已入本篇 .apkg 制卡篮</span>
+                  <span>已入 .apkg 制卡篮</span>
                 </>
               ) : (
                 <>
@@ -389,11 +395,21 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
 
             <button
               type="button"
-              onClick={() => void handleDirectAnkiJump()}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 active:scale-95"
+              title="自动建好「考研英语一::阅读词汇」牌组，推荐首次使用"
+              onClick={() => void handleSingleApkgShare()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white shadow-sm hover:bg-emerald-700 active:scale-95"
             >
-              <ExternalLink className="h-4 w-4" />
-              <span>秒送 iPad Anki (自动跳回)</span>
+              <span>导入 Anki (.apkg 自动建牌组)</span>
+            </button>
+
+            <button
+              type="button"
+              title="需先在 Anki 里建好同名牌组（可先导出一次 .apkg）"
+              onClick={() => void handleDirectAnkiJump()}
+              className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700 active:scale-95"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>URL 秒送</span>
             </button>
           </div>
         </div>
