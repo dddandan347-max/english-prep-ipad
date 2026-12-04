@@ -726,7 +726,13 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       elapsedSeconds: liveElapsedRef.current,
     });
     setShowSubmitConfirm(false);
-    showToast('🎉 已交卷进入批改精读模式！画笔已自动切换为复盘红笔图层');
+    if (currentSection.type === 'listening') {
+      setIntensiveMode(true);
+      setReviewRightMode('questions');
+      showToast('🎉 已交卷并解锁「四步精听工坊」（支持连读解码 / 多档听写 / 定位原声）');
+    } else {
+      showToast('🎉 已交卷进入批改精读模式！画笔已自动切换为复盘红笔图层');
+    }
   };
 
   const handleReopenAttempt = async () => {

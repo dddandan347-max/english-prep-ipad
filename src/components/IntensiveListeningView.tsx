@@ -139,11 +139,41 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
   const [episodeId, setEpisodeId] = useState<string>('all');
   const [stepMode, setStepMode] = useState<ListeningStepMode>(isReviewMode ? 'analyze' : 'blind');
   const [dictDiff, setDictDiff] = useState<DictationDifficulty>('medium');
-  const [dictInputs, setDictInputs] = useState<Record<string, string>>({});
-  const [shorthandNotes, setShorthandNotes] = useState<Record<string, string>>({});
+  const [dictInputs, setDictInputs] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(`engprep_l_dict_${section.id}`);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
+  const [shorthandNotes, setShorthandNotes] = useState<Record<string, string>>(() => {
+    try {
+      const raw = localStorage.getItem(`engprep_l_short_${section.id}`);
+      return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
   const [showZhMask, setShowZhMask] = useState<boolean>(false);
   const [shadowingSegId, setShadowingSegId] = useState<string | null>(null);
   const [shadowCountdown, setShadowCountdown] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`engprep_l_dict_${section.id}`, JSON.stringify(dictInputs));
+    } catch {
+      // ignore quota errors
+    }
+  }, [dictInputs, section.id]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(`engprep_l_short_${section.id}`, JSON.stringify(shorthandNotes));
+    } catch {
+      // ignore quota errors
+    }
+  }, [shorthandNotes, section.id]);
 
   const [generatingAi, setGeneratingAi] = useState(false);
   const [genProgress, setGenProgress] = useState('');
@@ -300,13 +330,56 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
     }, 1000);
   };
 
-  // Step 4 Sequential Ear-Grind over weak/wrong sentences
+  // Step 4 Sequential Ear-Grind over weak/wrong sentences (supports both Real Recording slices & AI TTS)
+  const [grindSource, setGrindSource] = useState<'original' | 'tts'>('original');
+  const [grindOrigState, setGrindOrigState] = useState<{ queue: ListeningSegment[]; idx: number; repLeft: number } | null>(null);
+
+  useEffect(() => {
+    if (!grindOrigState || !grindPlaying || grindSource !== 'original') return;
+    const activeSeg = grindOrigState.queue[grindOrigState.idx];
+    if (!activeSeg) {
+      setGrindPlaying(false);
+      setActiveGrindId(null);
+      setGrindOrigState(null);
+      return;
+    }
+    const endTarget = activeSeg.endSec + subOffsetSec - 0.12;
+    if (currentTimeSec >= endTarget) {
+      if (grindOrigState.repLeft > 1) {
+        onJumpAudio(activeSeg, false);
+        setGrindOrigState((prev) => (prev ? { ...prev, repLeft: prev.repLeft - 1 } : null));
+      } else {
+        const nextIdx = grindOrigState.idx + 1;
+        if (nextIdx >= grindOrigState.queue.length) {
+          setGrindPlaying(false);
+          setActiveGrindId(null);
+          setGrindOrigState(null);
+        } else {
+          const nextSeg = grindOrigState.queue[nextIdx];
+          setActiveGrindId(nextSeg.id);
+          segRefs.current[nextSeg.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          onJumpAudio(nextSeg, false);
+          setGrindOrigState((prev) => (prev ? { ...prev, idx: nextIdx, repLeft: grindRepeat } : null));
+        }
+      }
+    }
+  }, [currentTimeSec, grindOrigState, grindPlaying, grindSource, subOffsetSec, grindRepeat]);
+
   const handleStartGrindLoop = async () => {
     const queue = filteredItems.map((x) => x.seg);
     if (queue.length === 0) {
       onToast('当前筛选没有待磨耳朵的句段，先在第③步标出「连读模糊」或「词汇卡壳」句吧');
       return;
     }
+    if (grindSource === 'original') {
+      setGrindPlaying(true);
+      setActiveGrindId(queue[0].id);
+      setGrindOrigState({ queue, idx: 0, repLeft: grindRepeat });
+      segRefs.current[queue[0].id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      onJumpAudio(queue[0], false);
+      return;
+    }
+
     grindCancelRef.current = false;
     setGrindPlaying(true);
     for (const seg of queue) {
@@ -329,6 +402,7 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
 
   const stopGrindLoop = () => {
     grindCancelRef.current = true;
+    setGrindOrigState(null);
     setGrindPlaying(false);
     setActiveGrindId(null);
     stopAllSpeech();
@@ -546,6 +620,13 @@ export const IntensiveListeningView: React.FC<IntensiveListeningViewProps> = ({
               >
                 {grindPlaying ? <Square className="h-3 w-3" /> : <Headphones className="h-3.5 w-3.5" />}
                 <span>{grindPlaying ? '停止磨耳朵' : `🎧 专攻连播 (${filteredItems.length}句)`}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setGrindSource((s) => (s === 'original' ? 'tts' : 'original'))}
+                className="rounded-lg border border-blue-500/35 bg-blue-500/10 px-2 py-1 text-[11px] font-bold text-blue-700 dark:text-blue-300"
+              >
+                {grindSource === 'original' ? '音源：真题原声切片' : '音源：AI 清晰跟读音'}
               </button>
               <button
                 type="button"

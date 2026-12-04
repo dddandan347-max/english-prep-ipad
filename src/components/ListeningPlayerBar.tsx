@@ -341,6 +341,9 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     if (jumpRequest.autoPlay !== false) {
       applyPitchPreserveRate(el, rate);
       void el.play().then(() => setPlaying(true)).catch(() => setPlaying(false));
+    } else {
+      el.pause();
+      setPlaying(false);
     }
   }, [jumpRequest?.nonce]);
 
