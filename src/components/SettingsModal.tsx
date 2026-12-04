@@ -10,6 +10,8 @@ import {
 } from '@/db/database';
 import { callDeepSeekChat } from '@/services/deepseekService';
 import { EDGE_TTS_VOICES } from '@/services/speechService';
+import { readSyncStatus, syncNow, type SyncStatus } from '@/services/autoSyncService';
+import { EXAM_TARGET } from '@/config/examTarget';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -24,6 +26,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
   const [restoreMode, setRestoreMode] = useState<'merge' | 'overwrite'>('merge');
   const [storageQuota, setStorageQuota] = useState<{ usageMb: number; quotaMb: number } | null>(null);
   const [cacheStats, setCacheStats] = useState<{ count: number; totalBytes: number } | null>(null);
+  const [autoSync, setAutoSync] = useState<SyncStatus | null>(() => readSyncStatus());
+  const [offlinePack, setOfflinePack] = useState<{ files: number; version: string } | null>(null);
+  const [checkingOffline, setCheckingOffline] = useState(false);
+  const isSecureOfflineCapable =
+    typeof window !== 'undefined' &&
+    window.isSecureContext &&
+    'serviceWorker' in navigator &&
+    typeof caches !== 'undefined';
+  const isStandalonePwa =
+    typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches ||
+      Boolean((navigator as { standalone?: boolean }).standalone));
+
+  React.useEffect(() => {
+    const onAutoSync = (event: Event) => {
+      const detail = (event as CustomEvent<SyncStatus>).detail;
+      if (detail) setAutoSync(detail);
+    };
+    window.addEventListener('engprep-auto-sync', onAutoSync);
+    // 进设置页时静默探一次离线包，就绪就直接挂绿标，不用用户点
+    if (!isSecureOfflineCapable) return () => window.removeEventListener('engprep-auto-sync', onAutoSync);
+    void (async () => {
+      try {
+        const keys = await caches.keys();
+        const current = keys.filter((k) => k.startsWith('engprep-offline-')).sort().pop();
+        if (!current) return;
+        const cache = await caches.open(current);
+        const requests = await cache.keys();
+        setOfflinePack({ files: requests.length, version: current.replace('engprep-offline-', '') });
+      } catch {
+        /* 缓存 API 不可用时忽略 */
+      }
+    })();
+    return () => window.removeEventListener('engprep-auto-sync', onAutoSync);
+  }, [isSecureOfflineCapable]);
 
   React.useEffect(() => {
     void fetch('./api/cache-stats')
@@ -100,6 +137,134 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
     input.click();
   };
 
+  const formatSyncTime = (ts: number): string => {
+    const d = new Date(ts);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const autoSyncLine = (() => {
+    if (form.autoSyncEnabled === false) return '已关闭自动同步：只在下方手动「推送进度」时上传';
+    if (autoSync?.ok && autoSync.counts) {
+      const attempts = autoSync.counts.attempts ?? 0;
+      const strokes = autoSync.counts.inkStrokes ?? 0;
+      const anki = autoSync.counts.ankiQueue ?? 0;
+      return `上次自动同步 ${formatSyncTime(autoSync.at)} · ${attempts} 卷记录 / ${strokes} 笔迹 / ${anki} 张卡`;
+    }
+    if (autoSync?.ok) return `上次自动同步 ${formatSyncTime(autoSync.at)}`;
+    if (autoSync?.error === '电脑不在线') return '电脑当前不在线，等它开机联网后会自动补推';
+    if (autoSync?.error) return `上次同步失败：${autoSync.error}`;
+    return 'iPad 联网时自动把进度推回电脑（开机自启服务已就绪）';
+  })();
+
+  const handleSyncNow = async () => {
+    setStatusMsg('⏳ 正在推送到电脑…');
+    const result = await syncNow({ force: true });
+    setAutoSync(result);
+    if (result.ok) {
+      const mb = result.bytes ? `${(result.bytes / 1024 / 1024).toFixed(1)} MB` : '';
+      setStatusMsg(`✅ 已推送到电脑 ${mb}，并留了一份时间戳快照`);
+    } else {
+      setStatusMsg(`❌ ${result.error || '推送失败'}（电脑服务未启动或不在同一网络）`);
+    }
+  };
+
+  const handleCheckOfflinePack = async () => {
+    if (!isSecureOfflineCapable) {
+      setOfflinePack(null);
+      setStatusMsg(
+        '⚠️ 当前不是 HTTPS 安全连接（iPad 禁止普通 HTTP 地址离线缓存）。请改用 https://desktop-tbrodhp.tail53cb8c.ts.net/ 打开。'
+      );
+      return;
+    }
+
+    setCheckingOffline(true);
+    try {
+      // 确保 Service Worker 已注册并就绪
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      await reg.update().catch(() => {});
+
+      // 在线时主动拉取最新清单，缺哪个文件直接补齐
+      let manifest: { version: string; files: string[] } | null = null;
+      try {
+        const res = await fetch('./precache-manifest.json', { cache: 'no-store' });
+        if (res.ok) manifest = (await res.json()) as { version: string; files: string[] };
+      } catch {
+        /* 离线状态回退到本地已有缓存统计 */
+      }
+
+      if (manifest && Array.isArray(manifest.files) && manifest.files.length > 0) {
+        const cacheName = `engprep-offline-${manifest.version}`;
+        const cache = await caches.open(cacheName);
+        const absFiles = manifest.files.map((f) => new URL(f, window.location.href).href);
+        const missing: string[] = [];
+        for (const url of absFiles) {
+          const hit = await cache.match(url, { ignoreVary: true });
+          if (!hit) missing.push(url);
+        }
+
+        let failed = 0;
+        if (missing.length > 0) {
+          setStatusMsg(`⏳ 发现缺少 ${missing.length} 个文件，正在下载补全离线包…`);
+          const BATCH = 6;
+          for (let i = 0; i < missing.length; i += BATCH) {
+            const batch = missing.slice(i, i + BATCH);
+            await Promise.all(
+              batch.map(async (url) => {
+                try {
+                  const r = await fetch(new Request(url, { cache: 'reload' }));
+                  if (r.ok) {
+                    await cache.put(url, r);
+                  } else {
+                    failed += 1;
+                  }
+                } catch {
+                  failed += 1;
+                }
+              })
+            );
+          }
+        }
+
+        const cachedCount = absFiles.length - failed;
+        setOfflinePack({ files: cachedCount, version: manifest.version });
+        if (failed === 0) {
+          setStatusMsg(
+            isStandalonePwa
+              ? `✅ 离线包已就绪：${cachedCount}/${absFiles.length} 个文件（v${manifest.version}），电脑关机也能直接从桌面图标打开`
+              : `✅ 当前 Safari 网页离线包已就绪：${cachedCount}/${absFiles.length} 个文件（v${manifest.version}）。注意：如果用「添加到主屏幕」图标打开，装好桌面图标后需从桌面图标再打开一次完成缓存。`
+          );
+        } else {
+          setStatusMsg(
+            `⚠️ 离线包未完整（已缓存 ${cachedCount}/${absFiles.length}，失败 ${failed} 个），请确认电脑已开机且 Tailscale 已连接后重试`
+          );
+        }
+        return;
+      }
+
+      // 离线 fallback：只读本地 caches
+      const keys = await caches.keys();
+      const available = keys.filter((k) => k.startsWith('engprep-offline-')).sort();
+      const current = available[available.length - 1];
+      if (!current) {
+        setOfflinePack(null);
+        setStatusMsg('⚠️ 离线包还没下载完：请连上电脑网络后点击「检查离线包」补全');
+        return;
+      }
+      const cache = await caches.open(current);
+      const requests = await cache.keys();
+      const version = current.replace('engprep-offline-', '');
+      setOfflinePack({ files: requests.length, version });
+      setStatusMsg(
+        `✅ 离线包已就绪：${requests.length} 个文件（v${version}），电脑关机也能打开刷题`
+      );
+    } catch (err) {
+      setStatusMsg(`❌ 检查离线包失败：${err instanceof Error ? err.message : '未知错误'}`);
+    } finally {
+      setCheckingOffline(false);
+    }
+  };
+
   return (
     <div
       onClick={onClose}
@@ -172,7 +337,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <label className="mb-1 block font-semibold text-[var(--text-secondary)]">
-                  DeepSeek API Key（仅加密保存在你的 iPad 本机本地库，绝不经过第三方服务器）
+                  DeepSeek API Key
                 </label>
                 <input
                   type="password"
@@ -181,6 +346,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                   placeholder="sk-..."
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 />
+                <p className="mt-1 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  默认使用<b>内置 Key</b>，电脑和 iPad 都不用填。手动改成别的 Key 会以你填的为准
+                  （内置值不会再覆盖它）。内置值不进备份、不走同步上传，所以备份文件里这一项永远是空的。
+                </p>
               </div>
 
               <div>
@@ -562,7 +731,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                 <label className="mb-1 block font-semibold text-[var(--text-secondary)]">目标考试名称</label>
                 <input
                   type="text"
-                  value={form.targetExamName || '2027 考研英语初试'}
+                  value={form.targetExamName || EXAM_TARGET.name}
                   onChange={(e) => setForm({ ...form, targetExamName: e.target.value })}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5"
                 />
@@ -571,7 +740,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                 <label className="mb-1 block font-semibold text-[var(--text-secondary)]">考试日期</label>
                 <input
                   type="date"
-                  value={form.targetExamDate || '2026-12-20'}
+                  value={form.targetExamDate || EXAM_TARGET.date}
                   onChange={(e) => setForm({ ...form, targetExamDate: e.target.value })}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5"
                 />
@@ -623,6 +792,61 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                 >
                   <Upload className="h-3.5 w-3.5" /> 恢复文件
                 </button>
+              </div>
+            </div>
+
+            {/* 自动同步开关 + 离线包就绪检测 */}
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] pt-3">
+              <div className="min-w-0">
+                <div className="font-semibold">
+                  ⚡️ 自动同步 &amp; 离线包
+                  {!isSecureOfflineCapable ? (
+                    <span className="ml-2 rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                      需 HTTPS 才能离线
+                    </span>
+                  ) : offlinePack ? (
+                    <span className="ml-2 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                      离线就绪 · {offlinePack.files} 文件
+                    </span>
+                  ) : null}
+                </div>
+                <div className="text-[11px] text-[var(--text-secondary)]">{autoSyncLine}</div>
+                {!isStandalonePwa && isSecureOfflineCapable && (
+                  <div className="mt-0.5 text-[10px] text-[var(--text-secondary)]">
+                    💡 iPad「添加到主屏幕」的图标与 Safari 缓存互相独立，装好桌面图标后需从桌面图标打开一次，看到这里绿标才算独立离线。
+                  </div>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handleCheckOfflinePack}
+                  disabled={checkingOffline}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-semibold disabled:opacity-50"
+                >
+                  {checkingOffline ? '检查中…' : '检查离线包'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSyncNow}
+                  className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-700 dark:text-emerald-300"
+                >
+                  立即同步
+                </button>
+                <label className="flex cursor-pointer select-none items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-semibold">
+                  <input
+                    type="checkbox"
+                    checked={form.autoSyncEnabled !== false}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      setForm({ ...form, autoSyncEnabled: enabled });
+                      void onSave({ autoSyncEnabled: enabled });
+                      setStatusMsg(enabled ? '✅ 自动同步已开启' : '已关闭自动同步，仍可手动推送');
+                    }}
+                    className="h-3.5 w-3.5 accent-emerald-600"
+                  />
+                  自动
+                </label>
               </div>
             </div>
 

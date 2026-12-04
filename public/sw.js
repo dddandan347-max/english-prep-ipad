@@ -1,56 +1,205 @@
-const CACHE = 'engprep-v24';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './sql-wasm.wasm'];
+/* 研六精读 Pro · 离线优先 Service Worker
+ *
+ * 设计要点：
+ * 1) 离线包不是「用过的才缓存」，而是构建期把 dist 全量列进 precache-manifest.json，
+ *    安装时一次性落盘。这样电脑关机 / 断网 / 在高铁上，打开主屏图标就能直接刷题。
+ * 2) 缓存按 BUILD_VERSION 分代。下面这行会被 scripts/gen-precache.mjs 在 build 后
+ *    替换成构建指纹，字节变化同时充当「浏览器发现新 SW」的触发器。
+ * 3) activate 只删自己前缀的旧代缓存，绝不碰 IndexedDB（做题记录/笔迹在那里）。
+ */
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting())
+const BUILD_VERSION = 'dev';
+
+const CACHE_PREFIX = 'engprep-offline-';
+const CACHE_NAME = `${CACHE_PREFIX}${BUILD_VERSION}`;
+const MANIFEST_URL = './precache-manifest.json';
+const OFFLINE_HTML =
+  '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+  '<title>短短英语 · 离线</title><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;' +
+  'font:16px/1.7 -apple-system,system-ui,sans-serif;background:#f6f1e3;color:#44403c;padding:32px;text-align:center">' +
+  '<div><div style="font-size:40px;margin-bottom:12px">📴</div>' +
+  '<p style="font-weight:700;margin:0 0 8px">离线包还没下载完整</p>' +
+  '<p style="margin:0;color:#78716c">连上电脑所在网络，打开一次本页让离线包下完，之后就能完全离线使用。</p></div>';
+
+async function readManifest() {
+  const res = await fetch(MANIFEST_URL, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`precache manifest ${res.status}`);
+  return res.json();
+}
+
+function toAbsolute(url) {
+  return new URL(url, self.registration.scope).toString();
+}
+
+/**
+ * 逐个下载而不是 cache.addAll：addAll 是全有或全无，
+ * 一个 404 就让整个离线包失效。这里允许个别失败，下一轮 install 再补。
+ */
+async function precacheAll() {
+  const manifest = await readManifest();
+  const cache = await caches.open(CACHE_NAME);
+  const files = (manifest.files || []).map(toAbsolute);
+
+  // 逐个检查清单里的每个文件是否已在缓存中，只下载缺失项（避免额外缓存条目干扰计数）
+  const missing = [];
+  for (const url of files) {
+    const hit = await cache.match(url, { ignoreVary: true });
+    if (!hit) missing.push(url);
+  }
+  if (missing.length === 0 && files.length > 0) {
+    return { total: files.length, ok: files.length, failed: 0, version: manifest.version, reused: true };
+  }
+
+  let ok = files.length - missing.length;
+  let failed = 0;
+  const BATCH = 6;
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const batch = missing.slice(i, i + BATCH);
+    await Promise.all(
+      batch.map(async (url) => {
+        try {
+          const res = await fetch(new Request(url, { cache: 'reload' }));
+          if (res && res.ok) {
+            await cache.put(url, res);
+            ok += 1;
+          } else {
+            failed += 1;
+          }
+        } catch {
+          failed += 1;
+        }
+      })
+    );
+  }
+  return { total: files.length, ok, failed, version: manifest.version };
+}
+
+self.addEventListener('message', (event) => {
+  if (!event.data || event.data.type !== 'PRECACHE_REPAIR') return;
+  event.waitUntil(
+    (async () => {
+      let result;
+      try {
+        result = await precacheAll();
+      } catch (err) {
+        result = { error: err instanceof Error ? err.message : String(err) };
+      }
+      if (event.ports && event.ports[0]) {
+        event.ports[0].postMessage(result);
+      }
+    })()
   );
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches
-      .keys()
-      .then((keys) =>
-        Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-      )
-      .then(() => self.clients.claim())
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const stat = await precacheAll();
+        console.info('[sw] precached', stat);
+      } catch (err) {
+        // 首次安装时如果完全离线，保留现状（无 SW），等下次联网再装。
+        console.warn('[sw] precache skipped:', err);
+      }
+      await self.skipWaiting();
+    })()
   );
 });
 
-self.addEventListener('fetch', (e) => {
-  const { request } = e;
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    (async () => {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys
+          .filter((k) => {
+            if (k === CACHE_NAME) return false;
+            // 本代之前的离线包
+            if (k.startsWith(CACHE_PREFIX)) return true;
+            // 旧命名（engprep-v24 那一代）留下的壳缓存，顺手清掉腾出 ~10MB
+            return /^engprep-v\d+$/.test(k);
+          })
+          .map((k) => caches.delete(k))
+      );
+      await self.clients.claim();
+    })()
+  );
+});
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
   if (request.method !== 'GET') return;
 
-  const url = new URL(request.url);
+  let url;
+  try {
+    url = new URL(request.url);
+  } catch {
+    return;
+  }
+  // 跨域（DeepSeek、Anki 回跳等）一律不插手
   if (url.origin !== self.location.origin) return;
-  // Never intercept or cache dynamic TTS / CET-6 audio / backup / sync streaming API routes
+  // 动态接口：TTS、音频代理、转写、备份、同步，全部走网络，绝不缓存
   if (url.pathname.startsWith('/api/')) return;
 
+  // 页面导航：应用入口走离线优先；非入口路径（诊断页、静态 html）走网络，
+  // 避免访问 /whatever 也被静默替换成首页。
   if (request.mode === 'navigate') {
-    e.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((c) => c.put('./index.html', copy));
-          return res;
-        })
-        .catch(() => caches.match('./index.html'))
+    const isAppShell = url.pathname === '/' || url.pathname.endsWith('/index.html');
+    if (!isAppShell) {
+      event.respondWith(fetch(request).catch(() => new Response('Offline', { status: 504 })));
+      return;
+    }
+    event.respondWith(
+      (async () => {
+        try {
+          const cache = await caches.open(CACHE_NAME);
+          // ignoreVary 是必须的：vite preview / sirv 给所有响应加了 `Vary: Origin`，
+          // 而预缓存时是同源 fetch（不带 Origin），页面里 <script crossorigin> 却带 Origin，
+          // 不忽略 Vary 会全部误判为未命中 —— 表现就是断网后 HTML 能开、JS/CSS 全挂的白屏。
+          const cached = await cache.match(toAbsolute('./index.html'), { ignoreVary: true });
+          if (cached) return cached;
+        } catch {
+          /* 落到网络 */
+        }
+        try {
+          return await fetch(request);
+        } catch {
+          return new Response(OFFLINE_HTML, {
+            headers: { 'Content-Type': 'text/html; charset=utf-8' },
+          });
+        }
+      })()
     );
     return;
   }
 
-  e.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ||
-        fetch(request).then((res) => {
-          if (res.ok && url.pathname.includes('/assets/')) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(request, copy));
-          }
-          return res;
-        })
-    )
+  // 静态资源（chunk / css / wasm / 图标 / transcripts）：离线优先。
+  // 命中即返回；未命中就走网络，并把拿到的 200 响应补写进离线包 ——
+  // 这样首次预缓存如果被中途打断（关电脑/切走），之后正常使用会自动补齐缺口。
+  event.respondWith(
+    (async () => {
+      let cache = null;
+      try {
+        cache = await caches.open(CACHE_NAME);
+        const cached = await cache.match(request, { ignoreVary: true });
+        if (cached) return cached;
+      } catch {
+        /* 落到网络 */
+      }
+      try {
+        const response = await fetch(request);
+        if (cache && response && response.ok && response.status === 200) {
+          const copy = response.clone();
+          cache
+            .put(request, copy)
+            .catch(() => {
+              /* 配额满或不可缓存，忽略 */
+            });
+        }
+        return response;
+      } catch {
+        return new Response('', { status: 504, statusText: 'Offline' });
+      }
+    })()
   );
 });
