@@ -24,6 +24,47 @@ function hashString(str: string): string {
   return (h >>> 0).toString(36);
 }
 
+function repairTruncatedJson(raw: string): string {
+  const cleaned = raw
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  const start = cleaned.indexOf('{');
+  if (start === -1) return cleaned;
+  const sub = cleaned.slice(start);
+  let inString = false;
+  let escaped = false;
+  const stack: string[] = [];
+  for (let i = 0; i < sub.length; i++) {
+    const ch = sub[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (ch === '\\' && inString) {
+      escaped = true;
+      continue;
+    }
+    if (ch === '"') {
+      inString = !inString;
+      continue;
+    }
+    if (!inString) {
+      if (ch === '{') stack.push('}');
+      else if (ch === '[') stack.push(']');
+      else if ((ch === '}' || ch === ']') && stack.length > 0 && stack[stack.length - 1] === ch) {
+        stack.pop();
+      }
+    }
+  }
+  let patched = sub.replace(/,\s*$/, '');
+  if (inString) patched += '"';
+  while (stack.length > 0) {
+    patched += stack.pop();
+  }
+  return patched;
+}
+
 function extractJsonObject<T>(raw: string): T {
   const cleaned = raw
     .replace(/^```(?:json)?\s*/i, '')
@@ -35,15 +76,23 @@ function extractJsonObject<T>(raw: string): T {
     const firstBrace = cleaned.indexOf('{');
     const lastBrace = cleaned.lastIndexOf('}');
     if (firstBrace !== -1 && lastBrace > firstBrace) {
-      return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+      try {
+        return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T;
+      } catch {
+        // try structural repair below
+      }
     }
-    throw new Error('AI 返回内容未能解析为有效 JSON');
+    try {
+      return JSON.parse(repairTruncatedJson(cleaned)) as T;
+    } catch {
+      throw new Error('AI 返回内容未能解析为有效 JSON');
+    }
   }
 }
 
 export async function callDeepSeekChat(
   messages: ChatMessage[],
-  options?: { useReasoner?: boolean; jsonMode?: boolean; temperature?: number }
+  options?: { useReasoner?: boolean; jsonMode?: boolean; temperature?: number; signal?: AbortSignal }
 ): Promise<string> {
   const settings = await getAppSettings();
   const apiKey = settings.deepseekApiKey.trim();
@@ -80,6 +129,7 @@ export async function callDeepSeekChat(
       Authorization: `Bearer ${apiKey}`,
     },
     body: JSON.stringify(bodyPayload),
+    signal: options?.signal,
   });
 
   if (!res.ok) {
@@ -88,6 +138,78 @@ export async function callDeepSeekChat(
   }
   const data = await res.json();
   return data?.choices?.[0]?.message?.content || '';
+}
+
+export async function callDeepSeekStream(
+  messages: ChatMessage[],
+  onDelta: (accumulatedText: string, reasoningText: string) => void,
+  options?: { useReasoner?: boolean; temperature?: number; signal?: AbortSignal }
+): Promise<{ content: string; reasoning: string }> {
+  const settings = await getAppSettings();
+  const apiKey = settings.deepseekApiKey.trim();
+  if (!apiKey) {
+    throw new Error('请先点击右上角「设置」填入你的 DeepSeek API Key');
+  }
+  const baseUrl = (settings.deepseekBaseUrl || 'https://api.deepseek.com').replace(/\/+$/, '');
+  const url = baseUrl.endsWith('/chat/completions')
+    ? baseUrl
+    : `${baseUrl}/chat/completions`;
+  const model = options?.useReasoner
+    ? settings.reasoningModel || 'deepseek-reasoner'
+    : settings.fastModel || 'deepseek-chat';
+
+  const bodyPayload: Record<string, unknown> = {
+    model,
+    messages,
+    stream: true,
+  };
+  if (!options?.useReasoner) {
+    bodyPayload.temperature = options?.temperature ?? 0.25;
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(bodyPayload),
+    signal: options?.signal,
+  });
+  if (!res.ok || !res.body) {
+    const errText = await res.text();
+    throw new Error(`DeepSeek 流式请求失败 (${res.status}): ${errText}`);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let content = '';
+  let reasoning = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    const lines = buf.split('\n');
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed.startsWith('data:')) continue;
+      const payload = trimmed.slice(5).trim();
+      if (payload === '[DONE]') continue;
+      try {
+        const chunk = JSON.parse(payload);
+        const delta = chunk?.choices?.[0]?.delta;
+        if (delta?.reasoning_content) reasoning += delta.reasoning_content;
+        if (delta?.content) content += delta.content;
+        onDelta(content, reasoning);
+      } catch {
+        // ignore partial SSE line
+      }
+    }
+  }
+  return { content, reasoning };
 }
 
 export async function analyzeWordInContext(
@@ -205,22 +327,49 @@ JSON 输出格式要求：
   return result;
 }
 
+export function estimateDeepSeekCost(inputChars: number, outputChars = 600): {
+  approxTokens: number;
+  approxCny: string;
+} {
+  // Mixed EN/CN rough heuristic: ~2.6 chars per token on DeepSeek tokenizer
+  const inTok = Math.ceil(inputChars / 2.6);
+  const outTok = Math.ceil(outputChars / 2.2);
+  const cny = (inTok / 1_000_000) * 2 + (outTok / 1_000_000) * 8;
+  return {
+    approxTokens: inTok + outTok,
+    approxCny: cny < 0.005 ? '< ¥0.01' : `¥${cny.toFixed(3)}`,
+  };
+}
+
 export async function gradeSubjectiveQuestion(params: {
   category: ExamCategory;
   sectionType: 'translation_sentences' | 'translation_passage' | 'writing';
   question: QuestionItem;
   userAnswer: string;
   contextPassage?: string;
+  rubricMode?: 'strict' | 'lenient';
 }): Promise<SubjectiveFeedback> {
-  const { category, sectionType, question, userAnswer, contextPassage } = params;
-  const examName = category === 'kaoyan1' ? '全国硕士研究生招生考试英语（一）' : '大学英语六级（CET-6）';
+  const { category, sectionType, question, userAnswer, contextPassage, rubricMode = 'strict' } = params;
+  const examName =
+    category === 'kaoyan1'
+      ? '全国硕士研究生招生考试英语（一）'
+      : category === 'kaoyan2'
+      ? '全国硕士研究生招生考试英语（二）'
+      : category === 'ielts'
+      ? 'IELTS 雅思学术类'
+      : '大学英语六级（CET-6）';
+
+  const strictnessInstruction =
+    rubricMode === 'strict'
+      ? '【严苛判卷模式】：严格对照官方采分点扣分，语法硬伤/拼写错误/漏译词组必须扣足分，宁严勿松。'
+      : '【鼓励保底模式】：核心意思达意即酌情给分，优先肯定亮点搭配并温和给出提分建议。';
 
   const roleDesc =
     sectionType === 'translation_sentences'
-      ? `你是${examName}英译汉阅卷组长。本题满分 ${question.score} 分（按 0.5 分一个采分点精细给分）。请逐一核对考生的译文是否准确译出从句逻辑、熟词僻义与核心词组。`
+      ? `你是${examName}英译汉阅卷组长。本题满分 ${question.score} 分（按 0.5 分一个采分点精细给分）。请逐一核对考生的译文是否准确译出从句逻辑、熟词僻义与核心词组。${strictnessInstruction}`
       : sectionType === 'translation_passage'
-      ? `你是${examName}汉译英段落翻译阅卷专家（满分 ${question.score} 分）。请按准确性、句式地道度、语法拼写给分并纠错。`
-      : `你是${examName}写作阅卷组长（本题满分 ${question.score} 分，严格执行官方五档评分制）。请诊断切题度、图画/提纲覆盖度、逻辑衔接、语法错误，并给出保留考生立意的高分升格范文。`;
+      ? `你是${examName}汉译英段落翻译阅卷专家（满分 ${question.score} 分）。请按准确性、句式地道度、语法拼写给分并纠错。${strictnessInstruction}`
+      : `你是${examName}写作阅卷组长（本题满分 ${question.score} 分，严格执行官方五档评分制）。请诊断切题度、图画/提纲覆盖度、逻辑衔接、语法错误，并给出保留考生立意的高分升格范文。${strictnessInstruction}`;
 
   const prompt = `${roleDesc}
 
@@ -267,13 +416,26 @@ ${userAnswer}
     );
   }
 
-  const parsed = extractJsonObject<{
+  let parsed: {
     scoreAwarded: number;
     summary: string;
     rubricHits: { point: string; hit: boolean; comment: string }[];
     corrections: { original: string; improved: string; reason: string }[];
     modelAnswer: string;
-  }>(raw);
+  };
+  try {
+    parsed = extractJsonObject(raw);
+  } catch {
+    // #52 Retry compact JSON fallback on parse failure
+    const retryRaw = await callDeepSeekChat(
+      [
+        { role: 'system', content: '只返回合法压缩 JSON，不要 markdown 或解释。' },
+        { role: 'user', content: `${prompt}\n注意：请精简 rubricHits 和 corrections 各不超过 3 条以保证完整输出。` },
+      ],
+      { useReasoner: false, jsonMode: true, temperature: 0.1 }
+    );
+    parsed = extractJsonObject(retryRaw);
+  }
 
   return {
     questionId: question.id,
@@ -293,12 +455,28 @@ export async function askReadingTutor(params: {
   userAnswer?: string;
   userPrompt: string;
 }): Promise<string> {
-  const { passageText, question, userAnswer, userPrompt } = params;
+  const res = await askReadingTutorStream({
+    ...params,
+    onDelta: () => {},
+  });
+  return res.content;
+}
+
+export async function askReadingTutorStream(params: {
+  passageText: string;
+  question: QuestionItem;
+  userAnswer?: string;
+  userPrompt: string;
+  history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  signal?: AbortSignal;
+  onDelta: (content: string, reasoning: string) => void;
+}): Promise<{ content: string; reasoning: string }> {
+  const { passageText, question, userAnswer, userPrompt, history = [], signal, onDelta } = params;
   const optionsStr = (question.options || [])
     .map((o) => `${o.key}. ${o.text}`)
     .join('\n');
 
-  const prompt = `你是考研英语一 & 六级阅读解题逻辑教练。请结合原文证据句解答考生的疑惑，重点点破“同义替换”与“干扰项设错套路（过度推理/偷换概念/正反混淆/张冠李戴）”。
+  const baseContext = `你是考研英语一 & 六级阅读解题逻辑教练。请结合原文证据句解答考生的疑惑，重点点破“同义替换”与“干扰项设错套路（过度推理/偷换概念/正反混淆/张冠李戴）”。
 
 【阅读原文】：
 ${passageText.slice(0, 3500)}
@@ -306,16 +484,16 @@ ${passageText.slice(0, 3500)}
 【题干】：${question.number}. ${question.stem}
 【选项】：
 ${optionsStr}
-【正确答案】：${question.answer}（考生选了：${userAnswer || '未选'}）
-【考生提问】：${userPrompt}`;
+【正确答案】：${question.answer}（考生选了：${userAnswer || '未选'}）`;
 
-  return callDeepSeekChat(
-    [
-      { role: 'system', content: '请用清晰精炼的 Markdown 分点作答，直击定位句与设错本质。' },
-      { role: 'user', content: prompt },
-    ],
-    { useReasoner: true }
-  );
+  const messages: ChatMessage[] = [
+    { role: 'system', content: '请用清晰精炼的 Markdown 分点作答，直击定位句与设错本质。' },
+    { role: 'user', content: baseContext },
+    ...history.slice(-6).map((h) => ({ role: h.role, content: h.content })),
+    { role: 'user', content: userPrompt },
+  ];
+
+  return callDeepSeekStream(messages, onDelta, { useReasoner: true, signal });
 }
 
 export async function parseRawTextIntoExamPaper(
@@ -375,8 +553,9 @@ export async function generateParagraphIntensiveNotes(params: {
   paraIndex: number;
   sentences: string[];
   category: ExamCategory;
+  signal?: AbortSignal;
 }): Promise<Record<string, IntensiveSentenceNote>> {
-  const { sectionId, paraIndex, sentences, category } = params;
+  const { sectionId, paraIndex, sentences, category, signal } = params;
   const examName = category === 'kaoyan1' ? '考研英语（一）' : '大学英语六级';
   const numbered = sentences.map((s, idx) => `[${idx}] ${s}`).join('\n');
 
@@ -464,9 +643,10 @@ export async function generateFullPassageDeepBreakdown(params: {
   parsedParagraphs: { pIdx: number; sentences: string[] }[];
   category: ExamCategory;
   existingNotes: Record<string, IntensiveSentenceNote>;
-  onProgress?: (msg: string) => void;
-}): Promise<void> {
-  const { sectionId, paragraphs, parsedParagraphs, category, existingNotes, onProgress } = params;
+  signal?: AbortSignal;
+  onProgress?: (msg: string, pct?: number) => void;
+}): Promise<{ failedParas: number[] }> {
+  const { sectionId, paragraphs, parsedParagraphs, category, existingNotes, signal, onProgress } = params;
 
   const pendingParas = parsedParagraphs.filter((p) =>
     p.sentences.some((_, sIdx) => {
@@ -477,34 +657,53 @@ export async function generateFullPassageDeepBreakdown(params: {
 
   let doneCount = 0;
   const totalSteps = pendingParas.length + 1;
-  onProgress?.(`正在并行精拆全篇结构与 ${pendingParas.length} 个段落…`);
+  const failedParas: number[] = [];
+  onProgress?.(`正在并行精拆全篇结构与 ${pendingParas.length} 个段落…`, 5);
 
   const skeletonTask = generatePassageLogicSkeleton({
     sectionId,
     paragraphs,
     category,
-  }).then(() => {
-    doneCount++;
-    onProgress?.(`已完成逻辑骨架图 (${doneCount}/${totalSteps})…`);
-  });
+  })
+    .then(() => {
+      doneCount++;
+      onProgress?.(
+        `已完成逻辑骨架图 (${doneCount}/${totalSteps})…`,
+        Math.round((doneCount / totalSteps) * 100)
+      );
+    })
+    .catch(() => {
+      doneCount++;
+    });
 
-  // Concurrency-limited worker pool (3 at a time) for all paragraphs
   let cursor = 0;
   const workers = Array.from({ length: Math.min(3, Math.max(1, pendingParas.length)) }, async () => {
     while (cursor < pendingParas.length) {
+      if (signal?.aborted) break;
       const target = pendingParas[cursor++];
-      await generateParagraphIntensiveNotes({
-        sectionId,
-        paraIndex: target.pIdx,
-        sentences: target.sentences,
-        category,
-      });
+      try {
+        await generateParagraphIntensiveNotes({
+          sectionId,
+          paraIndex: target.pIdx,
+          sentences: target.sentences,
+          category,
+          signal,
+        });
+      } catch (err) {
+        if (signal?.aborted) break;
+        failedParas.push(target.pIdx);
+        console.warn(`Paragraph ${target.pIdx + 1} failed:`, err);
+      }
       doneCount++;
-      onProgress?.(`已精拆 ${doneCount}/${totalSteps} 个模块…`);
+      onProgress?.(
+        `已精拆 ${doneCount}/${totalSteps} 个模块…`,
+        Math.round((doneCount / totalSteps) * 100)
+      );
     }
   });
 
   await Promise.all([skeletonTask, ...workers]);
+  return { failedParas };
 }
 
 export async function extractQuestionSynonyms(params: {
@@ -632,8 +831,10 @@ JSON 格式：
 export async function imitateSentenceWithAi(params: {
   sourceSentence: string;
   userTopic: string;
+  sectionId?: string;
+  sentenceKey?: string;
 }): Promise<SentenceImitationResult> {
-  const { sourceSentence, userTopic } = params;
+  const { sourceSentence, userTopic, sectionId, sentenceKey } = params;
   const prompt = `你是考研英语高分写作教练。请提取下面这句真题原句的亮点语法框架（如倒装、让步状语、非谓语伴随、形式主语、强调句等），并严格模仿它的句法结构，结合考生提供的主题改写出一句可直接背进考研/六级作文的高分例句。返回 JSON：
 
 【真题原句】：${sourceSentence}
@@ -655,5 +856,68 @@ JSON 格式：
     { useReasoner: false, jsonMode: true, temperature: 0.35 }
   );
 
-  return extractJsonObject<SentenceImitationResult>(raw);
+  const res = extractJsonObject<SentenceImitationResult>(raw);
+  if (sectionId && sentenceKey) {
+    await db.sentenceXrayCache.put({
+      cacheKey: `imitate::${sectionId}::${sentenceKey}`,
+      sentence: sourceSentence,
+      mainTrunk: res.formula,
+      clauses: [],
+      translation: res.chineseMeaning,
+      literalTranslation: res.imitatedSentence,
+      keyPhrases: (res.highlightPhrases || []).map((p) => ({ phrase: p, meaning: userTopic })),
+      sourceLabel: userTopic,
+      createdAt: Date.now(),
+    });
+  }
+  return res;
+}
+
+export async function gradeUserImitationWithAi(params: {
+  sourceSentence: string;
+  userImitation: string;
+}): Promise<{ score: number; comment: string; polished: string }> {
+  const raw = await callDeepSeekChat(
+    [
+      { role: 'system', content: '你是考研英语作文句式精修教练，只输出合法 JSON。' },
+      {
+        role: 'user',
+        content: `真题原句：${params.sourceSentence}\n学生自己仿写的句子：${params.userImitation}\n请对比结构还原度、语法正确性与用词地道度，返回 JSON：{"score": 0到10的整数, "comment": "中文具体点评与语法纠错", "polished": "润色后的满分升级句"}`,
+      },
+    ],
+    { useReasoner: false, jsonMode: true, temperature: 0.25 }
+  );
+  return extractJsonObject(raw);
+}
+
+/** #58 AI Weekly Weakness Diagnostic & Study Plan Report */
+export async function generateWeeklyWeaknessReport(params: {
+  totalAttempts: number;
+  accuracy: number;
+  tagStats: Array<[string, number]>;
+  wrongSamples: Array<{ paperTitle: string; sectionTitle: string; number: number; stem: string; userAnswer: string; answer: string; tags: string[] }>;
+}): Promise<string> {
+  const { totalAttempts, accuracy, tagStats, wrongSamples } = params;
+  const tagLines = tagStats.map(([t, c]) => `- #${t}: ${c} 题`).join('\n') || '- 暂无归档错因标签';
+  const wrongLines = wrongSamples
+    .slice(0, 12)
+    .map(
+      (w) =>
+        `[${w.paperTitle} · ${w.sectionTitle} #${w.number}] 误选 ${w.userAnswer || '空'} / 正解 ${w.answer} | 标签:${w.tags.join(',') || '未标'} | ${w.stem.slice(0, 70)}`
+    )
+    .join('\n');
+
+  return callDeepSeekChat(
+    [
+      {
+        role: 'system',
+        content: '你是考研英语与六级备考数据诊断教练。请根据考生真实错题统计输出直击要害、可直接执行的精简复盘诊断报告（Markdown 格式，400字以内）。',
+      },
+      {
+        role: 'user',
+        content: `【累计交卷次数】：${totalAttempts}\n【客观题综合正确率】：${accuracy}%\n【错因标签频次】：\n${tagLines}\n【近期典型错题样本】：\n${wrongLines}\n\n请输出：1. 核心失分病灶诊断；2. 针对最突出 2 类错因的下周每日 30 分钟纠偏动作；3. 一句简短考前打气。`,
+      },
+    ],
+    { useReasoner: false, temperature: 0.35 }
+  );
 }

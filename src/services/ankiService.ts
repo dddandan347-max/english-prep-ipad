@@ -113,6 +113,26 @@ const ANKI_CARD_CSS = `
 `;
 
 export function buildAnkiHtmlPair(item: AnkiQueueItem): { frontHtml: string; backHtml: string } {
+  if (item.kind === 'cloze_sentence') {
+    const rawCloze = item.clozeText || item.contextSentence || '';
+    const masked = rawCloze.replace(/\{\{c\d+::([^}]+)\}\}/g, '<span style="display:inline-block;min-width:64px;border-bottom:2px solid #2563eb;color:#2563eb;font-weight:700;padding:0 4px;">[ ____ ]</span>');
+    const revealed = rawCloze.replace(/\{\{c\d+::([^}]+)\}\}/g, '<mark style="background:#fef08a;padding:1px 5px;border-radius:4px;font-weight:800;">$1</mark>');
+    const frontHtml = `
+<div class="ep-badge">🧩 真题语境挖空卡 · ${escapeHtml(item.sourceLabel)}</div>
+<div class="ep-sentence">${masked}</div>
+${item.lemma ? `<div style="margin-top:8px;font-size:13px;color:#6b7280;">提示词根/原型线索：${escapeHtml(item.lemma.slice(0, 2))}***</div>` : ''}
+`.trim();
+    const backHtml = `
+<div class="ep-sec">
+  <div class="ep-sec-title">🎯 还原真题原句</div>
+  <div class="ep-sentence">${revealed}</div>
+  ${item.contextMeaning ? `<div class="ep-ctx-meaning" style="margin-top:6px;">${escapeHtml(item.word || item.lemma || '')} → ${escapeHtml(item.contextMeaning)}</div>` : ''}
+  ${item.sentenceTranslation ? `<div style="margin-top:6px;font-size:14px;color:#4b5563;">译：${escapeHtml(item.sentenceTranslation)}</div>` : ''}
+</div>
+`.trim();
+    return { frontHtml, backHtml };
+  }
+
   if (item.kind === 'synonym_pair') {
     const frontHtml = `
 <div class="ep-badge">🔄 考研/六级同义替换卡 · ${escapeHtml(item.sourceLabel)}</div>
@@ -203,14 +223,17 @@ export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promi
     : item.deckName || 'Default';
   const noteType = (settings.ankiNoteType || 'Basic').trim() || 'Basic';
 
+  const frontKey = `fld${(settings.ankiFldFront || 'Front').trim() || 'Front'}`;
+  const backKey = `fld${(settings.ankiFldBack || 'Back').trim() || 'Back'}`;
+
   const pairs: [string, string][] = [];
   if (settings.ankiProfileName.trim()) {
     pairs.push(['profile', settings.ankiProfileName.trim()]);
   }
   pairs.push(['type', noteType]);
   pairs.push(['deck', targetDeck]);
-  pairs.push(['fldFront', inlineStyledFront]);
-  pairs.push(['fldBack', backHtml]);
+  pairs.push([frontKey, inlineStyledFront]);
+  pairs.push([backKey, backHtml]);
   if (tagsStr) {
     pairs.push(['tags', tagsStr]);
   }
@@ -247,6 +270,36 @@ async function computeAnkiFieldChecksum(html: string): Promise<number> {
   return hash;
 }
 
+/** #64 Smart lemma dedup when adding vocabulary flashcards */
+export async function upsertVocabAnkiCard(item: AnkiQueueItem): Promise<{ merged: boolean; finalItem: AnkiQueueItem }> {
+  const lemmaKey = (item.lemma || item.word || '').toLowerCase().trim();
+  if (item.kind === 'vocab_context' && lemmaKey) {
+    const existingAll = await db.ankiQueue.toArray();
+    const match = existingAll.find(
+      (x) => x.kind === 'vocab_context' && (x.lemma || x.word || '').toLowerCase().trim() === lemmaKey
+    );
+    if (match) {
+      const mergedTags = Array.from(new Set([...(match.tags || []), ...(item.tags || [])]));
+      const extraBlock = item.contextSentence && item.contextSentence !== match.contextSentence
+        ? `<div class="ep-example-row"><b>[${escapeHtml(item.sourceLabel)}]</b> ${escapeHtml(item.contextSentence)}${item.contextMeaning ? ` (${escapeHtml(item.contextMeaning)})` : ''}</div>`
+        : '';
+      const updated: AnkiQueueItem = {
+        ...match,
+        tags: mergedTags,
+        exportedToAnki: false,
+        pastExamExamplesHtml: `${match.pastExamExamplesHtml || ''}${extraBlock}`,
+        dictMeanings: match.dictMeanings || item.dictMeanings,
+        polysemyNote: match.polysemyNote || item.polysemyNote,
+        isPolysemy: Boolean(match.isPolysemy || item.isPolysemy),
+      };
+      await db.ankiQueue.put(updated);
+      return { merged: true, finalItem: updated };
+    }
+  }
+  await db.ankiQueue.put(item);
+  return { merged: false, finalItem: item };
+}
+
 export async function exportSingleCardApkg(item: AnkiQueueItem): Promise<{ count: number; filename: string }> {
   return exportBatchApkg([item]);
 }
@@ -254,8 +307,12 @@ export async function exportSingleCardApkg(item: AnkiQueueItem): Promise<{ count
 /**
  * Channel 2: Pure client-side `.apkg` SQLite + ZIP package generator (`sql.js` + `jszip`)
  * Imports all selected cards into AnkiMobile or Anki Desktop in ONE tap!
+ * #62 Optionally embeds Edge Neural TTS MP3 files into Anki `media`.
  */
-export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: number; filename: string }> {
+export async function exportBatchApkg(
+  items: AnkiQueueItem[],
+  options?: { includeAudio?: boolean }
+): Promise<{ count: number; filename: string }> {
   if (items.length === 0) {
     throw new Error('当前待导出卡片篮为空');
   }
@@ -336,9 +393,17 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
   `);
 
   const MODEL_ID = 1709908801000;
+  // Deterministic 13-digit deck ID per deck name so separate .apkg exports never collide on did
+  const stableDeckId = (name: string): number => {
+    let h = 2166136261;
+    for (let i = 0; i < name.length; i++) {
+      h ^= name.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return 1700000000000 + (h >>> 0);
+  };
   // Map unique deck names AND every parent prefix (e.g. "考研英语一" before "考研英语一::阅读词汇")
   const deckMap: Record<string, { id: number; name: string }> = {};
-  let deckSeq = 1709910001000;
   const ensureDeckHierarchy = (fullDeckName: string) => {
     const parts = fullDeckName
       .split('::')
@@ -351,7 +416,7 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
       if (accum === 'Default') {
         deckMap[accum] = { id: 1, name: 'Default' };
       } else if (!deckMap[accum]) {
-        deckMap[accum] = { id: deckSeq++, name: accum };
+        deckMap[accum] = { id: stableDeckId(accum), name: accum };
       }
     }
     return deckMap[parts.join('::')].id;
@@ -495,12 +560,47 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
     `INSERT INTO cards VALUES (?, ?, ?, 0, ?, -1, 0, 0, ?, 0, 0, 0, 0, 0, 0, 0, 0, '')`
   );
 
+  const mediaFiles: { idx: string; filename: string; data: Uint8Array }[] = [];
+  const mediaManifest: Record<string, string> = {};
+  const settingsForAudio = options?.includeAudio ? await getAppSettings() : null;
+
   for (let idx = 0; idx < items.length; idx++) {
     const item = items[idx];
     const noteId = nowMs + idx * 2;
     const cardId = nowMs + idx * 2 + 1;
     const guid = `ep_${nowMs.toString(36)}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
-    const { frontHtml, backHtml } = buildAnkiHtmlPair(item);
+    let { frontHtml, backHtml } = buildAnkiHtmlPair(item);
+
+    // #62 Best-effort fetch Edge Neural TTS MP3 and embed in .apkg media
+    if (options?.includeAudio && settingsForAudio && mediaFiles.length < 60) {
+      const spokenText = (item.word || item.lemma || item.sentence || '').trim();
+      if (spokenText && /[A-Za-z]{2,}/.test(spokenText)) {
+        try {
+          const voice =
+            settingsForAudio.ttsVoice && settingsForAudio.ttsVoice !== 'auto'
+              ? settingsForAudio.ttsVoice
+              : settingsForAudio.pronunciationAccent === 'uk'
+              ? 'en-GB-SoniaNeural'
+              : 'en-US-JennyNeural';
+          const resp = await fetch(
+            `./api/tts?voice=${encodeURIComponent(voice)}&rate=%2B0%25&text=${encodeURIComponent(spokenText.slice(0, 260))}`
+          );
+          if (resp.ok) {
+            const buf = new Uint8Array(await resp.arrayBuffer());
+            if (buf.byteLength > 200) {
+              const mediaIdx = String(mediaFiles.length);
+              const audioName = `ep_${nowSec}_${idx}.mp3`;
+              mediaFiles.push({ idx: mediaIdx, filename: audioName, data: buf });
+              mediaManifest[mediaIdx] = audioName;
+              frontHtml = `${frontHtml}<div style="margin-top:6px;">[sound:${audioName}]</div>`;
+            }
+          }
+        } catch {
+          // Offline fallback: skip audio without aborting .apkg generation
+        }
+      }
+    }
+
     const keyField = item.lemma || item.sentence?.slice(0, 40) || item.id;
     const flds = [frontHtml, backHtml, keyField].join('\x1f');
     const cleanTags = item.tags.map((t) => t.trim().replace(/\s+/g, '_')).filter(Boolean);
@@ -529,7 +629,10 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
 
   const zip = new JSZip();
   zip.file('collection.anki2', binaryDb);
-  zip.file('media', '{}');
+  zip.file('media', JSON.stringify(mediaManifest));
+  for (const mf of mediaFiles) {
+    zip.file(mf.idx, mf.data);
+  }
 
   const dateTag = new Date().toISOString().slice(0, 10);
   const filename = `EngPrep_Anki_${dateTag}_${items.length}cards.apkg`;
@@ -539,4 +642,39 @@ export async function exportBatchApkg(items: AnkiQueueItem[]): Promise<{ count: 
 
   await db.ankiQueue.bulkPut(items.map((it) => ({ ...it, exportedToAnki: true })));
   return { count: items.length, filename };
+}
+
+/** #69 Export flashcard queue as TSV (for desktop Anki/Excel) or Obsidian Markdown */
+export async function exportAnkiTextDeck(
+  items: AnkiQueueItem[],
+  format: 'tsv' | 'obsidian_md'
+): Promise<string> {
+  const dateTag = new Date().toISOString().slice(0, 10);
+  if (format === 'tsv') {
+    const cleanCell = (s: string) => s.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const lines = items.map((it) => {
+      const { frontHtml, backHtml } = buildAnkiHtmlPair(it);
+      const tags = it.tags.map((t) => t.replace(/\s+/g, '_')).join(' ');
+      return `${cleanCell(frontHtml)}\t${cleanCell(backHtml)}\t${tags}`;
+    });
+    const filename = `EngPrep_Cards_${dateTag}.tsv`;
+    await shareOrDownloadFile(new Blob([lines.join('\n')], { type: 'text/tab-separated-values;charset=utf-8' }), filename, 'text/tab-separated-values');
+    return filename;
+  }
+
+  const mdLines: string[] = [`# 研六精读 Anki 记忆卡 (${dateTag})`, ''];
+  for (const it of items) {
+    const title = it.word || it.lemma || it.sentence?.slice(0, 50) || it.questionStem?.slice(0, 50) || '卡片';
+    mdLines.push(`## ${title}`);
+    mdLines.push(`- 来源：${it.sourceLabel} · 牌组：\`${it.deckName}\``);
+    if (it.contextSentence) mdLines.push(`- 真题原句：${it.contextSentence}`);
+    if (it.contextMeaning) mdLines.push(`- 语境释义：**${it.contextMeaning}**`);
+    if (it.mainTrunk) mdLines.push(`- 句子主干：${it.mainTrunk}`);
+    if (it.translation) mdLines.push(`- 精译：${it.translation}`);
+    if (it.clozeText) mdLines.push(`- 挖空：${it.clozeText}`);
+    mdLines.push('');
+  }
+  const filename = `EngPrep_Obsidian_${dateTag}.md`;
+  await shareOrDownloadFile(new Blob([mdLines.join('\n')], { type: 'text/markdown;charset=utf-8' }), filename, 'text/markdown');
+  return filename;
 }

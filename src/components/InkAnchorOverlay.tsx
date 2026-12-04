@@ -8,11 +8,17 @@ export interface ActiveInkConfig {
   tool: InkToolType;
   color: string;
   size: number;
+  thinning?: number;              // 0..0.85 Apple Pencil pressure sensitivity
   allowTouchOrMouseDraw: boolean; // False by default on iPad: Apple Pencil = draw, Finger = scroll/tap
   scribbleToErase: boolean;       // Zig-zag scribble 3+ times over ink to erase (Apple Notes style)
   showExamLayer: boolean;
   showReviewLayer: boolean;
 }
+
+export type InkHistoryAction =
+  | { kind: 'add'; strokes: InkStroke[] }
+  | { kind: 'delete'; strokes: InkStroke[] }
+  | { kind: 'update'; before: InkStroke[]; after: InkStroke[] };
 
 // Track recent Apple Pencil activity globally so stray synthetic click events
 // after a stylus stroke never accidentally tap words or select options.
@@ -36,6 +42,8 @@ interface InkAnchorOverlayProps {
   inkConfig: ActiveInkConfig;
   strokes: InkStroke[];
   onScribbleErased?: (count: number) => void;
+  onInkHistoryPush?: (action: InkHistoryAction) => void;
+  onPencilToggleTool?: () => void;
   className?: string;
   children: React.ReactNode;
 }
@@ -169,13 +177,28 @@ function getSvgPathFromStroke(points: number[][]): string {
   return d.join(' ');
 }
 
-function renderStrokePath(
+function pointInPolygon(px: number, py: number, poly: InkPoint[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const xi = poly[i].x;
+    const yi = poly[i].y;
+    const xj = poly[j].x;
+    const yj = poly[j].y;
+    const intersect =
+      yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+    if (intersect) inside = !inside;
+  }
+  return inside;
+}
+
+export function renderStrokePath(
   points: InkPoint[],
   width: number,
   height: number,
   tool: InkToolType,
   size: number,
-  isStraightLine?: boolean
+  isStraightLine?: boolean,
+  thinning = 0.45
 ): {
   pathD?: string;
   lineCoords?: { x1: number; y1: number; x2: number; y2: number; strokeWidth: number };
@@ -190,7 +213,7 @@ function renderStrokePath(
         x1: first.x * width,
         y1: first.y * height,
         x2: last.x * width,
-        y2: first.y * height,
+        y2: last.y * height,
         strokeWidth: tool === 'highlighter' ? size * 3.4 : size,
       },
     };
@@ -199,7 +222,7 @@ function renderStrokePath(
   const pixelPts = points.map((p) => [p.x * width, p.y * height, p.pressure]);
   const outline = getStroke(pixelPts, {
     size: tool === 'highlighter' ? size * 3.2 : size,
-    thinning: tool === 'highlighter' ? 0.05 : 0.45,
+    thinning: tool === 'highlighter' ? 0.05 : thinning,
     smoothing: 0.55,
     streamline: 0.5,
     simulatePressure: false,
@@ -212,7 +235,9 @@ const StaticStrokesSvg = memo<{
   strokes: InkStroke[];
   width: number;
   height: number;
-}>(({ strokes, width, height }) => {
+  thinning: number;
+  selectedIds?: Set<string>;
+}>(({ strokes, width, height, thinning, selectedIds }) => {
   return (
     <svg
       width={width}
@@ -221,8 +246,9 @@ const StaticStrokesSvg = memo<{
       className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible"
     >
       {strokes.map((s) => {
-        const r = renderStrokePath(s.points, width, height, s.tool, s.size, s.isStraightLine);
+        const r = renderStrokePath(s.points, width, height, s.tool, s.size, s.isStraightLine, thinning);
         const opacity = s.tool === 'highlighter' ? 0.34 : 0.92;
+        const isSel = selectedIds?.has(s.id);
         if (r.lineCoords) {
           return (
             <line
@@ -232,7 +258,7 @@ const StaticStrokesSvg = memo<{
               x2={r.lineCoords.x2}
               y2={r.lineCoords.y2}
               stroke={s.color}
-              strokeWidth={r.lineCoords.strokeWidth}
+              strokeWidth={isSel ? r.lineCoords.strokeWidth + 2 : r.lineCoords.strokeWidth}
               strokeLinecap="round"
               opacity={opacity}
               style={s.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
@@ -245,6 +271,8 @@ const StaticStrokesSvg = memo<{
             key={s.id}
             d={r.pathD}
             fill={s.color}
+            stroke={isSel ? '#2563eb' : undefined}
+            strokeWidth={isSel ? 1.5 : undefined}
             opacity={opacity}
             style={s.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
           />
@@ -265,15 +293,43 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
   inkConfig,
   strokes,
   onScribbleErased,
+  onInkHistoryPush,
+  onPencilToggleTool,
   className = '',
   children,
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [livePoints, setLivePoints] = useState<InkPoint[] | null>(null);
+  const [liveStraight, setLiveStraight] = useState<boolean>(false);
   const livePointsRef = useRef<InkPoint[] | null>(null);
+  const liveStraightRef = useRef<boolean>(false);
+  const holdTimerRef = useRef<number | null>(null);
   const [boxSize, setBoxSize] = useState<{ w: number; h: number }>({ w: 600, h: 400 });
   const activePointerId = useRef<number | null>(null);
+  const erasedInDragRef = useRef<InkStroke[]>([]);
   const lastErasedIdsRef = useRef<Set<string>>(new Set());
+
+  // Lasso selection state
+  const [lassoSelectedIds, setLassoSelectedIds] = useState<Set<string>>(new Set());
+  const [lassoDragDelta, setLassoDragDelta] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
+  const lassoDragStartRef = useRef<{ nx: number; ny: number } | null>(null);
+  const thinning = inkConfig.thinning ?? 0.45;
+
+  const clearHoldTimer = () => {
+    if (holdTimerRef.current !== null) {
+      window.clearTimeout(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearHoldTimer(), []);
+
+  useEffect(() => {
+    if (inkConfig.tool !== 'lasso' && lassoSelectedIds.size > 0) {
+      setLassoSelectedIds(new Set());
+      setLassoDragDelta({ dx: 0, dy: 0 });
+    }
+  }, [inkConfig.tool, lassoSelectedIds.size]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -350,7 +406,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
 
   const eraseAtNormalizedPoint = useCallback(
     async (nx: number, ny: number) => {
-      const hitIds: string[] = [];
+      const hitStrokes: InkStroke[] = [];
       for (const s of strokes) {
         if (s.layer !== currentLayer) continue;
         if (lastErasedIdsRef.current.has(s.id)) continue;
@@ -358,21 +414,49 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
           const dx = (pt.x - nx) * boxSize.w;
           const dy = (pt.y - ny) * boxSize.h;
           if (Math.hypot(dx, dy) < 20) {
-            hitIds.push(s.id);
+            hitStrokes.push(s);
             lastErasedIdsRef.current.add(s.id);
             break;
           }
         }
       }
-      if (hitIds.length > 0) {
-        await db.inkStrokes.bulkDelete(hitIds);
+      if (hitStrokes.length > 0) {
+        erasedInDragRef.current.push(...hitStrokes);
+        await db.inkStrokes.bulkDelete(hitStrokes.map((s) => s.id));
       }
     },
     [strokes, currentLayer, boxSize.w, boxSize.h]
   );
 
+  const lassoBBox = React.useMemo(() => {
+    if (lassoSelectedIds.size === 0) return null;
+    let minX = 1;
+    let minY = 1;
+    let maxX = 0;
+    let maxY = 0;
+    let count = 0;
+    for (const s of strokes) {
+      if (!lassoSelectedIds.has(s.id)) continue;
+      count++;
+      for (const p of s.points) {
+        if (p.x < minX) minX = p.x;
+        if (p.y < minY) minY = p.y;
+        if (p.x > maxX) maxX = p.x;
+        if (p.y > maxY) maxY = p.y;
+      }
+    }
+    if (count === 0) return null;
+    return { minX, minY, maxX, maxY };
+  }, [lassoSelectedIds, strokes]);
+
   const handlePointerDownCapture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
+      if (e.pointerType === 'pen' && e.button === 2 && onPencilToggleTool) {
+        e.preventDefault();
+        e.stopPropagation();
+        onPencilToggleTool();
+        return;
+      }
       if (!shouldInterceptPointer(e)) return;
       const el = containerRef.current;
       if (!el) return;
@@ -390,11 +474,32 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       }
       activePointerId.current = e.pointerId;
       lastErasedIdsRef.current.clear();
+      erasedInDragRef.current = [];
+      liveStraightRef.current = false;
+      setLiveStraight(false);
 
       const rect = el.getBoundingClientRect();
       const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
       const pressure = e.pointerType === 'pen' ? Math.max(0.15, e.pressure || 0.5) : 0.5;
+
+      // If lasso selection exists and pointer starts inside bbox, drag-move selection
+      if (
+        inkConfig.tool === 'lasso' &&
+        lassoBBox &&
+        nx >= lassoBBox.minX - 0.02 &&
+        nx <= lassoBBox.maxX + 0.02 &&
+        ny >= lassoBBox.minY - 0.02 &&
+        ny <= lassoBBox.maxY + 0.02
+      ) {
+        lassoDragStartRef.current = { nx, ny };
+        setLassoDragDelta({ dx: 0, dy: 0 });
+        return;
+      }
+
+      if (inkConfig.tool === 'lasso' && lassoSelectedIds.size > 0) {
+        setLassoSelectedIds(new Set());
+      }
 
       if (inkConfig.tool === 'eraser' || e.button === 5) {
         void eraseAtNormalizedPoint(nx, ny);
@@ -407,7 +512,14 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       livePointsRef.current = initPts;
       setLivePoints(initPts);
     },
-    [shouldInterceptPointer, inkConfig.tool, eraseAtNormalizedPoint]
+    [
+      shouldInterceptPointer,
+      inkConfig.tool,
+      eraseAtNormalizedPoint,
+      lassoBBox,
+      lassoSelectedIds.size,
+      onPencilToggleTool,
+    ]
   );
 
   const handlePointerMove = useCallback(
@@ -428,6 +540,14 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
       const pressure = e.pointerType === 'pen' ? Math.max(0.15, e.pressure || 0.5) : 0.5;
 
+      if (lassoDragStartRef.current) {
+        setLassoDragDelta({
+          dx: nx - lassoDragStartRef.current.nx,
+          dy: ny - lassoDragStartRef.current.ny,
+        });
+        return;
+      }
+
       if (inkConfig.tool === 'eraser' || e.buttons === 32) {
         void eraseAtNormalizedPoint(nx, ny);
         return;
@@ -437,14 +557,51 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       const next = [...prev, { x: nx, y: ny, pressure }];
       livePointsRef.current = next;
       setLivePoints(next);
+
+      if (inkConfig.tool === 'pen' || inkConfig.tool === 'highlighter') {
+        clearHoldTimer();
+        if (liveStraightRef.current && next.length >= 2) {
+          const first = next[0];
+          const snapEnd =
+            Math.abs(ny - first.y) * boxSize.h < 14
+              ? { x: nx, y: first.y, pressure: 0.5 }
+              : { x: nx, y: ny, pressure: 0.5 };
+          const snapped = [first, snapEnd];
+          livePointsRef.current = snapped;
+          setLivePoints(snapped);
+          return;
+        }
+        if (next.length >= 5) {
+          const first = next[0];
+          const distPx = Math.hypot((nx - first.x) * boxSize.w, (ny - first.y) * boxSize.h);
+          if (distPx >= 28) {
+            holdTimerRef.current = window.setTimeout(() => {
+              const cur = livePointsRef.current;
+              if (!cur || cur.length < 2) return;
+              const start = cur[0];
+              const end = cur[cur.length - 1];
+              const dyPx = Math.abs(end.y - start.y) * boxSize.h;
+              const straight = [
+                { ...start, pressure: 0.5 },
+                { x: end.x, y: dyPx < 14 ? start.y : end.y, pressure: 0.5 },
+              ];
+              liveStraightRef.current = true;
+              setLiveStraight(true);
+              livePointsRef.current = straight;
+              setLivePoints(straight);
+            }, 420);
+          }
+        }
+      }
     },
-    [inkConfig.tool, eraseAtNormalizedPoint]
+    [inkConfig.tool, eraseAtNormalizedPoint, boxSize.w, boxSize.h]
   );
 
   const finishPointerStroke = useCallback(
     async (e: React.PointerEvent<HTMLDivElement>) => {
       if (activePointerId.current !== e.pointerId) return;
       activePointerId.current = null;
+      clearHoldTimer();
 
       if (e.pointerType === 'pen') {
         markStylusActive();
@@ -459,11 +616,61 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         }
       }
 
+      // Finish lasso move
+      if (lassoDragStartRef.current) {
+        const start = lassoDragStartRef.current;
+        lassoDragStartRef.current = null;
+        const rect = el?.getBoundingClientRect();
+        const nx = rect ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : start.nx;
+        const ny = rect ? Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)) : start.ny;
+        const dx = nx - start.nx;
+        const dy = ny - start.ny;
+        setLassoDragDelta({ dx: 0, dy: 0 });
+        if (Math.hypot(dx * boxSize.w, dy * boxSize.h) >= 4) {
+          const before = strokes.filter((s) => lassoSelectedIds.has(s.id));
+          const after = before.map((s) => ({
+            ...s,
+            points: s.points.map((p) => ({
+              ...p,
+              x: Math.max(0, Math.min(1, p.x + dx)),
+              y: Math.max(0, Math.min(1, p.y + dy)),
+            })),
+          }));
+          if (after.length > 0) {
+            await db.inkStrokes.bulkPut(after);
+            onInkHistoryPush?.({ kind: 'update', before, after });
+          }
+        }
+        return;
+      }
+
+      // Finish eraser drag
+      if (erasedInDragRef.current.length > 0) {
+        onInkHistoryPush?.({ kind: 'delete', strokes: [...erasedInDragRef.current] });
+        erasedInDragRef.current = [];
+      }
+
       const pts = livePointsRef.current;
+      const wasHoldStraight = liveStraightRef.current;
       livePointsRef.current = null;
+      liveStraightRef.current = false;
       setLivePoints(null);
+      setLiveStraight(false);
 
       if (!pts || pts.length < 2) {
+        return;
+      }
+
+      // Finish lasso selection polygon
+      if (inkConfig.tool === 'lasso') {
+        const picked = new Set<string>();
+        for (const s of strokes) {
+          if (s.layer !== currentLayer) continue;
+          if (s.points.some((p) => pointInPolygon(p.x, p.y, pts))) {
+            picked.add(s.id);
+          }
+        }
+        setLassoSelectedIds(picked);
         return;
       }
 
@@ -477,15 +684,19 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
           boxSize.h
         );
         if (erasedIds.length > 0) {
+          const erasedObjs = strokes.filter((s) => erasedIds.includes(s.id));
           await db.inkStrokes.bulkDelete(erasedIds);
+          if (erasedObjs.length > 0) {
+            onInkHistoryPush?.({ kind: 'delete', strokes: erasedObjs });
+          }
           onScribbleErased?.(erasedIds.length);
           return;
         }
       }
 
-      let isStraightLine = false;
+      let isStraightLine = wasHoldStraight;
       let finalPoints = pts;
-      if (inkConfig.tool === 'highlighter' && pts.length >= 3) {
+      if (!isStraightLine && inkConfig.tool === 'highlighter' && pts.length >= 3) {
         const first = pts[0];
         const last = pts[pts.length - 1];
         const dxPx = Math.abs(last.x - first.x) * boxSize.w;
@@ -516,8 +727,21 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       };
 
       await db.inkStrokes.put(newStroke);
+      onInkHistoryPush?.({ kind: 'add', strokes: [newStroke] });
     },
-    [inkConfig, boxSize, paperId, sectionId, anchorId, round, currentLayer, strokes, onScribbleErased]
+    [
+      inkConfig,
+      boxSize,
+      paperId,
+      sectionId,
+      anchorId,
+      round,
+      currentLayer,
+      strokes,
+      lassoSelectedIds,
+      onScribbleErased,
+      onInkHistoryPush,
+    ]
   );
 
   const visibleStrokes = React.useMemo(
@@ -531,13 +755,31 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
   );
 
   const liveRendered =
-    livePoints && livePoints.length >= 2
-      ? renderStrokePath(livePoints, boxSize.w, boxSize.h, inkConfig.tool, inkConfig.size)
+    livePoints && livePoints.length >= 2 && inkConfig.tool !== 'lasso'
+      ? renderStrokePath(
+          livePoints,
+          boxSize.w,
+          boxSize.h,
+          inkConfig.tool,
+          inkConfig.size,
+          liveStraight,
+          thinning
+        )
+      : null;
+
+  const lassoLoopPath =
+    livePoints && livePoints.length >= 2 && inkConfig.tool === 'lasso'
+      ? livePoints
+          .map((p, i) => `${i === 0 ? 'M' : 'L'} ${(p.x * boxSize.w).toFixed(1)} ${(p.y * boxSize.h).toFixed(1)}`)
+          .join(' ')
       : null;
 
   return (
     <div
       ref={containerRef}
+      onContextMenu={(e) => {
+        if (inkConfig.enabled && onPencilToggleTool) e.preventDefault();
+      }}
       onPointerDownCapture={handlePointerDownCapture}
       onPointerMove={handlePointerMove}
       onPointerUp={finishPointerStroke}
@@ -551,21 +793,106 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
     >
       {children}
 
-      <StaticStrokesSvg strokes={visibleStrokes} width={boxSize.w} height={boxSize.h} />
+      <StaticStrokesSvg
+        strokes={visibleStrokes}
+        width={boxSize.w}
+        height={boxSize.h}
+        thinning={thinning}
+        selectedIds={lassoSelectedIds}
+      />
 
-      {liveRendered?.pathD && (
+      {liveRendered && (
         <svg
           width={boxSize.w}
           height={boxSize.h}
           viewBox={`0 0 ${boxSize.w} ${boxSize.h}`}
           className="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
         >
+          {liveRendered.lineCoords ? (
+            <line
+              x1={liveRendered.lineCoords.x1}
+              y1={liveRendered.lineCoords.y1}
+              x2={liveRendered.lineCoords.x2}
+              y2={liveRendered.lineCoords.y2}
+              stroke={inkConfig.color}
+              strokeWidth={liveRendered.lineCoords.strokeWidth}
+              strokeLinecap="round"
+              opacity={inkConfig.tool === 'highlighter' ? 0.34 : 0.92}
+              style={inkConfig.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
+            />
+          ) : liveRendered.pathD ? (
+            <path
+              d={liveRendered.pathD}
+              fill={inkConfig.color}
+              opacity={inkConfig.tool === 'highlighter' ? 0.34 : 0.92}
+              style={inkConfig.tool === 'highlighter' ? { mixBlendMode: 'multiply' } : undefined}
+            />
+          ) : null}
+        </svg>
+      )}
+
+      {lassoLoopPath && (
+        <svg
+          width={boxSize.w}
+          height={boxSize.h}
+          viewBox={`0 0 ${boxSize.w} ${boxSize.h}`}
+          className="pointer-events-none absolute inset-0 z-30 h-full w-full overflow-visible"
+        >
           <path
-            d={liveRendered.pathD}
-            fill={inkConfig.color}
-            opacity={inkConfig.tool === 'highlighter' ? 0.34 : 0.92}
+            d={lassoLoopPath}
+            fill="rgba(37,99,235,0.08)"
+            stroke="#2563eb"
+            strokeWidth={2}
+            strokeDasharray="6 4"
           />
         </svg>
+      )}
+
+      {lassoBBox && (
+        <div
+          style={{
+            left: `${(lassoBBox.minX + lassoDragDelta.dx) * 100}%`,
+            top: `${(lassoBBox.minY + lassoDragDelta.dy) * 100}%`,
+            width: `${Math.max(4, (lassoBBox.maxX - lassoBBox.minX) * 100)}%`,
+            height: `${Math.max(4, (lassoBBox.maxY - lassoBBox.minY) * 100)}%`,
+          }}
+          className="pointer-events-none absolute z-30 rounded-lg border-2 border-dashed border-blue-600 bg-blue-500/[0.06]"
+        >
+          <div className="pointer-events-auto -top-8 left-0 absolute flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 text-[11px] font-semibold shadow-md whitespace-nowrap">
+            <span className="text-[var(--text-secondary)] px-1">已选 {lassoSelectedIds.size} 笔(可框内拖动)</span>
+            <button
+              type="button"
+              onClick={async () => {
+                const before = strokes.filter((s) => lassoSelectedIds.has(s.id));
+                const after = before.map((s) => ({ ...s, color: '#dc2626' }));
+                await db.inkStrokes.bulkPut(after);
+                onInkHistoryPush?.({ kind: 'update', before, after });
+              }}
+              className="rounded px-1.5 py-0.5 text-rose-600 hover:bg-rose-500/10"
+            >
+              改红
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                const before = strokes.filter((s) => lassoSelectedIds.has(s.id));
+                await db.inkStrokes.bulkDelete(before.map((s) => s.id));
+                onInkHistoryPush?.({ kind: 'delete', strokes: before });
+                setLassoSelectedIds(new Set());
+              }}
+              className="rounded px-1.5 py-0.5 text-rose-700 hover:bg-rose-500/15"
+            >
+              删
+            </button>
+            <button
+              type="button"
+              onClick={() => setLassoSelectedIds(new Set())}
+              className="rounded px-1 py-0.5 text-[var(--text-secondary)] hover:bg-stone-500/15"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

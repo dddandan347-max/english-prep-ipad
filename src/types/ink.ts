@@ -1,4 +1,4 @@
-export type InkToolType = 'pen' | 'highlighter' | 'eraser';
+export type InkToolType = 'pen' | 'highlighter' | 'eraser' | 'lasso';
 
 export type InkLayerRole = 'exam' | 'review'; // 做题黑蓝荧光图层 vs 批改红笔复盘图层
 

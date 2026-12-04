@@ -8,3 +8,4 @@ sidestore-tools/
 .env
 .env.local
 .cache/
+.backups/

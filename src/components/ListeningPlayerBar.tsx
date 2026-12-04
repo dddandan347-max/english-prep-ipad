@@ -10,6 +10,9 @@ import {
   CheckCircle2,
   Sparkles,
   AlertCircle,
+  RotateCcw,
+  RotateCw,
+  PenLine,
 } from 'lucide-react';
 import { db } from '@/db/database';
 import type { ListeningSegment } from '@/types/exam';
@@ -29,7 +32,7 @@ function normalizeRawGithubUrl(url: string): string {
 }
 
 function buildProxiedAudioUrl(primaryUrl: string, fallbackUrl?: string): string {
-  if (!primaryUrl || primaryUrl.endsWith('.m3u8') || primaryUrl.startsWith('data:')) {
+  if (!primaryUrl || primaryUrl.startsWith('data:')) {
     return primaryUrl;
   }
   const normalizedPrimary = normalizeRawGithubUrl(primaryUrl);
@@ -38,6 +41,16 @@ function buildProxiedAudioUrl(primaryUrl: string, fallbackUrl?: string): string 
     params.set('fallback', normalizeRawGithubUrl(fallbackUrl));
   }
   return `./api/cet6-audio?${params.toString()}`;
+}
+
+function extractDictationTarget(text: string): { masked: string; answer: string } | null {
+  const words = text.match(/\b[a-zA-Z]{5,}\b/g);
+  if (!words || words.length === 0) return null;
+  const pick = words[Math.min(words.length - 1, Math.floor(words.length / 2))];
+  return {
+    masked: text.replace(new RegExp(`\\b${pick}\\b`), '______'),
+    answer: pick,
+  };
 }
 
 export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
@@ -61,6 +74,9 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   const [preferHq, setPreferHq] = useState(true);
   const [proxyFailed, setProxyFailed] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [subOffsetSec, setSubOffsetSec] = useState(0);
+  const [dictationMode, setDictationMode] = useState(false);
+  const [dictInputs, setDictInputs] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setPlaying(false);
@@ -70,6 +86,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     setProxyFailed(false);
     setLoadError(null);
     setCachedSrc(null);
+    setSubOffsetSec(0);
     void db.cachedAudios.get(sectionId).then((rec) => {
       if (rec?.base64DataUrl) setCachedSrc(rec.base64DataUrl);
     });
@@ -83,12 +100,22 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   const effectiveSrc = useMemo(() => {
     if (cachedSrc) return cachedSrc;
     if (!activeRemoteUrl) return '';
-    if (activeRemoteUrl.endsWith('.m3u8') || proxyFailed) {
-      return activeRemoteUrl;
-    }
+    if (proxyFailed) return activeRemoteUrl;
     const fallback = activeRemoteUrl === hqAudioUrl ? audioUrl : undefined;
     return buildProxiedAudioUrl(activeRemoteUrl, fallback);
   }, [cachedSrc, activeRemoteUrl, hqAudioUrl, audioUrl, proxyFailed]);
+
+  const applyPitchPreserveRate = (el: HTMLAudioElement, nextRate: number) => {
+    el.playbackRate = nextRate;
+    const mediaEl = el as HTMLAudioElement & {
+      preservesPitch?: boolean;
+      mozPreservesPitch?: boolean;
+      webkitPreservesPitch?: boolean;
+    };
+    mediaEl.preservesPitch = true;
+    mediaEl.mozPreservesPitch = true;
+    mediaEl.webkitPreservesPitch = true;
+  };
 
   useEffect(() => {
     const el = audioRef.current;
@@ -130,20 +157,44 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     }
 
     el.src = effectiveSrc;
-    el.playbackRate = rate;
+    applyPitchPreserveRate(el, rate);
   }, [effectiveSrc]);
 
   useEffect(() => {
     if (audioRef.current) {
-      audioRef.current.playbackRate = rate;
+      applyPitchPreserveRate(audioRef.current, rate);
     }
   }, [rate]);
 
+  // Media Session API for lockscreen & AirPods controls
+  useEffect(() => {
+    if (!('mediaSession' in navigator) || !effectiveSrc) return;
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: `CET-6 真题听力 · ${sectionId}`,
+      artist: '研六精读 Pro',
+    });
+    navigator.mediaSession.setActionHandler('play', () => {
+      void audioRef.current?.play();
+      setPlaying(true);
+    });
+    navigator.mediaSession.setActionHandler('pause', () => {
+      audioRef.current?.pause();
+      setPlaying(false);
+    });
+    navigator.mediaSession.setActionHandler('seekbackward', () => seekBy(-5));
+    navigator.mediaSession.setActionHandler('seekforward', () => seekBy(5));
+  }, [effectiveSrc, sectionId]);
+
+  const seekBy = (deltaSec: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    const target = Math.max(0, Math.min(el.duration || duration || 3600, el.currentTime + deltaSec));
+    el.currentTime = target;
+    setCurrentTime(target);
+  };
+
   const handleDownloadOffline = async () => {
-    if (!activeRemoteUrl || activeRemoteUrl.endsWith('.m3u8')) {
-      alert('HLS 流媒体套题暂不支持一键离线保存，可直接使用「导入本地 MP3」');
-      return;
-    }
+    if (!activeRemoteUrl) return;
     setDownloading(true);
     setLoadError(null);
     try {
@@ -153,6 +204,9 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
             activeRemoteUrl,
             activeRemoteUrl === hqAudioUrl ? audioUrl : undefined
           );
+      if (fetchTarget.endsWith('.m3u8')) {
+        throw new Error('HLS needs proxy');
+      }
       const resp = await fetch(fetchTarget);
       if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
       const blob = await resp.blob();
@@ -208,7 +262,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       setPlaying(false);
     } else {
       try {
-        el.playbackRate = rate;
+        applyPitchPreserveRate(el, rate);
         await el.play();
         setPlaying(true);
         setLoadError(null);
@@ -220,9 +274,11 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
   };
 
   const cycleRate = () => {
-    const next = rate === 1.0 ? 1.25 : rate === 1.25 ? 1.5 : rate === 1.5 ? 0.85 : 1.0;
+    const steps = [0.75, 0.9, 1.0, 1.1, 1.25];
+    const idx = steps.indexOf(rate);
+    const next = steps[(idx + 1) % steps.length];
     setRate(next);
-    if (audioRef.current) audioRef.current.playbackRate = next;
+    if (audioRef.current) applyPitchPreserveRate(audioRef.current, next);
   };
 
   const handleTimeUpdate = () => {
@@ -232,8 +288,8 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
 
     if (loopSegId) {
       const seg = segments.find((s) => s.id === loopSegId);
-      if (seg && el.currentTime >= seg.endSec) {
-        el.currentTime = seg.startSec;
+      if (seg && el.currentTime >= seg.endSec + subOffsetSec) {
+        el.currentTime = Math.max(0, seg.startSec + subOffsetSec);
         void el.play();
       }
     }
@@ -245,8 +301,8 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       setLoopSegId((prev) => (prev === seg.id ? null : seg.id));
     }
     if (el && effectiveSrc) {
-      el.currentTime = seg.startSec;
-      el.playbackRate = rate;
+      el.currentTime = Math.max(0, seg.startSec + subOffsetSec);
+      applyPitchPreserveRate(el, rate);
       void el.play();
       setPlaying(true);
     }
@@ -258,6 +314,16 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
     return `${m}:${String(s).padStart(2, '0')}`;
   };
 
+  const anchorCues = useMemo(() => {
+    if (segments.length < 4) return [];
+    const pickIdx = [0, Math.floor(segments.length * 0.35), Math.floor(segments.length * 0.7)];
+    const labels = ['Section A', 'Section B', 'Section C'];
+    return pickIdx.map((sIdx, i) => ({
+      label: labels[i],
+      sec: Math.max(0, segments[sIdx].startSec + subOffsetSec),
+    }));
+  }, [segments, subOffsetSec]);
+
   return (
     <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
       <audio
@@ -268,12 +334,12 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
           const el = audioRef.current;
           if (!el) return;
           setDuration(el.duration || 0);
-          el.playbackRate = rate;
+          applyPitchPreserveRate(el, rate);
           setLoadError(null);
         }}
         onEnded={() => setPlaying(false)}
         onError={() => {
-          if (!proxyFailed && !cachedSrc && activeRemoteUrl && !activeRemoteUrl.endsWith('.m3u8')) {
+          if (!proxyFailed && !cachedSrc && activeRemoteUrl) {
             setProxyFailed(true);
             return;
           }
@@ -283,7 +349,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={!effectiveSrc}
@@ -293,12 +359,30 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
             {playing ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4 ml-0.5" />}
           </button>
 
+          <button
+            type="button"
+            title="后退 2 秒精听"
+            onClick={() => seekBy(-2)}
+            className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-1 text-[11px] font-semibold"
+          >
+            <RotateCcw className="h-3 w-3" /> 2s
+          </button>
+          <button
+            type="button"
+            title="前进 2 秒"
+            onClick={() => seekBy(2)}
+            className="inline-flex items-center gap-0.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-1 text-[11px] font-semibold"
+          >
+            2s <RotateCw className="h-3 w-3" />
+          </button>
+
           <span className="font-mono text-xs text-[var(--text-secondary)]">
             {fmtTime(currentTime)} / {fmtTime(duration)}
           </span>
 
           <button
             type="button"
+            title="切换倍速（保持原音调不变形）"
             onClick={cycleRate}
             className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-1 text-xs font-bold"
           >
@@ -331,7 +415,7 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
             <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
               <CheckCircle2 className="h-3.5 w-3.5" /> 已离线缓存本套音频
             </span>
-          ) : activeRemoteUrl && !activeRemoteUrl.endsWith('.m3u8') ? (
+          ) : activeRemoteUrl ? (
             <button
               type="button"
               disabled={downloading}
@@ -361,28 +445,67 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
       )}
 
       {effectiveSrc && (
-        <input
-          type="range"
-          min={0}
-          max={duration || 100}
-          value={currentTime}
-          onChange={(e) => {
-            const val = Number(e.target.value);
-            setCurrentTime(val);
-            if (audioRef.current) audioRef.current.currentTime = val;
-          }}
-          className="h-1.5 w-full accent-blue-600"
-        />
+        <div className="space-y-1">
+          {anchorCues.length > 0 && (
+            <div className="flex items-center gap-1.5 text-[10px]">
+              <span className="text-[var(--text-secondary)] font-semibold">考场定位锚点:</span>
+              {anchorCues.map((cue) => (
+                <button
+                  key={cue.label}
+                  type="button"
+                  onClick={() => {
+                    if (audioRef.current) {
+                      audioRef.current.currentTime = cue.sec;
+                      setCurrentTime(cue.sec);
+                    }
+                  }}
+                  className="rounded bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono font-semibold hover:bg-blue-500/15"
+                >
+                  {cue.label} ({fmtTime(cue.sec)})
+                </button>
+              ))}
+            </div>
+          )}
+          <input
+            type="range"
+            min={0}
+            max={duration || 100}
+            value={currentTime}
+            onChange={(e) => {
+              const val = Number(e.target.value);
+              setCurrentTime(val);
+              if (audioRef.current) audioRef.current.currentTime = val;
+            }}
+            className="h-1.5 w-full accent-blue-600"
+          />
+        </div>
       )}
 
-      {/* Review Mode: Sentence-by-sentence loop & subtitle mask */}
+      {/* Review Mode: Sentence-by-sentence loop, offset tuner, dictation & subtitle mask */}
       {isReviewMode && segments.length > 0 && (
         <div className="mt-2 space-y-2 border-t border-[var(--border-subtle)] pt-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-bold text-[var(--text-secondary)]">
-              🎧 六级精听原文（点击任意句跳转 · 点循环键无限单句磨耳朵）
+              🎧 六级精听原文（点击任意句跳转 · 点循环键磨耳朵）
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex items-center gap-1 rounded-md border border-[var(--border-subtle)] px-1.5 py-0.5 text-[10px]">
+                <span>对齐:</span>
+                <button type="button" onClick={() => setSubOffsetSec((v) => v - 1)} className="px-1 font-bold">-1s</button>
+                <span className="font-mono">{subOffsetSec >= 0 ? `+${subOffsetSec}` : subOffsetSec}s</span>
+                <button type="button" onClick={() => setSubOffsetSec((v) => v + 1)} className="px-1 font-bold">+1s</button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDictationMode((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold ${
+                  dictationMode
+                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                    : 'border-[var(--border-subtle)]'
+                }`}
+              >
+                <PenLine className="h-3 w-3" /> 听写挖空
+              </button>
               <button
                 type="button"
                 onClick={() => setShowEnSub((v) => !v)}
@@ -402,8 +525,14 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
 
           <div className="max-h-60 space-y-1.5 overflow-y-auto pr-1">
             {segments.map((seg) => {
-              const isCurrent = currentTime >= seg.startSec && currentTime < seg.endSec;
+              const adjStart = seg.startSec + subOffsetSec;
+              const adjEnd = seg.endSec + subOffsetSec;
+              const isCurrent = currentTime >= adjStart && currentTime < adjEnd;
               const isLooping = loopSegId === seg.id;
+              const dict = dictationMode ? extractDictationTarget(seg.en) : null;
+              const typed = (dictInputs[seg.id] || '').trim().toLowerCase();
+              const dictRight = dict && typed === dict.answer.toLowerCase();
+
               return (
                 <div
                   key={seg.id}
@@ -414,10 +543,36 @@ export const ListeningPlayerBar: React.FC<ListeningPlayerBarProps> = ({
                       : 'bg-[var(--bg-panel)] hover:bg-stone-500/10'
                   }`}
                 >
-                  <div className="space-y-1">
-                    <div className={showEnSub ? 'font-medium' : 'blur-xs select-none'}>
-                      {seg.en}
-                    </div>
+                  <div className="space-y-1 flex-1">
+                    {dict ? (
+                      <div className="font-medium space-y-1" onClick={(e) => e.stopPropagation()}>
+                        <div>{dict.masked}</div>
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            value={dictInputs[seg.id] || ''}
+                            onChange={(e) =>
+                              setDictInputs((prev) => ({ ...prev, [seg.id]: e.target.value }))
+                            }
+                            placeholder="听写填空词…"
+                            className="w-36 rounded border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px]"
+                          />
+                          {typed && (
+                            <span
+                              className={`text-[11px] font-bold ${
+                                dictRight ? 'text-emerald-600' : 'text-rose-600'
+                              }`}
+                            >
+                              {dictRight ? '✓ 正确' : `答案: ${dict.answer}`}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className={showEnSub ? 'font-medium' : 'blur-xs select-none'}>
+                        {seg.en}
+                      </div>
+                    )}
                     {seg.zh && (
                       <div
                         className={`text-[var(--text-secondary)] ${

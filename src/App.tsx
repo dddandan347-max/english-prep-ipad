@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { BUILTIN_PAPERS } from './data';
+import { BUILTIN_PAPERS, loadBuiltinPapersByCategory } from './data';
 import {
   db,
   DEFAULT_SETTINGS,
@@ -45,11 +45,30 @@ const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] 
   { key: 'writing', label: '大小作文' },
 ];
 
+const TOPIC_CLUSTERS: Array<{ key: string; label: string; keywords: RegExp }> = [
+  { key: 'all', label: '全部话题', keywords: /.*/ },
+  { key: 'tech', label: 'AI / 科技伦理', keywords: /ai|algorithm|robot|digital|tech|software|internet|automation|machine|cyber|computer|privacy/i },
+  { key: 'econ', label: '经济 / 商业管理', keywords: /econom|market|company|business|corporate|trade|wage|income|financial|consumer|industry|retail/i },
+  { key: 'soc', label: '社会 / 心理人文', keywords: /social|culture|psychology|psychologist|history|art|museum|media|journalis|public|community/i },
+  { key: 'edu', label: '教育 / 学术科研', keywords: /university|college|student|school|research|scientist|study|journal|academic|peer review/i },
+  { key: 'eco', label: '生态 / 能源气候', keywords: /climate|carbon|energy|environment|emission|species|forest|ocean|green|warming/i },
+  { key: 'law', label: '法律 / 政策治理', keywords: /court|legal|law|policy|government|regulation|supreme|patent|copyright|privacy/i },
+];
+
 export const App: React.FC = () => {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [activeCategory, setActiveCategory] = useState<ExamCategory>('kaoyan1');
   const [sectionFilter, setSectionFilter] = useState<'all' | SectionType>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'in_progress' | 'done'>('all');
+  const [topicFilter, setTopicFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [swUpdateAvailable, setSwUpdateAvailable] = useState(false);
+  const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [sysDark, setSysDark] = useState<boolean>(
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches
+  );
+  const [loadingCategory, setLoadingCategory] = useState(false);
+  const [lazyPapersByCat, setLazyPapersByCat] = useState<Record<string, ExamPaper[]>>({});
 
   // Active open exam session
   const [activeSession, setActiveSession] = useState<{
@@ -75,7 +94,32 @@ export const App: React.FC = () => {
   useEffect(() => {
     void getAppSettings().then(setSettings);
     void cleanupEmptyDuplicateAttempts();
+    // #89 Server connection status indicator
+    void fetch('./api/health')
+      .then((r) => setServerOnline(r.ok))
+      .catch(() => setServerOnline(false));
+    // #84 SW update toast trigger
+    const onSwUpdate = () => setSwUpdateAvailable(true);
+    window.addEventListener('engprep-sw-update', onSwUpdate);
+    // #96 System auto dark watcher
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
+    const onMq = (e: MediaQueryListEvent) => setSysDark(e.matches);
+    mq?.addEventListener('change', onMq);
+    return () => {
+      window.removeEventListener('engprep-sw-update', onSwUpdate);
+      mq?.removeEventListener('change', onMq);
+    };
   }, []);
+
+  // #80 / #99 Async category chunk load with brief skeleton state
+  useEffect(() => {
+    if (lazyPapersByCat[activeCategory]) return;
+    setLoadingCategory(true);
+    void loadBuiltinPapersByCategory(activeCategory).then((list) => {
+      setLazyPapersByCat((prev) => ({ ...prev, [activeCategory]: list }));
+      setLoadingCategory(false);
+    });
+  }, [activeCategory, lazyPapersByCat]);
 
 
   const customPapers = useLiveQuery(() => db.customPapers.toArray(), [], []);
@@ -90,9 +134,12 @@ export const App: React.FC = () => {
   );
 
   const allPapers: ExamPaper[] = useMemo(() => {
-    const merged = [...(customPapers || []), ...BUILTIN_PAPERS];
-    return merged.sort((a, b) => b.year - a.year || (b.month || 0) - (a.month || 0));
-  }, [customPapers]);
+    const builtin = lazyPapersByCat[activeCategory]?.length ? lazyPapersByCat[activeCategory] : BUILTIN_PAPERS;
+    const map = new Map<string, ExamPaper>();
+    for (const p of builtin) map.set(p.id, p);
+    for (const cp of customPapers || []) map.set(cp.id, cp);
+    return Array.from(map.values()).sort((a, b) => b.year - a.year || (b.month || 0) - (a.month || 0));
+  }, [customPapers, lazyPapersByCat, activeCategory]);
 
   const filteredPapers = useMemo(() => {
     return allPapers.filter((p) => {
@@ -108,12 +155,76 @@ export const App: React.FC = () => {
         );
         if (!hitTitle && !hitSec) return false;
       }
+      if (topicFilter !== 'all') {
+        const cluster = TOPIC_CLUSTERS.find((c) => c.key === topicFilter);
+        if (cluster) {
+          const textBlob = `${p.title} ${p.sections.map((s) => `${s.title} ${s.subtitle || ''} ${s.paragraphs.slice(0, 2).join(' ')}`).join(' ')}`;
+          if (!cluster.keywords.test(textBlob)) return false;
+        }
+      }
+      if (statusFilter !== 'all') {
+        const paperAtts = (allAttempts || []).filter((a) => a.paperId === p.id);
+        const hasSubmitted = paperAtts.some((a) => a.status === 'submitted');
+        const hasAny = paperAtts.length > 0;
+        if (statusFilter === 'todo' && hasAny) return false;
+        if (statusFilter === 'in_progress' && (!hasAny || hasSubmitted)) return false;
+        if (statusFilter === 'done' && !hasSubmitted) return false;
+      }
       if (sectionFilter !== 'all') {
         return p.sections.some((s) => s.type === sectionFilter);
       }
       return true;
     });
-  }, [allPapers, activeCategory, searchQuery, sectionFilter]);
+  }, [allPapers, activeCategory, searchQuery, sectionFilter, topicFilter, statusFilter, allAttempts]);
+
+  // #91 Countdown & today study minutes calculation
+  const studyBannerStats = useMemo(() => {
+    const targetDate = settings.targetExamDate ? new Date(`${settings.targetExamDate}T00:00:00`).getTime() : NaN;
+    const daysLeft = Number.isFinite(targetDate)
+      ? Math.max(0, Math.ceil((targetDate - Date.now()) / (86400 * 1000)))
+      : null;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    let todaySec = 0;
+    for (const att of allAttempts || []) {
+      const ts = att.submittedAt || att.startedAt;
+      if (ts && new Date(ts).toISOString().slice(0, 10) === todayKey) {
+        todaySec += att.elapsedSeconds || 0;
+      }
+    }
+    return {
+      daysLeft,
+      todayMin: Math.round(todaySec / 60),
+      goalMin: settings.dailyGoalMinutes || 45,
+    };
+  }, [settings.targetExamDate, settings.dailyGoalMinutes, allAttempts]);
+
+  // #44 Ebbinghaus 1 / 3 / 7 / 15-day due review reminders
+  const ebbinghausDue = useMemo(() => {
+    const now = Date.now();
+    const dayMs = 86400 * 1000;
+    const intervals = [1, 3, 7, 15];
+    const paperMap = new Map(allPapers.map((p) => [p.id, p]));
+    const latestByScope = new Map<string, ExamAttempt>();
+    for (const att of allAttempts || []) {
+      if (att.status !== 'submitted' || !att.submittedAt) continue;
+      const key = `${att.paperId}::${att.sectionId || 'full'}`;
+      const prev = latestByScope.get(key);
+      if (!prev || (att.submittedAt || 0) > (prev.submittedAt || 0)) {
+        latestByScope.set(key, att);
+      }
+    }
+    const items: Array<{ attempt: ExamAttempt; paper: ExamPaper; secTitle?: string; dueDay: number }> = [];
+    for (const att of latestByScope.values()) {
+      const days = Math.floor((now - (att.submittedAt || now)) / dayMs);
+      const dueDay = intervals.find((d) => days >= d && days <= d + 1);
+      if (!dueDay) continue;
+      const p = paperMap.get(att.paperId);
+      if (!p) continue;
+      const secTitle = att.sectionId ? p.sections.find((s) => s.id === att.sectionId)?.title : undefined;
+      items.push({ attempt: att, paper: p, secTitle, dueDay });
+    }
+    return items.slice(0, 5);
+  }, [allAttempts, allPapers]);
 
   const attemptsByKey = useMemo(() => {
     const map = new Map<
@@ -164,13 +275,29 @@ export const App: React.FC = () => {
     [activeSession, allPapers]
   );
 
+  const resolvedTheme: 'warm' | 'pure' | 'dark' =
+    settings.paperTheme === 'auto' ? (sysDark ? 'dark' : 'warm') : settings.paperTheme;
+
   return (
     <div
-      data-paper={settings.paperTheme}
+      data-paper={resolvedTheme}
       className={`h-full w-full bg-[var(--bg-app)] text-[var(--text-primary)] ${
-        settings.paperTheme === 'dark' ? 'dark' : ''
+        resolvedTheme === 'dark' ? 'dark' : ''
       }`}
     >
+      {/* #84 New SW Update Toast */}
+      {swUpdateAvailable && (
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 rounded-2xl border border-blue-500/40 bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-xl">
+          <span>🚀 发现新版本，点击刷新体验最新优化</span>
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-lg bg-white px-2.5 py-1 text-blue-700"
+          >
+            立即更新
+          </button>
+        </div>
+      )}
       {openPaper && activeSession ? (
         <ExamWorkspace
           paper={openPaper}
@@ -182,19 +309,44 @@ export const App: React.FC = () => {
           onBack={() => setActiveSession(null)}
         />
       ) : (
-        <div className="flex h-full w-full flex-col">
+        <div className="flex h-full w-full flex-col safe-area-bottom">
           {/* Top Bookshelf Header */}
-          <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-6 py-4 shadow-2xs">
+          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-6 py-4 shadow-2xs">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-blue-600 to-indigo-700 text-white shadow-sm">
                 <GraduationCap className="h-6 w-6" />
               </div>
               <div>
-                <h1 className="text-lg font-extrabold tracking-tight">
-                  研六精读 Pro · iPad 考场工作台
-                </h1>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="text-lg font-extrabold tracking-tight">
+                    研六精读 Pro · iPad 考场工作台
+                  </h1>
+                  {/* #89 Server Connection Status Pill */}
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      serverOnline === true
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : serverOnline === false
+                        ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                        : 'bg-stone-500/15 text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        serverOnline === true ? 'bg-emerald-500' : serverOnline === false ? 'bg-amber-500' : 'bg-stone-400'
+                      }`}
+                    />
+                    {serverOnline === true ? 'PC 语音/同步服务已连' : serverOnline === false ? '离线缓存模式' : '检测连接…'}
+                  </span>
+                </div>
                 <p className="text-xs text-[var(--text-secondary)]">
                   Apple Pencil 手笔分离批注 · DeepSeek 熟词僻义与主观题精批 · Anki 双通道制卡
+                  {/* #91 Countdown & daily goal pill */}
+                  {studyBannerStats.daysLeft !== null && (
+                    <span className="ml-2 font-semibold text-blue-700 dark:text-blue-300">
+                      · 🎯 距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 ｜ 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -245,38 +397,33 @@ export const App: React.FC = () => {
 
           {/* Category Switch & Filter Bar */}
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-6 py-3">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory('kaoyan1');
-                  setSectionFilter('all');
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${
-                  activeCategory === 'kaoyan1'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-                }`}
-              >
-                <BookOpen className="h-4 w-4" />
-                <span>考研英语（一）历年真题</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveCategory('cet6');
-                  setSectionFilter('all');
-                }}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-extrabold transition-all ${
-                  activeCategory === 'cet6'
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-                }`}
-              >
-                <Sparkles className="h-4 w-4" />
-                <span>大学英语六级 (CET-6) 真题</span>
-              </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: 'kaoyan1' as const, label: '考研英语（一）', icon: BookOpen },
+                { key: 'kaoyan2' as const, label: '考研英语（二）', icon: GraduationCap },
+                { key: 'cet6' as const, label: '大学英语六级 (CET-6)', icon: Sparkles },
+                { key: 'ielts' as const, label: 'IELTS 雅思真题', icon: Layers },
+              ].map((cat) => {
+                const Icon = cat.icon;
+                return (
+                  <button
+                    key={cat.key}
+                    type="button"
+                    onClick={() => {
+                      setActiveCategory(cat.key);
+                      setSectionFilter('all');
+                    }}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-extrabold transition-all ${
+                      activeCategory === cat.key
+                        ? 'bg-blue-600 text-white shadow-sm'
+                        : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    <span>{cat.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -303,10 +450,99 @@ export const App: React.FC = () => {
                 ))}
               </select>
             </div>
+
+            {/* #50 Topic Tag Clustering Filter Pills + #98 Completion Status Filter Pills */}
+            <div className="flex w-full flex-wrap items-center justify-between gap-2 pt-0.5">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-bold text-[var(--text-secondary)]">话题聚类:</span>
+                {TOPIC_CLUSTERS.map((c) => (
+                  <button
+                    key={c.key}
+                    type="button"
+                    onClick={() => setTopicFilter(c.key)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                      topicFilter === c.key
+                        ? 'bg-indigo-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {c.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1">
+                {[
+                  { k: 'all' as const, label: '全部状态' },
+                  { k: 'todo' as const, label: '待刷' },
+                  { k: 'in_progress' as const, label: '进行中' },
+                  { k: 'done' as const, label: '已交卷精读' },
+                ].map((sf) => (
+                  <button
+                    key={sf.k}
+                    type="button"
+                    onClick={() => setStatusFilter(sf.k)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      statusFilter === sf.k
+                        ? 'bg-emerald-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {sf.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+
+          {/* #44 Ebbinghaus Review Reminder Banner */}
+          {ebbinghausDue.length > 0 && (
+            <div className="border-b border-amber-500/30 bg-amber-500/[0.08] px-6 py-2 text-xs">
+              <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-2">
+                <span className="font-extrabold text-amber-800 dark:text-amber-200">
+                  🧠 艾宾浩斯抗遗忘提醒：
+                </span>
+                {ebbinghausDue.map((item) => (
+                  <button
+                    key={item.attempt.id}
+                    type="button"
+                    onClick={() =>
+                      setActiveSession({
+                        paperId: item.paper.id,
+                        sectionId: item.attempt.sectionId,
+                        attemptId: item.attempt.id,
+                        viewMode: 'review_notes',
+                      })
+                    }
+                    className="rounded-lg border border-amber-500/35 bg-[var(--bg-panel)] px-2.5 py-1 font-semibold hover:border-amber-600"
+                  >
+                    第{item.dueDay}天复盘 · {item.paper.year} {item.secTitle || item.paper.title} →
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Paper Cards Grid */}
           <main className="ipad-scroll flex-1 p-6">
+            {/* #99 Smooth Loading Skeleton during lazy category transitions */}
+            {loadingCategory && filteredPapers.length === 0 ? (
+              <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 lg:grid-cols-2">
+                {[1, 2, 3, 4].map((n) => (
+                  <div
+                    key={n}
+                    className="h-44 animate-pulse rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 p-5"
+                  />
+                ))}
+              </div>
+            ) : filteredPapers.length === 0 ? (
+              <div className="mx-auto max-w-xl rounded-2xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-panel)] p-10 text-center text-xs text-[var(--text-secondary)] space-y-2">
+                <div className="text-sm font-extrabold text-[var(--text-primary)]">
+                  当前分类暂无匹配试卷
+                </div>
+                <p>你可以点击右上角「导题」拍照或粘贴考研英二 / 雅思真题自动入库，或切换筛选条件。</p>
+              </div>
+            ) : (
             <div className="mx-auto grid max-w-7xl grid-cols-1 gap-4 lg:grid-cols-2">
               {filteredPapers.map((paper) => {
                 const fullStatus = attemptsByKey.get(`${paper.id}::full`);
@@ -392,11 +628,25 @@ export const App: React.FC = () => {
                         <div className="flex flex-wrap gap-2">
                           {visibleSecs.map((sec) => {
                             const secStat = attemptsByKey.get(`${paper.id}::${sec.id}`);
+                            const sourceAtt = secStat?.latestSubmitted || fullStatus?.latestSubmitted;
+                            const objQs = sec.questions.filter((q) => Boolean(q.options?.length || sec.wordBank?.length));
+                            const secAcc =
+                              sourceAtt && objQs.length > 0
+                                ? Math.round(
+                                    (objQs.filter(
+                                      (q) =>
+                                        (sourceAtt.userAnswers[q.id] || '').trim().toUpperCase() ===
+                                        q.answer.trim().toUpperCase()
+                                    ).length /
+                                      objQs.length) *
+                                      100
+                                  )
+                                : null;
                             return (
                               <div
                                 key={sec.id}
                                 className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-semibold transition-all ${
-                                  secStat?.submitted
+                                  secStat?.submitted || fullStatus?.submitted
                                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
                                     : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-blue-500'
                                 }`}
@@ -408,13 +658,24 @@ export const App: React.FC = () => {
                                   }
                                   className="inline-flex items-center gap-1.5 px-3 py-1.5 hover:bg-black/[0.03] active:scale-95"
                                 >
-                                  {secStat?.submitted && (
+                                  {(secStat?.submitted || fullStatus?.submitted) && (
                                     <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                                   )}
                                   <span>{sec.title}</span>
                                   <span className="text-[10px] opacity-65">
                                     {sec.suggestedMinutes}m
                                   </span>
+                                  {secAcc !== null && (
+                                    <span
+                                      className={`rounded px-1 text-[10px] font-bold ${
+                                        secAcc >= 80
+                                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                          : 'bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                                      }`}
+                                    >
+                                      {secAcc}%
+                                    </span>
+                                  )}
                                   {secStat && secStat.rounds > 1 && (
                                     <span className="rounded bg-indigo-500/20 px-1 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
                                       {secStat.rounds}刷
@@ -449,6 +710,7 @@ export const App: React.FC = () => {
                 );
               })}
             </div>
+            )}
           </main>
         </div>
       )}

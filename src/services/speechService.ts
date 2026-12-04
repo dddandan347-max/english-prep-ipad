@@ -1,4 +1,4 @@
-import { getAppSettings } from '@/db/database';
+import { db, getAppSettings } from '@/db/database';
 
 export const EDGE_TTS_VOICES = [
   { id: 'auto', label: '自动匹配（随口音）' },
@@ -140,6 +140,38 @@ async function speakWithSystemTts(
   });
 }
 
+function resolveDialogueSpeaker(
+  clean: string,
+  accent: 'us' | 'uk',
+  configuredVoice: string
+): { text: string; voice: string } {
+  const mMatch = /^(?:M|Man)\s*[:：]\s*(.+)$/i.exec(clean);
+  const wMatch = /^(?:W|Woman)\s*[:：]\s*(.+)$/i.exec(clean);
+  if (mMatch) {
+    const v =
+      configuredVoice === 'auto'
+        ? accent === 'uk'
+          ? 'en-GB-RyanNeural'
+          : 'en-US-AndrewNeural'
+        : configuredVoice;
+    return { text: mMatch[1].trim(), voice: v };
+  }
+  if (wMatch) {
+    const v =
+      configuredVoice === 'auto'
+        ? accent === 'uk'
+          ? 'en-GB-SoniaNeural'
+          : 'en-US-AriaNeural'
+        : configuredVoice;
+    return { text: wMatch[1].trim(), voice: v };
+  }
+  return { text: clean, voice: configuredVoice };
+}
+
+function makeTtsStorageKey(clean: string, accent: 'us' | 'uk', voice: string, rate: number): string {
+  return `tts::${voice}::${accent}::${rate.toFixed(2)}::${clean.slice(0, 120)}::${clean.length}`;
+}
+
 async function fetchNeuralTtsBlob(
   clean: string,
   accent: 'us' | 'uk',
@@ -152,6 +184,16 @@ async function fetchNeuralTtsBlob(
   if (hit) {
     touchClientCache(cacheKey, hit);
     return hit;
+  }
+
+  // Check IndexedDB offline TTS cache first so subway/airplane offline works seamlessly
+  const dbKey = makeTtsStorageKey(clean, accent, voice, rate);
+  const offlineRec = await db.cachedAudios.get(dbKey).catch(() => undefined);
+  if (offlineRec?.base64DataUrl) {
+    const offlineResp = await fetch(offlineRec.base64DataUrl);
+    const offlineBlob = await offlineResp.blob();
+    touchClientCache(cacheKey, offlineBlob);
+    return offlineBlob;
   }
 
   const params = new URLSearchParams({
@@ -176,6 +218,50 @@ async function fetchNeuralTtsBlob(
   }
   touchClientCache(cacheKey, blob);
   return blob;
+}
+
+export async function cachePassageTtsOffline(
+  sentences: string[],
+  rate = 1.0,
+  onProgress?: (done: number, total: number) => void
+): Promise<number> {
+  const settings = await getAppSettings();
+  const accent = settings.pronunciationAccent || 'us';
+  const configuredVoice = settings.ttsVoice || 'auto';
+  let saved = 0;
+
+  for (let i = 0; i < sentences.length; i++) {
+    const raw = sentences[i].replace(/\[\d+\]|\(\d+\)/g, '').replace(/\s+/g, ' ').trim();
+    if (!raw) {
+      onProgress?.(i + 1, sentences.length);
+      continue;
+    }
+    const { text, voice } = resolveDialogueSpeaker(raw, accent, configuredVoice);
+    const dbKey = makeTtsStorageKey(text, accent, voice, rate);
+    const existing = await db.cachedAudios.get(dbKey);
+    if (!existing) {
+      try {
+        const blob = await fetchNeuralTtsBlob(text, accent, voice, rate, AbortSignal.timeout(8000));
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+        await db.cachedAudios.put({
+          sectionId: dbKey,
+          audioUrl: voice,
+          base64DataUrl: dataUrl,
+          cachedAt: Date.now(),
+        });
+        saved++;
+      } catch {
+        // skip individual error cleanly
+      }
+    }
+    onProgress?.(i + 1, sentences.length);
+  }
+  return saved;
 }
 
 async function playAudioBlob(blob: Blob, token: number): Promise<void> {
@@ -270,14 +356,15 @@ export async function playSentencePronunciation(
   if (token !== activePlaybackToken) return;
 
   const accent = overrideAccent || settings.pronunciationAccent || 'us';
-  const voice = settings.ttsVoice || 'auto';
+  const configuredVoice = settings.ttsVoice || 'auto';
+  const { text: spokenText, voice } = resolveDialogueSpeaker(clean, accent, configuredVoice);
 
   const ctrl = new AbortController();
   activeFetchCtrl = ctrl;
   const timeout = window.setTimeout(() => ctrl.abort(), 7000);
 
   try {
-    const blob = await fetchNeuralTtsBlob(clean, accent, voice, rate, ctrl.signal);
+    const blob = await fetchNeuralTtsBlob(spokenText, accent, voice, rate, ctrl.signal);
     window.clearTimeout(timeout);
     if (token !== activePlaybackToken) return;
     await playAudioBlob(blob, token);
@@ -287,7 +374,7 @@ export async function playSentencePronunciation(
     if (token !== activePlaybackToken) return;
   }
 
-  await speakWithSystemTts(clean, accent, rate, token);
+  await speakWithSystemTts(spokenText, accent, rate, token);
 }
 
 export function stopAllSpeech(): void {

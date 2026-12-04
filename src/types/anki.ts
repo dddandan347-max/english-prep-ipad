@@ -1,4 +1,4 @@
-export type AnkiCardKind = 'vocab_context' | 'sentence_xray' | 'synonym_pair';
+export type AnkiCardKind = 'vocab_context' | 'sentence_xray' | 'synonym_pair' | 'cloze_sentence';
 
 export interface AnkiQueueItem {
   id: string;
@@ -27,6 +27,13 @@ export interface AnkiQueueItem {
   questionStem?: string;
   synonymPairsHtml?: string;
   distractorTrap?: string;
+  // #63 Cloze sentence card field: e.g. "Economic {{c1::disparity}} widens..."
+  clozeText?: string;
+  // #61 In-app SM-2 / FSRS lightweight scheduling state
+  srsDueAt?: number;
+  srsIntervalDays?: number;
+  srsEase?: number;
+  srsReps?: number;
   // Metadata
   sourceLabel: string;       // e.g. "2023 考研英语一 · Text 1"
   exportedToAnki?: boolean;
@@ -39,8 +46,13 @@ export interface AppSettings {
   deepseekBaseUrl: string;
   fastModel: string;         // default: 'deepseek-chat' (V3)
   reasoningModel: string;    // default: 'deepseek-reasoner' (R1)
-  paperTheme: 'warm' | 'pure' | 'dark';
+  paperTheme: 'auto' | 'warm' | 'pure' | 'dark';
   fontSizeScale: number;     // 0.9 | 1.0 | 1.15 | 1.3
+  readingFontFamily?: 'serif' | 'sans'; // #93 font toggle
+  readingLineHeight?: number;           // #93 1.65 | 1.82 | 2.0
+  targetExamDate?: string;              // #91 e.g. '2026-12-20'
+  targetExamName?: string;              // #91 e.g. '考研初试'
+  dailyGoalMinutes?: number;            // #91 default 45
   splitRatio: number;        // Left pane percentage e.g. 56
   showMarginNotes: boolean;
   ankiKaoyanVocabDeck: string;
@@ -49,6 +61,11 @@ export interface AppSettings {
   ankiProfileName: string;   // Optional profile parameter for AnkiMobile URL Scheme
   ankiNoteType?: string;     // Note type for URL Scheme ('Basic' or '问答题')
   ankiUrlUseDefaultDeck?: boolean; // Fallback to 'Default' for URL Scheme when custom deck isn't created yet
+  ankiFldFront?: string;     // Configurable front field name (default 'Front')
+  ankiFldBack?: string;      // Configurable back field name (default 'Back')
   pronunciationAccent: 'us' | 'uk';
   ttsVoice?: string;         // 'auto' or specific Edge Neural voice shortName
+  inkThinning?: number;      // 0..0.85 Apple Pencil pressure thinning
+  inkBaseSize?: number;      // 1.5..6.0 base pen size
+  leftHandedMode?: boolean;  // Mirror margin pad & panes for left-handed writing
 }

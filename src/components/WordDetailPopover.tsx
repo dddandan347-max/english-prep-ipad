@@ -12,9 +12,14 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { lookupLocalVocab, searchPastExamOccurrences } from '@/services/vocabIndexService';
+import { analyzeWordMorphology } from '@/services/lemmatizer';
 import { analyzeWordInContext } from '@/services/deepseekService';
 import { playWordPronunciation } from '@/services/speechService';
-import { exportSingleCardApkg, sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
+import {
+  exportSingleCardApkg,
+  sendSingleCardViaAnkiUrlScheme,
+  upsertVocabAnkiCard,
+} from '@/services/ankiService';
 import { db, getAppSettings } from '@/db/database';
 import type { ContextAiWordAnalysis } from '@/types/vocab';
 import type { ExamCategory } from '@/types/exam';
@@ -128,9 +133,28 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
     };
   };
 
+  const [mergedHint, setMergedHint] = useState(false);
+
+  const morphology = analyzeWordMorphology(lemma);
+
   const handleAddToBasket = async () => {
     const item = await buildQueueItem();
-    await db.ankiQueue.put(item);
+    const res = await upsertVocabAnkiCard(item);
+    setMergedHint(res.merged);
+    setAddedToBasket(true);
+  };
+
+  const handleAddClozeCard = async () => {
+    const base = await buildQueueItem();
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const clozeText = sentence.replace(new RegExp(`\\b${escaped}\\b`, 'i'), (m) => `{{c1::${m}}}`);
+    await db.ankiQueue.put({
+      ...base,
+      id: `anki_cloze_${lemma}_${Date.now()}`,
+      kind: 'cloze_sentence',
+      clozeText,
+      tags: Array.from(new Set([...base.tags, '语境挖空'])),
+    });
     setAddedToBasket(true);
   };
 
@@ -267,6 +291,26 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
             )}
           </div>
 
+          {/* #65 Morphological Prefix/Root/Suffix Breakdown */}
+          {morphology && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-2 text-xs">
+              <span className="font-bold text-[var(--text-secondary)]">🔬 词根词缀拆解：</span>
+              {morphology.prefix && (
+                <span className="rounded bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-800 dark:text-amber-200">
+                  {morphology.prefix.part} ({morphology.prefix.meaning})
+                </span>
+              )}
+              <span className="rounded bg-blue-500/15 px-2 py-0.5 font-mono font-bold text-blue-700 dark:text-blue-300">
+                {morphology.stem}
+              </span>
+              {morphology.suffix && (
+                <span className="rounded bg-purple-500/15 px-2 py-0.5 font-semibold text-purple-700 dark:text-purple-300">
+                  {morphology.suffix.part} ({morphology.suffix.meaning})
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Layer 1A: Offline Core Dictionary & Built-in Polysemy */}
           {entry && (
             <div className="space-y-2">
@@ -383,7 +427,7 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
               {addedToBasket ? (
                 <>
                   <Check className="h-4 w-4 text-emerald-600" />
-                  <span>已入 .apkg 制卡篮</span>
+                  <span>{mergedHint ? '已去重并合并例句' : '已入 .apkg 制卡篮'}</span>
                 </>
               ) : (
                 <>
@@ -391,6 +435,14 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
                   <span>加入 .apkg 批量篮</span>
                 </>
               )}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => void handleAddClozeCard()}
+              className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-2 text-xs font-bold text-indigo-700 hover:bg-indigo-500/20 active:scale-95 dark:text-indigo-300"
+            >
+              <span>🧩 存为挖空卡</span>
             </button>
 
             <button

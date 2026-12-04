@@ -1,4 +1,4 @@
-export type ExamCategory = 'kaoyan1' | 'cet6';
+export type ExamCategory = 'kaoyan1' | 'kaoyan2' | 'cet6' | 'ielts';
 
 export type SectionType =
   | 'cloze'                 // 考研完形填空 (20题四选一)
@@ -101,6 +101,16 @@ export interface ExamAttempt {
   blindMarkedWords: BlindWordMark[];
   aiFeedbacks: Record<string, SubjectiveFeedback>;
   marginNotes: Record<string, string>;       // Optional typed margin notes keyed by paraId
+  questionNotes?: Record<string, string>;    // Reflection notes keyed by questionId
+  tutorHistory?: Record<
+    string,
+    Array<{
+      role: 'user' | 'assistant';
+      content: string;
+      reasoning?: string;
+      createdAt: number;
+    }>
+  >;
 }
 
 export interface BlindWordMark {

@@ -1,8 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { X, BarChart3, Clock, Target, AlertCircle, Layers } from 'lucide-react';
+import { X, BarChart3, Clock, Target, AlertCircle, Layers, Sparkles, Printer } from 'lucide-react';
 import { db } from '@/db/database';
 import type { ExamPaper, ErrorReasonTag } from '@/types/exam';
+import { generateWeeklyWeaknessReport } from '@/services/deepseekService';
+import { shareOrDownloadFile } from '@/services/fileShare';
 
 interface AnalyticsModalProps {
   papers: ExamPaper[];
@@ -18,6 +20,50 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   const attempts = useLiveQuery(() => db.attempts.toArray(), [], []);
   const ankiItems = useLiveQuery(() => db.ankiQueue.toArray(), [], []);
   const strokesCount = useLiveQuery(() => db.inkStrokes.count(), [], 0);
+  const [aiReport, setAiReport] = useState<string | null>(null);
+  const [aiReportLoading, setAiReportLoading] = useState(false);
+  const [aiReportError, setAiReportError] = useState<string | null>(null);
+
+  // #100 90-day study activity heatmap counts
+  const heatmapDays = useMemo(() => {
+    const dayCounts: Record<string, number> = {};
+    for (const att of attempts || []) {
+      const ts = att.submittedAt || att.startedAt;
+      if (!ts) continue;
+      const key = new Date(ts).toISOString().slice(0, 10);
+      dayCounts[key] = (dayCounts[key] || 0) + 1;
+    }
+    const list: Array<{ date: string; count: number }> = [];
+    const today = new Date();
+    for (let i = 89; i >= 0; i--) {
+      const d = new Date(today.getTime() - i * 86400 * 1000);
+      const key = d.toISOString().slice(0, 10);
+      list.push({ date: key, count: dayCounts[key] || 0 });
+    }
+    return list;
+  }, [attempts]);
+
+  // #97 Printable A4 Wrong-Question Workbook HTML export
+  const handleExportA4WrongWorkbook = async () => {
+    const cardsHtml = stats.wrongRecords
+      .map(
+        (w, i) => `
+      <div style="border:1px solid #d6d3d1;border-radius:10px;padding:12px 14px;margin-bottom:12px;break-inside:avoid;">
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:#57534e;margin-bottom:4px;">
+          <b>${i + 1}. ${w.paperTitle} · #${w.qNumber}</b>
+          <span>误选 <b style="color:#dc2626">${w.userAns}</b> / 正解 <b style="color:#059669">${w.rightAns}</b> ${w.tags.map((t) => `#${t}`).join(' ')}</span>
+        </div>
+        <div style="font-size:13px;line-height:1.6;">${w.stem}</div>
+      </div>`
+      )
+      .join('');
+    const html = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"/><title>研六精读 Pro · A4 错题复盘本</title><style>@page{size:A4;margin:16mm;}body{font-family:-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif;color:#1c1917;}</style></head><body><h1 style="font-size:18px;margin-bottom:4px;">研六精读 Pro · 个人 A4 错题本 (${new Date().toISOString().slice(0, 10)})</h1><p style="font-size:12px;color:#57534e;margin-bottom:16px;">客观正确率 ${stats.accuracy}% · 错题 ${stats.wrongRecords.length} 道</p>${cardsHtml || '<p>暂无已交卷错题记录。</p>'}<script>window.onload=()=>setTimeout(()=>window.print(),300);</script></body></html>`;
+    await shareOrDownloadFile(
+      new Blob([html], { type: 'text/html;charset=utf-8' }),
+      `EngPrep_WrongBook_A4_${new Date().toISOString().slice(0, 10)}.html`,
+      'text/html'
+    );
+  };
 
   const stats = useMemo(() => {
     const submitted = (attempts || []).filter((a) => a.status === 'submitted');
@@ -162,6 +208,37 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
             </div>
           </div>
 
+          {/* #100 90-Day Study Activity Heatmap & #97 A4 Wrongbook Export */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-bold">📅 近 90 天刷题精读热力图</h4>
+              <button
+                type="button"
+                onClick={() => void handleExportA4WrongWorkbook()}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-blue-500"
+              >
+                <Printer className="h-3.5 w-3.5 text-blue-600" /> 导出 A4 打印错题本
+              </button>
+            </div>
+            <div className="grid grid-cols-15 sm:grid-cols-30 gap-1">
+              {heatmapDays.map((d) => (
+                <div
+                  key={d.date}
+                  title={`${d.date}: ${d.count} 次练习`}
+                  className={`h-3 w-full rounded-[3px] ${
+                    d.count === 0
+                      ? 'bg-stone-500/15'
+                      : d.count === 1
+                      ? 'bg-emerald-500/40'
+                      : d.count === 2
+                      ? 'bg-emerald-500/70'
+                      : 'bg-emerald-600'
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+
           {/* Error Reason Distribution */}
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-3">
             <h4 className="text-sm font-bold">🎯 高频失分错因分布（针对性攻克薄弱项）</h4>
@@ -189,6 +266,53 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+
+          {/* #58 AI Weekly Weakness Diagnostic Report */}
+          <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.06] p-4 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="flex items-center gap-1.5 text-sm font-bold text-indigo-700 dark:text-indigo-300">
+                <Sparkles className="h-4 w-4" /> AI 个人周报与弱项纠偏方案
+              </h4>
+              <button
+                type="button"
+                disabled={aiReportLoading}
+                onClick={async () => {
+                  setAiReportLoading(true);
+                  setAiReportError(null);
+                  try {
+                    const md = await generateWeeklyWeaknessReport({
+                      totalAttempts: stats.submittedCount,
+                      accuracy: stats.accuracy,
+                      tagStats: stats.sortedTags,
+                      wrongSamples: stats.wrongRecords.map((w) => ({
+                        paperTitle: w.paperTitle,
+                        sectionTitle: w.attemptId,
+                        number: w.qNumber,
+                        stem: w.stem,
+                        userAnswer: w.userAns,
+                        answer: w.rightAns,
+                        tags: w.tags,
+                      })),
+                    });
+                    setAiReport(md);
+                  } catch (err) {
+                    setAiReportError(err instanceof Error ? err.message : '生成诊断失败');
+                  } finally {
+                    setAiReportLoading(false);
+                  }
+                }}
+                className="rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 disabled:opacity-60"
+              >
+                {aiReportLoading ? 'DeepSeek 分析中…' : aiReport ? '🔄 重新生成周报' : '✨ 生成本周学情诊断'}
+              </button>
+            </div>
+            {aiReportError && <p className="text-xs text-rose-600">{aiReportError}</p>}
+            {aiReport && (
+              <div className="whitespace-pre-wrap rounded-xl bg-[var(--bg-panel)] p-3 text-xs leading-relaxed">
+                {aiReport}
               </div>
             )}
           </div>

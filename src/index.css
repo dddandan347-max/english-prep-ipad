@@ -10,8 +10,17 @@
     margin: 0;
     padding: 0;
     overscroll-behavior: none;
+    overscroll-behavior-x: none;
     -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
+  }
+
+  .safe-area-top {
+    padding-top: max(0.5rem, env(safe-area-inset-top));
+  }
+
+  .safe-area-bottom {
+    padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 
   /* Paper themes tailored for iPad reading comfort */

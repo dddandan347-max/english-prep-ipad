@@ -280,3 +280,119 @@ export function splitParagraphIntoSentences(paragraph: string): string[] {
     .filter(Boolean);
   return parts.length > 0 ? parts : [paragraph.trim()];
 }
+
+export function computePassageComplexity(paragraphs: string[]): {
+  totalWords: number;
+  longSentenceCount: number;
+  hardWordRatio: number;
+} {
+  let totalWords = 0;
+  let longSentenceCount = 0;
+  let longWords = 0;
+
+  for (const para of paragraphs) {
+    if (!/[A-Za-z]{2,}/.test(para)) continue;
+    const sents = splitParagraphIntoSentences(para);
+    for (const s of sents) {
+      const words = s.match(/[A-Za-z]{2,}/g) || [];
+      totalWords += words.length;
+      if (words.length >= 26) longSentenceCount++;
+      for (const w of words) {
+        if (w.length >= 8) longWords++;
+      }
+    }
+  }
+
+  return {
+    totalWords,
+    longSentenceCount,
+    hardWordRatio: totalWords > 0 ? Math.round((longWords / totalWords) * 100) : 0,
+  };
+}
+
+const COMMON_PREFIXES: Array<[string, string]> = [
+  ['counter', '反对/相反'],
+  ['under', '在…下/不足'],
+  ['super', '超级/超越'],
+  ['inter', '在…之间/相互'],
+  ['trans', '跨越/转移'],
+  ['multi', '多…'],
+  ['over', '过度/在…上'],
+  ['anti', '反对/抗'],
+  ['auto', '自动/自我'],
+  ['fore', '预先/前面'],
+  ['mis', '错误/误导'],
+  ['out', '胜过/向外'],
+  ['pre', '预先/在前'],
+  ['pro', '向前/赞成'],
+  ['sub', '在下面/次级'],
+  ['dis', '否定/分离'],
+  ['non', '非/不'],
+  ['un', '否定/反动作'],
+  ['in', '否定/向内'],
+  ['im', '否定/向内'],
+  ['re', '再/向后'],
+  ['ex', '出/前任'],
+  ['de', '去除/向下'],
+  ['co', '共同'],
+  ['en', '使…'],
+];
+
+const COMMON_SUFFIXES: Array<[string, string]> = [
+  ['ization', '名词：…化过程'],
+  ['ability', '名词：可…性'],
+  ['ibility', '名词：可…性'],
+  ['ation', '名词：动作/状态'],
+  ['ition', '名词：行为/状态'],
+  ['ment', '名词：结果/行为'],
+  ['ness', '名词：性质/状态'],
+  ['ity', '名词：性质/程度'],
+  ['tion', '名词：行为/结果'],
+  ['sion', '名词：状态/行为'],
+  ['ance', '名词：性质/行为'],
+  ['ence', '名词：性质/状态'],
+  ['able', '形容词：可…的'],
+  ['ible', '形容词：能…的'],
+  ['tive', '形容词：有…倾向'],
+  ['sive', '形容词：…的'],
+  ['ous', '形容词：充满…的'],
+  ['ful', '形容词：充满…'],
+  ['less', '形容词：无/缺乏…'],
+  ['ize', '动词：使…化'],
+  ['ise', '动词：使…化'],
+  ['ate', '动词：使/做'],
+  ['ify', '动词：使成为'],
+  ['ly', '副词：…地'],
+  ['al', '形容词：…的'],
+  ['ic', '形容词：…学的/性质'],
+];
+
+/** #65 Morphological prefix/root/suffix heuristic breakdown */
+export function analyzeWordMorphology(word: string): {
+  prefix?: { part: string; meaning: string };
+  stem: string;
+  suffix?: { part: string; meaning: string };
+} | null {
+  const w = word.toLowerCase().trim();
+  if (w.length < 5) return null;
+  let rest = w;
+  let prefix: { part: string; meaning: string } | undefined;
+  let suffix: { part: string; meaning: string } | undefined;
+
+  for (const [p, m] of COMMON_PREFIXES) {
+    if (rest.startsWith(p) && rest.length - p.length >= 3) {
+      prefix = { part: `${p}-`, meaning: m };
+      rest = rest.slice(p.length);
+      break;
+    }
+  }
+  for (const [s, m] of COMMON_SUFFIXES) {
+    if (rest.endsWith(s) && rest.length - s.length >= 3) {
+      suffix = { part: `-${s}`, meaning: m };
+      rest = rest.slice(0, -s.length);
+      break;
+    }
+  }
+  if (!prefix && !suffix) return null;
+  return { prefix, stem: rest, suffix };
+}

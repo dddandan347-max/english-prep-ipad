@@ -7,6 +7,13 @@ import {
   Highlighter,
   Eraser,
   Undo2,
+  Redo2,
+  Lasso,
+  FileDown,
+  Maximize2,
+  ArrowUp,
+  Edit3,
+  X,
   Eye,
   EyeOff,
   Columns2,
@@ -26,7 +33,13 @@ import {
   Trash2,
   BookOpen,
   AlertTriangle,
+  Headphones,
 } from 'lucide-react';
+import {
+  startAmbientNoise,
+  stopAmbientNoise,
+  type AmbientPreset,
+} from '@/services/ambientNoiseService';
 import {
   db,
   deleteAttemptWithStrokes,
@@ -41,22 +54,30 @@ import type {
 } from '@/types/exam';
 import type { AppSettings, AnkiQueueItem } from '@/types/anki';
 import type { InkStroke } from '@/types/ink';
-import { InkAnchorOverlay, isStylusClickBlocked, type ActiveInkConfig } from './InkAnchorOverlay';
+import {
+  InkAnchorOverlay,
+  isStylusClickBlocked,
+  type ActiveInkConfig,
+  type InkHistoryAction,
+} from './InkAnchorOverlay';
+import { exportAnnotatedPaperPdf } from '@/services/pdfExportService';
+import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
 import { InteractiveParagraph } from './InteractiveParagraph';
 import { WordDetailPopover } from './WordDetailPopover';
 import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
 import { IntensiveReadingView } from './IntensiveReadingView';
 import { ReviewNotesPane } from './ReviewNotesPane';
-import { captureAndRecognizeHandwriting } from '@/services/ocrService';
+import { captureAndRecognizeHandwriting, enhanceHandwritingImage } from '@/services/ocrService';
 import {
   gradeSubjectiveQuestion,
-  askReadingTutor,
+  askReadingTutorStream,
   extractQuestionSynonyms,
 } from '@/services/deepseekService';
 import type { SynonymPairExtraction } from '@/types/vocab';
 import { exportBatchApkg } from '@/services/ankiService';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
+import { SimpleMarkdownText } from './SimpleMarkdownText';
 
 const ERROR_REASON_OPTIONS: ErrorReasonTag[] = [
   '熟词僻义',
@@ -173,17 +194,26 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const isReviewMode = currentAttempt?.status === 'submitted';
   const currentRound = currentAttempt?.round || 1;
 
-  // Apple Pencil Ink Configuration
+  // Apple Pencil Ink Configuration synced with settings
   const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
     enabled: true,
     tool: 'pen',
     color: '#1d4ed8',
-    size: 3.2,
+    size: settings.inkBaseSize ?? 3.2,
+    thinning: settings.inkThinning ?? 0.45,
     allowTouchOrMouseDraw: false,
     scribbleToErase: true,
     showExamLayer: true,
     showReviewLayer: true,
   });
+
+  useEffect(() => {
+    setInkConfig((prev) => ({
+      ...prev,
+      thinning: settings.inkThinning ?? 0.45,
+      size: prev.tool === 'highlighter' ? prev.size : (settings.inkBaseSize ?? 3.2),
+    }));
+  }, [settings.inkThinning, settings.inkBaseSize]);
 
   // Automatically switch pen color to Review Red when entering Review Mode
   useEffect(() => {
@@ -307,7 +337,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [tutorOpenQid, setTutorOpenQid] = useState<string | null>(null);
   const [tutorInput, setTutorInput] = useState<string>('');
   const [tutorLoading, setTutorLoading] = useState<boolean>(false);
-  const [tutorReplies, setTutorReplies] = useState<Record<string, string>>({});
+  const [tutorStreamText, setTutorStreamText] = useState<Record<string, { content: string; reasoning: string }>>({});
+  const tutorAbortRef = useRef<AbortController | null>(null);
+  const [subjectiveRubricMode, setSubjectiveRubricMode] = useState<'strict' | 'lenient'>('strict');
+  const [photoEnhancedQids, setPhotoEnhancedQids] = useState<Record<string, 'contrast' | 'binarize'>>({});
+  const [ambientPreset, setAmbientPreset] = useState<AmbientPreset | 'off'>('off');
+  const overtimeNotifiedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => stopAmbientNoise();
+  }, []);
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
   const [intensiveMode, setIntensiveMode] = useState<boolean>(initialViewMode === 'review_notes');
@@ -319,6 +358,80 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [highlightSignals, setHighlightSignals] = useState<boolean>(false);
   const [synonymLoadingQid, setSynonymLoadingQid] = useState<string | null>(null);
   const [synonymAddedQids, setSynonymAddedQids] = useState<Record<string, boolean>>({});
+  const [inkUndoStack, setInkUndoStack] = useState<InkHistoryAction[]>([]);
+  const [inkRedoStack, setInkRedoStack] = useState<InkHistoryAction[]>([]);
+  const [isCompactViewport, setIsCompactViewport] = useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false
+  );
+  const [compactTab, setCompactTab] = useState<'left' | 'right'>('left');
+  const [focusedQuestionId, setFocusedQuestionId] = useState<string | null>(null);
+  const [editingMarginParaIdx, setEditingMarginParaIdx] = useState<number | null>(null);
+  const [editingMarginText, setEditingMarginText] = useState<string>('');
+  const [imageLightboxOpen, setImageLightboxOpen] = useState<boolean>(false);
+  const [draftPadOpen, setDraftPadOpen] = useState<boolean>(false);
+  const [showLeftTopBtn, setShowLeftTopBtn] = useState<boolean>(false);
+  const [showRightTopBtn, setShowRightTopBtn] = useState<boolean>(false);
+  const leftPaneRef = useRef<HTMLDivElement>(null);
+  const rightPaneRef = useRef<HTMLDivElement>(null);
+  const questionCardRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const optionSwipeStartRef = useRef<{ x: number; qid: string; key: string } | null>(null);
+
+  useEffect(() => {
+    const onResize = () => setIsCompactViewport(window.innerWidth < 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  const ankiItems = useLiveQuery(() => db.ankiQueue.toArray(), [], []);
+  // #66 Words already added to Anki Queue so passages show subtle dotted underlines
+  const collectedLemmas = useMemo(() => {
+    const set = new Set<string>();
+    for (const item of ankiItems || []) {
+      if (item.lemma) set.add(item.lemma.toLowerCase());
+      if (item.word) set.add(item.word.toLowerCase());
+    }
+    return set;
+  }, [ankiItems]);
+
+  // #76 Inline cloze / banked_cloze word preview keyed by question number
+  const inlineBlankPreview = useMemo(() => {
+    const map: Record<number, { chosenWord?: string; isCorrect?: boolean }> = {};
+    if (
+      !currentSection ||
+      (currentSection.type !== 'cloze' && currentSection.type !== 'banked_cloze') ||
+      !currentAttempt
+    ) {
+      return map;
+    }
+    for (const q of currentSection.questions) {
+      const chosenKey = (currentAttempt.userAnswers[q.id] || '').trim().toUpperCase();
+      if (!chosenKey) continue;
+      const optText =
+        q.options?.find((o) => o.key.toUpperCase() === chosenKey)?.text ||
+        currentSection.wordBank?.find((w) => w.key.toUpperCase() === chosenKey)?.text ||
+        chosenKey;
+      const firstWord = optText.split(/\s+/)[0];
+      const ok = isReviewMode ? chosenKey === q.answer.trim().toUpperCase() : undefined;
+      map[q.number] = { chosenWord: firstWord, isCorrect: ok };
+    }
+    return map;
+  }, [currentSection, currentAttempt, isReviewMode]);
+
+  // #77 Match keywords from focused matching question stem
+  const matchKeywords = useMemo(() => {
+    const set = new Set<string>();
+    if (currentSection?.type !== 'reading_match' || !focusedQuestionId) return set;
+    const focusedQ = currentSection.questions.find((q) => q.id === focusedQuestionId);
+    if (!focusedQ) return set;
+    const stop = new Set(['that', 'this', 'with', 'from', 'they', 'their', 'there', 'which', 'what', 'when', 'were', 'been', 'have', 'more', 'most', 'about', 'into', 'than', 'also', 'some', 'many', 'such', 'according', 'people']);
+    const words = focusedQ.stem.toLowerCase().match(/[a-z]{4,}/g) || [];
+    for (const w of words) {
+      if (!stop.has(w)) set.add(w);
+    }
+    return set;
+  }, [currentSection, focusedQuestionId]);
+
+  const [writingChecks, setWritingChecks] = useState<Record<string, boolean>>({});
 
   const sectionSynonyms = useLiveQuery(
     async () => {
@@ -381,6 +494,133 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     window.setTimeout(() => setToastMsg((prev) => (prev === msg ? null : prev)), 2400);
   };
 
+  const handleSelectOption = async (questionId: string, optionKey: string) => {
+    if (!currentAttempt || isReviewMode) return;
+    const nextAnswers = { ...currentAttempt.userAnswers, [questionId]: optionKey };
+    await db.attempts.update(currentAttempt.id, { userAnswers: nextAnswers });
+  };
+
+  const applyInkAction = async (action: InkHistoryAction, reverse: boolean) => {
+    if (action.kind === 'add') {
+      if (reverse) await db.inkStrokes.bulkDelete(action.strokes.map((s) => s.id));
+      else await db.inkStrokes.bulkPut(action.strokes);
+    } else if (action.kind === 'delete') {
+      if (reverse) await db.inkStrokes.bulkPut(action.strokes);
+      else await db.inkStrokes.bulkDelete(action.strokes.map((s) => s.id));
+    } else if (action.kind === 'update') {
+      await db.inkStrokes.bulkPut(reverse ? action.before : action.after);
+    }
+  };
+
+  const handleUndoLastStroke = async () => {
+    if (inkUndoStack.length > 0) {
+      const last = inkUndoStack[inkUndoStack.length - 1];
+      setInkUndoStack((prev) => prev.slice(0, -1));
+      setInkRedoStack((prev) => [...prev.slice(-29), last]);
+      await applyInkAction(last, true);
+      return;
+    }
+    const activeLayer = isReviewMode ? 'review' : 'exam';
+    const layerStrokes = (sectionStrokes || [])
+      .filter((s) => s.layer === activeLayer)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    if (layerStrokes.length > 0) {
+      const removed = layerStrokes[0];
+      await db.inkStrokes.delete(removed.id);
+      setInkRedoStack((prev) => [...prev.slice(-29), { kind: 'add', strokes: [removed] }]);
+    }
+  };
+
+  const handleRedoInk = async () => {
+    if (inkRedoStack.length === 0) return;
+    const next = inkRedoStack[inkRedoStack.length - 1];
+    setInkRedoStack((prev) => prev.slice(0, -1));
+    setInkUndoStack((prev) => [...prev.slice(-29), next]);
+    await applyInkAction(next, false);
+  };
+
+  // Prevent accidental browser tab close / reload when an exam is in progress
+  useEffect(() => {
+    if (!currentAttempt || currentAttempt.status !== 'in_progress') return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      void db.attempts.update(currentAttempt.id, { elapsedSeconds: liveElapsedRef.current });
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [currentAttempt?.id, currentAttempt?.status]);
+
+  // Magic Keyboard shortcuts (J/K navigate questions, A-D/1-4 select option, Cmd/Ctrl+Z undo, Esc close)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (e.key === 'Escape') {
+        setSelectedWordPopup(null);
+        setXraySentence(null);
+        setImageLightboxOpen(false);
+        setEditingMarginParaIdx(null);
+        setShowSubmitConfirm(false);
+        setDeleteTargetAttempt(null);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) void handleRedoInk();
+        else void handleUndoLastStroke();
+        return;
+      }
+
+      const qs = currentSection?.questions || [];
+      if (qs.length === 0) return;
+
+      if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        const idx = qs.findIndex((q) => q.id === focusedQuestionId);
+        const nextQ = qs[Math.min(qs.length - 1, idx < 0 ? 0 : idx + 1)];
+        if (nextQ) {
+          setFocusedQuestionId(nextQ.id);
+          questionCardRefs.current[nextQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+      if (e.key === 'k' || e.key === 'K' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const idx = qs.findIndex((q) => q.id === focusedQuestionId);
+        const prevQ = qs[Math.max(0, idx <= 0 ? 0 : idx - 1)];
+        if (prevQ) {
+          setFocusedQuestionId(prevQ.id);
+          questionCardRefs.current[prevQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+
+      const keyMap: Record<string, string> = { a: 'A', b: 'B', c: 'C', d: 'D', '1': 'A', '2': 'B', '3': 'C', '4': 'D' };
+      const mapped = keyMap[e.key.toLowerCase()];
+      if (mapped && !isReviewMode) {
+        const targetQ = qs.find((q) => q.id === focusedQuestionId) || qs[0];
+        if (targetQ?.options?.some((o) => o.key === mapped)) {
+          e.preventDefault();
+          void handleSelectOption(targetQ.id, mapped);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [currentSection?.questions, focusedQuestionId, isReviewMode, inkUndoStack, inkRedoStack]);
+
+  // #48 Gentle overtime alert once per session when countdown reaches 0
+  useEffect(() => {
+    if (!currentAttempt || !currentSection || isReviewMode) return;
+    const targetSec = (isSingleSectionMode ? currentSection.suggestedMinutes : paper.durationMinutes) * 60;
+    if (liveElapsedSec > targetSec && overtimeNotifiedRef.current !== currentAttempt.id) {
+      overtimeNotifiedRef.current = currentAttempt.id;
+      showToast('⏱️ 已达本卷建议用时，保持节奏继续作答即可');
+    }
+  }, [liveElapsedSec, currentAttempt, isReviewMode, isSingleSectionMode, currentSection?.suggestedMinutes, paper.durationMinutes]);
+
   if (!currentSection || !currentAttempt) {
     return (
       <div className="flex h-full items-center justify-center text-sm text-[var(--text-secondary)]">
@@ -439,12 +679,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     });
   };
 
-  const handleSelectOption = async (questionId: string, optionKey: string) => {
-    if (isReviewMode) return;
-    const nextAnswers = { ...currentAttempt.userAnswers, [questionId]: optionKey };
-    await db.attempts.update(currentAttempt.id, { userAnswers: nextAnswers });
-  };
-
   const handleToggleExcludeOption = async (questionId: string, optionKey: string) => {
     if (isReviewMode) return;
     const cur = currentAttempt.excludedOptions?.[questionId] || [];
@@ -464,14 +698,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     });
   };
 
-  const handleUndoLastStroke = async () => {
-    const activeLayer = isReviewMode ? 'review' : 'exam';
-    const layerStrokes = (sectionStrokes || [])
-      .filter((s) => s.layer === activeLayer)
-      .sort((a, b) => b.createdAt - a.createdAt);
-    if (layerStrokes.length > 0) {
-      await db.inkStrokes.delete(layerStrokes[0].id);
-    }
+  const pushInkHistory = (action: InkHistoryAction) => {
+    setInkUndoStack((prev) => [...prev.slice(-29), action]);
+    setInkRedoStack([]);
   };
 
   const handleSubmitExam = async () => {
@@ -640,6 +869,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         question: q,
         userAnswer: ans,
         contextPassage: currentSection.paragraphs.join('\n'),
+        rubricMode: subjectiveRubricMode,
       });
       await db.attempts.update(currentAttempt.id, {
         aiFeedbacks: { ...currentAttempt.aiFeedbacks, [q.id]: fb },
@@ -673,9 +903,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const fontSizePx = Math.round(17 * (settings.fontSizeScale || 1));
 
   return (
-    <div className="flex h-full w-full flex-col bg-[var(--bg-app)] text-[var(--text-primary)]">
+    <div className="flex h-full w-full flex-col bg-[var(--bg-app)] text-[var(--text-primary)] safe-area-bottom">
       {/* Top Bar */}
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 shadow-2xs">
+      <header className="safe-area-top flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3.5 py-2 shadow-2xs">
         <div className="flex items-center gap-2.5">
           <button
             type="button"
@@ -747,7 +977,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             title="点击暂停/继续计时"
             className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-bold ${
               remainingSec < 0
-                ? 'border-red-400/50 bg-red-500/10 text-red-600'
+                ? 'border-amber-400/60 bg-amber-500/12 text-amber-700 dark:text-amber-300'
                 : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
             }`}
           >
@@ -756,6 +986,36 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               {isReviewMode
                 ? `用时 ${fmtClock(currentAttempt.elapsedSeconds)}`
                 : `${timerPaused ? '已暂停 ' : '剩余 '}${fmtClock(remainingSec)}`}
+            </span>
+          </button>
+
+          {/* #92 Built-in Web Audio Ambient White Noise Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              const order: Array<AmbientPreset | 'off'> = ['off', 'brown', 'rain', 'cafe'];
+              const next = order[(order.indexOf(ambientPreset) + 1) % order.length];
+              setAmbientPreset(next);
+              if (next === 'off') {
+                stopAmbientNoise();
+                showToast('🔇 已关闭沉浸白噪音');
+              } else {
+                startAmbientNoise(next);
+                showToast(
+                  next === 'rain' ? '🌧️ 沉浸白噪音：细雨声' : next === 'cafe' ? '☕ 沉浸白噪音：咖啡厅暖音' : '🎧 沉浸白噪音：图书馆低噪'
+                );
+              }
+            }}
+            title="切换考场白噪音（零网络音频合成）"
+            className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-bold ${
+              ambientPreset !== 'off'
+                ? 'border-indigo-500/40 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
+            }`}
+          >
+            <Headphones className="h-3.5 w-3.5" />
+            <span>
+              {ambientPreset === 'off' ? '白噪音' : ambientPreset === 'rain' ? '细雨' : ambientPreset === 'cafe' ? '咖啡厅' : '自习室'}
             </span>
           </button>
 
@@ -910,13 +1170,13 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <Highlighter className="h-3.5 w-3.5" /> 荧光笔
           </button>
 
-          {/* Color Swatches */}
+          {/* Color Swatches (Quick Orbs) */}
           {[
-            { c: '#1f2937', label: '黑' },
-            { c: '#1d4ed8', label: '蓝' },
-            { c: '#dc2626', label: '红' },
-            { c: '#eab308', label: '黄荧光' },
-            { c: '#10b981', label: '绿荧光' },
+            { c: '#1d4ed8', label: '题干蓝' },
+            { c: '#15803d', label: '定位绿' },
+            { c: '#eab308', label: '重点黄' },
+            { c: '#dc2626', label: '复盘红' },
+            { c: '#1f2937', label: '纯黑' },
           ].map((sw) => (
             <button
               key={sw.c}
@@ -929,6 +1189,20 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               }`}
             />
           ))}
+
+          {/* Lasso */}
+          <button
+            type="button"
+            title="套索框选笔迹挪位或改色删除"
+            onClick={() => setInkConfig((c) => ({ ...c, tool: 'lasso' }))}
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium ${
+              inkConfig.tool === 'lasso'
+                ? 'bg-blue-600 text-white'
+                : 'bg-[var(--bg-panel)]'
+            }`}
+          >
+            <Lasso className="h-3.5 w-3.5" /> 套索
+          </button>
 
           {/* Eraser */}
           <button
@@ -957,14 +1231,35 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             <span>✨ 涂抹擦除</span>
           </button>
 
-          {/* Undo */}
+          {/* Undo & Redo */}
           <button
             type="button"
-            title="撤销上一笔"
+            title="撤销上一笔 (Cmd/Ctrl+Z)"
             onClick={() => void handleUndoLastStroke()}
             className="rounded-lg bg-[var(--bg-panel)] p-1.5 hover:bg-stone-500/15"
           >
             <Undo2 className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            title="重做 (Cmd/Ctrl+Shift+Z)"
+            disabled={inkRedoStack.length === 0}
+            onClick={() => void handleRedoInk()}
+            className="rounded-lg bg-[var(--bg-panel)] p-1.5 hover:bg-stone-500/15 disabled:opacity-35"
+          >
+            <Redo2 className="h-3.5 w-3.5" />
+          </button>
+
+          {/* Export Annotated PDF */}
+          <button
+            type="button"
+            title="导出含手写笔迹与解析的可打印 PDF"
+            onClick={() =>
+              exportAnnotatedPaperPdf(paper, currentSection, currentAttempt, sectionStrokes || [])
+            }
+            className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs hover:bg-stone-500/15"
+          >
+            <FileDown className="h-3.5 w-3.5" /> <span>导PDF</span>
           </button>
 
           {/* Layer Visibility */}
@@ -1121,12 +1416,48 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Main Split View Container */}
-      <div className="relative flex flex-1 overflow-hidden">
+      {/* Compact iPad Portrait / Split-View Switcher (< 900px) */}
+      {isCompactViewport && (
+        <div className="flex border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 gap-2">
+          <button
+            type="button"
+            onClick={() => setCompactTab('left')}
+            className={`flex-1 rounded-xl py-1.5 text-xs font-bold ${
+              compactTab === 'left'
+                ? 'bg-blue-600 text-white'
+                : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+            }`}
+          >
+            📄 {intensiveMode ? '逐句精读与骨架' : '原文与手写批注'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setCompactTab('right')}
+            className={`flex-1 rounded-xl py-1.5 text-xs font-bold ${
+              compactTab === 'right'
+                ? 'bg-blue-600 text-white'
+                : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+            }`}
+          >
+            📝 {isReviewMode && reviewRightMode === 'notes' ? '复习笔记全览' : `答题与解析 (${currentSection.questions.length}题)`}
+          </button>
+        </div>
+      )}
+
+      {/* Main Split View Container (Supports Left-Handed Mirror & Compact Viewport) */}
+      <div
+        className={`relative flex flex-1 overflow-hidden ${
+          !isCompactViewport && settings.leftHandedMode ? 'flex-row-reverse' : ''
+        }`}
+      >
         {/* LEFT PANE: Source Passage / Cartoon / Listening Player + Margin Notes */}
         <div
-          style={{ width: `${splitRatio}%` }}
-          className="ipad-scroll h-full border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5"
+          ref={leftPaneRef}
+          onScroll={(e) => setShowLeftTopBtn((e.currentTarget.scrollTop || 0) > 260)}
+          style={{ width: isCompactViewport ? '100%' : `${splitRatio}%` }}
+          className={`ipad-scroll relative h-full border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 ${
+            isCompactViewport && compactTab !== 'left' ? 'hidden' : ''
+          }`}
         >
           <div className="mx-auto max-w-4xl space-y-4 pb-20">
             <div className="flex items-baseline justify-between border-b border-[var(--border-subtle)] pb-2">
@@ -1160,17 +1491,60 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
             {/* Cartoon / Picture Prompt Box for Kaoyan Writing Part B */}
             {currentSection.imageDesc && (
-              <div className="rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/[0.06] p-4">
-                <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
-                  🖼️ 考研英一图画作文（Part B）画面描述还原：
+              <div className="rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                    🖼️ 考研英一图画作文（Part B）画面描述还原：
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {currentSection.imageSvg && (
+                      <button
+                        type="button"
+                        onClick={() => setImageLightboxOpen(true)}
+                        className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-[11px] font-semibold hover:bg-amber-500/15"
+                      >
+                        <Maximize2 className="h-3 w-3" /> 大图查看
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setDraftPadOpen((v) => !v)}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                        draftPadOpen ? 'bg-amber-600 text-white' : 'bg-[var(--bg-panel)]'
+                      }`}
+                    >
+                      <Edit3 className="h-3 w-3" /> {draftPadOpen ? '收起草稿板' : '考场提纲草稿板'}
+                    </button>
+                  </div>
                 </div>
                 {currentSection.imageSvg && (
                   <div
-                    className="my-3 flex justify-center"
+                    onClick={() => setImageLightboxOpen(true)}
+                    className="my-2 flex justify-center cursor-zoom-in"
                     dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }}
                   />
                 )}
                 <p className="mt-1 text-sm leading-relaxed">{currentSection.imageDesc}</p>
+                {draftPadOpen && (
+                  <InkAnchorOverlay
+                    paperId={paper.id}
+                    sectionId={currentSection.id}
+                    anchorId="writing-draft-pad"
+                    round={currentRound}
+                    currentLayer={isReviewMode ? 'review' : 'exam'}
+                    inkConfig={inkConfig}
+                    strokes={strokesByAnchor['writing-draft-pad'] || []}
+                    onInkHistoryPush={pushInkHistory}
+                    onPencilToggleTool={() =>
+                      setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                    }
+                    className="mt-2 min-h-48 rounded-xl border border-amber-500/35 bg-[var(--bg-panel)] p-3"
+                  >
+                    <div className="text-[11px] text-[var(--text-secondary)] select-none">
+                      ✍️ 考场构思草稿区（1. 画面描述 2. 寓意阐释 3. 辩证利弊/正反 4. 对策建议 5. 总结展望）
+                    </div>
+                  </InkAnchorOverlay>
+                )}
               </div>
             )}
 
@@ -1211,6 +1585,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <IntensiveReadingView
                 section={currentSection}
                 category={paper.category}
+                paperId={paper.id}
+                round={currentRound}
+                inkConfig={inkConfig}
+                intensiveStrokes={strokesByAnchor['intensive-sheet'] || []}
+                onInkHistoryPush={pushInkHistory}
                 blindMarkedLemmas={blindMarkedSet}
                 highlightSignals={highlightSignals}
                 fontSizePx={fontSizePx}
@@ -1229,53 +1608,103 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               inkConfig={inkConfig}
               strokes={strokesByAnchor['passage-sheet'] || []}
               onScribbleErased={(cnt) => showToast(`🧽 涂抹擦除了 ${cnt} 笔标注`)}
+              onInkHistoryPush={pushInkHistory}
+              onPencilToggleTool={() =>
+                setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+              }
               className="rounded-2xl py-2"
             >
               <div className="space-y-5">
-                {currentSection.paragraphs.map((para, pIdx) => (
+                {currentSection.paragraphs.map((para, pIdx) => {
+                  const typedNote = currentAttempt.marginNotes?.[String(pIdx)] || '';
+                  return (
                   <div
                     key={pIdx}
                     ref={(el) => {
                       paraRefs.current[pIdx] = el;
                     }}
-                    className="flex items-stretch gap-3"
+                    className={`flex items-stretch gap-3 ${settings.leftHandedMode ? 'flex-row-reverse' : ''}`}
                   >
                     <div className="flex-1">
                       <InteractiveParagraph
                         text={para}
                         paraIndex={pIdx}
                         blindMarkedLemmas={blindMarkedSet}
+                        collectedLemmas={collectedLemmas}
+                        matchKeywords={matchKeywords}
+                        inlineBlankPreview={inlineBlankPreview}
+                        onTapBlankNumber={(qNumber) => {
+                          const targetQ = currentSection.questions.find((qq) => qq.number === qNumber);
+                          if (targetQ) {
+                            setFocusedQuestionId(targetQ.id);
+                            questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          }
+                        }}
                         isHighlightedEvidence={highlightedParaIdx === pIdx}
                         showSentenceXrayButton={isReviewMode || currentAttempt.mode === 'practice'}
                         highlightSignals={highlightSignals}
                         fontSizePx={fontSizePx}
+                        fontFamily={settings.readingFontFamily || 'serif'}
+                        lineHeight={settings.readingLineHeight || 1.82}
                         onTapWord={(p) => void handleTapWord(p)}
                         onRequestSentenceXray={(sent) => setXraySentence(sent)}
+                        onQuickSpeakSentence={(sent) => void playSentencePronunciation(sent, 0.92)}
                       />
                     </div>
 
                     {settings.showMarginNotes && (
                       <div
-                        className="w-40 shrink-0 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 p-2.5 select-none"
+                        className="w-40 shrink-0 min-h-24 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 p-2.5 flex flex-col justify-between gap-1.5"
                         style={{
                           backgroundImage:
                             'repeating-linear-gradient(to bottom, transparent, transparent 23px, rgba(120,113,108,0.16) 24px)',
                         }}
                       >
-                        <div className="text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/70">
-                          ¶{pIdx + 1} 手写批注区
+                        <div>
+                          <div className="flex items-center justify-between text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/75 select-none">
+                            <span>¶{pIdx + 1} 旁批区</span>
+                            <button
+                              type="button"
+                              title="编辑纯文字段意笔记"
+                              onClick={(e) => {
+                                if (isStylusClickBlocked(e)) return;
+                                e.stopPropagation();
+                                setEditingMarginParaIdx(pIdx);
+                                setEditingMarginText(typedNote);
+                              }}
+                              className="rounded px-1 py-0.5 hover:bg-stone-500/15"
+                            >
+                              📝
+                            </button>
+                          </div>
+                          {typedNote && (
+                            <div className="mt-1 rounded bg-[var(--bg-panel)]/85 px-1.5 py-1 text-[11px] leading-snug text-[var(--text-primary)]">
+                              {typedNote}
+                            </div>
+                          )}
                         </div>
                       </div>
                     )}
                   </div>
-                ))}
+                );})}
               </div>
             </InkAnchorOverlay>
             )}
           </div>
+
+          {showLeftTopBtn && (
+            <button
+              type="button"
+              onClick={() => leftPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+              className="sticky bottom-3 left-full z-20 inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-2.5 py-1 text-[11px] font-semibold shadow-md"
+            >
+              <ArrowUp className="h-3 w-3" /> 顶部
+            </button>
+          )}
         </div>
 
         {/* DRAGGABLE DIVIDER HANDLE */}
+        {!isCompactViewport && (
         <div
           onPointerDown={() => {
             draggingSplit.current = true;
@@ -1285,22 +1714,35 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         >
           <div className="h-12 w-1 rounded-full bg-stone-400/60 group-hover:bg-blue-600" />
         </div>
+        )}
 
         {/* RIGHT PANE: Review Notes Digest OR Questions, Answer Sheet, AI Grading & Tutor */}
         <div
-          style={{ width: `${100 - splitRatio}%` }}
-          className="ipad-scroll h-full bg-[var(--bg-app)] p-5"
+          ref={rightPaneRef}
+          onScroll={(e) => setShowRightTopBtn((e.currentTarget.scrollTop || 0) > 260)}
+          style={{ width: isCompactViewport ? '100%' : `${100 - splitRatio}%` }}
+          className={`ipad-scroll relative h-full bg-[var(--bg-app)] p-5 ${
+            isCompactViewport && compactTab !== 'right' ? 'hidden' : ''
+          }`}
         >
           {isReviewMode && reviewRightMode === 'notes' ? (
             <ReviewNotesPane
               paper={paper}
               section={currentSection}
               attempt={currentAttempt}
+              allAttempts={allMatchingAttempts || []}
               strokes={sectionStrokes || []}
               synonymRecords={sectionSynonyms || []}
               objectiveStats={objectiveStats}
               onSwitchLeftToPaperInk={() => setIntensiveMode(false)}
               onSwitchLeftToIntensive={() => setIntensiveMode(true)}
+              onJumpToPara={(paraIdx) => jumpToEvidenceParagraph(paraIdx)}
+              onUpdateQuestionNote={(questionId, note) => {
+                void db.attempts.update(currentAttempt.id, {
+                  questionNotes: { ...(currentAttempt.questionNotes || {}), [questionId]: note },
+                });
+                showToast('✍️ 题目反思笔记已保存');
+              }}
               onInspectWord={(word, lemma, sentence) =>
                 setSelectedWordPopup({ word, lemma, sentence })
               }
@@ -1315,8 +1757,85 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             inkConfig={inkConfig}
             strokes={strokesByAnchor['questions-sheet'] || []}
             onScribbleErased={(cnt) => showToast(`🧽 涂抹擦除了 ${cnt} 笔标注`)}
+            onInkHistoryPush={pushInkHistory}
+            onPencilToggleTool={() =>
+              setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+            }
             className="mx-auto max-w-2xl pb-24"
           >
+          {/* Compact Question Jump Strip */}
+          {currentSection.questions.length > 1 && (
+            <div className="mb-3 flex flex-wrap items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2">
+              <span className="mr-1 text-[10px] font-bold text-[var(--text-secondary)]">题号跳转:</span>
+              {currentSection.questions.map((q) => {
+                const ans = currentAttempt.userAnswers[q.id];
+                const isObj = Boolean(q.options?.length || currentSection.wordBank?.length);
+                const ok = isObj && ans?.trim().toUpperCase() === q.answer.trim().toUpperCase();
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => {
+                      setFocusedQuestionId(q.id);
+                      questionCardRefs.current[q.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }}
+                    className={`h-6 min-w-6 rounded-md px-1.5 font-mono text-[11px] font-bold transition-colors ${
+                      isReviewMode && isObj
+                        ? ok
+                          ? 'bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                          : 'bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                        : ans
+                        ? 'bg-blue-600 text-white'
+                        : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {q.number}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {/* #75 Interactive 7-choose-5 / 15-choose-10 Slot Overview Bar */}
+          {(currentSection.type === 'reading_match' || currentSection.type === 'banked_cloze') &&
+            currentSection.wordBank &&
+            currentSection.wordBank.length > 0 && (
+              <div className="mb-3 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.05] p-2.5 text-xs">
+                <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  <span>🧩 匹配槽位速览（点题号直达对应题卡）</span>
+                  <span>
+                    已填 {currentSection.questions.filter((q) => Boolean(currentAttempt.userAnswers[q.id])).length} /{' '}
+                    {currentSection.questions.length}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {currentSection.questions.map((q) => {
+                    const chosen = currentAttempt.userAnswers[q.id];
+                    const wordSnippet = chosen
+                      ? currentSection.wordBank?.find((w) => w.key === chosen)?.text?.slice(0, 14) || ''
+                      : '';
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => {
+                          setFocusedQuestionId(q.id);
+                          questionCardRefs.current[q.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        }}
+                        className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${
+                          chosen
+                            ? 'border-blue-500/40 bg-blue-500/12 text-blue-800 dark:text-blue-200'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        #{q.number}→{chosen || '?'}{wordSnippet ? ` ${wordSnippet}` : ''}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
           <div className="space-y-5">
             {currentSection.questions.map((q) => {
               const userAns = currentAttempt.userAnswers[q.id] || '';
@@ -1330,7 +1849,15 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               return (
                 <div
                   key={q.id}
-                  className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs"
+                  ref={(el) => {
+                    questionCardRefs.current[q.id] = el;
+                  }}
+                  onClick={() => setFocusedQuestionId(q.id)}
+                  className={`rounded-2xl border bg-[var(--bg-panel)] p-4 shadow-2xs ${
+                    focusedQuestionId === q.id
+                      ? 'border-blue-500/60 ring-1 ring-blue-500/25'
+                      : 'border-[var(--border-subtle)]'
+                  }`}
                 >
                   {/* Question Stem */}
                   <div className="flex items-start justify-between gap-2">
@@ -1423,6 +1950,18 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         return (
                           <div
                             key={opt.key}
+                            onPointerDown={(e) => {
+                              if (e.pointerType !== 'pen') {
+                                optionSwipeStartRef.current = { x: e.clientX, qid: q.id, key: opt.key };
+                              }
+                            }}
+                            onPointerUp={(e) => {
+                              const st = optionSwipeStartRef.current;
+                              optionSwipeStartRef.current = null;
+                              if (st && st.qid === q.id && st.key === opt.key && Math.abs(e.clientX - st.x) > 45 && !isReviewMode) {
+                                void handleToggleExcludeOption(q.id, opt.key);
+                              }
+                            }}
                             onClick={(e) => {
                               if (isStylusClickBlocked(e)) return;
                               void handleSelectOption(q.id, opt.key);
@@ -1493,9 +2032,73 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     </div>
                   )}
 
-                  {/* Subjective Input + Apple Pencil Scribble + Camera Offline OCR */}
+                  {/* Subjective Input + Writing Word Count & Checklist (#78) + Apple Pencil Scribble */}
                   {!isObjective && (
                     <div className="mt-3 space-y-2.5">
+                      {currentSection.type === 'writing' && (() => {
+                        const wordsCount = userAns.trim() ? userAns.trim().split(/\s+/).length : 0;
+                        const minRec = q.score <= 15 ? 100 : 160;
+                        const maxRec = q.score <= 15 ? 130 : 210;
+                        const pct = Math.min(100, Math.round((wordsCount / maxRec) * 100));
+                        const checkItems = [
+                          '1. 审清体裁/图画寓意',
+                          '2. 首段开门见山',
+                          '3. 主体两论点+衔接词',
+                          '4. 尾段总结建议',
+                          '5. 检查时态与主谓一致',
+                        ];
+                        return (
+                          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5 text-xs space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="font-bold text-[var(--text-secondary)]">
+                                📏 实时字数：<b className="font-mono text-[var(--text-primary)]">{wordsCount}</b> 词（建议 {minRec}–{maxRec} 词）
+                              </span>
+                              <span
+                                className={`font-bold ${
+                                  wordsCount >= minRec && wordsCount <= maxRec
+                                    ? 'text-emerald-600'
+                                    : wordsCount > maxRec
+                                    ? 'text-amber-600'
+                                    : 'text-blue-600'
+                                }`}
+                              >
+                                {wordsCount >= minRec ? '✅ 达标' : `还差 ${minRec - wordsCount} 词`}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-stone-500/15">
+                              <div
+                                style={{ width: `${pct}%` }}
+                                className={`h-full rounded-full transition-all ${
+                                  wordsCount >= minRec ? 'bg-emerald-500' : 'bg-blue-500'
+                                }`}
+                              />
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {checkItems.map((ci) => {
+                                const ckKey = `${q.id}::${ci}`;
+                                const checked = Boolean(writingChecks[ckKey]);
+                                return (
+                                  <button
+                                    key={ci}
+                                    type="button"
+                                    onClick={() =>
+                                      setWritingChecks((prev) => ({ ...prev, [ckKey]: !checked }))
+                                    }
+                                    className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold ${
+                                      checked
+                                        ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-700 line-through dark:text-emerald-300'
+                                        : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                                    }`}
+                                  >
+                                    {checked ? '✓ ' : ''}{ci}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
                       <textarea
                         rows={currentSection.type === 'writing' ? 8 : 4}
                         placeholder="支持键盘输入、Apple Pencil「随手写」直接手写转字；也可以拍纸质答案，长按照片用「实况文本」拷贝文字粘贴到这里…"
@@ -1534,36 +2137,77 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                           </button>
                         </div>
 
-                        <button
-                          type="button"
-                          disabled={gradingQid === q.id}
-                          onClick={() => void handleGradeSubjective(q)}
-                          className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 disabled:opacity-60"
-                        >
-                          <Sparkles className="h-3.5 w-3.5" />
-                          <span>
-                            {gradingQid === q.id ? 'DeepSeek 阅卷中…' : 'DeepSeek 考纲采分精批'}
-                          </span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {/* #55 Strict vs Lenient rubric mode switch */}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSubjectiveRubricMode((m) => (m === 'strict' ? 'lenient' : 'strict'))
+                            }
+                            className={`rounded-xl border px-2.5 py-1.5 text-[11px] font-bold ${
+                              subjectiveRubricMode === 'strict'
+                                ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            {subjectiveRubricMode === 'strict' ? '严格判卷' : '鼓励保底'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={gradingQid === q.id}
+                            onClick={() => void handleGradeSubjective(q)}
+                            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95 disabled:opacity-60"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>
+                              {gradingQid === q.id ? 'DeepSeek 阅卷中…' : 'DeepSeek 考纲采分精批'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
 
                       {photoPreviews[q.id] && (
                         <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2">
-                          <div className="mb-1 flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-[var(--text-secondary)]">
                             <span>长按照片 → 全选 → 拷贝，再粘贴到上面的答题框</span>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setPhotoPreviews((prev) => {
-                                  const next = { ...prev };
-                                  delete next[q.id];
-                                  return next;
-                                })
-                              }
-                              className="rounded px-1.5 py-0.5 hover:bg-stone-500/15"
-                            >
-                              关闭
-                            </button>
+                            <div className="flex items-center gap-1">
+                              {/* #59 Pencil Handwriting Contrast & Binarization Preprocessor */}
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  try {
+                                    const nextMode =
+                                      photoEnhancedQids[q.id] === 'contrast' ? 'binarize' : 'contrast';
+                                    const out = await enhanceHandwritingImage(photoPreviews[q.id], nextMode);
+                                    setPhotoPreviews((prev) => ({ ...prev, [q.id]: out }));
+                                    setPhotoEnhancedQids((prev) => ({ ...prev, [q.id]: nextMode }));
+                                    showToast(
+                                      nextMode === 'contrast'
+                                        ? '✨ 已增强铅笔手写对比度'
+                                        : '🖨️ 已转为高反差黑白锐化'
+                                    );
+                                  } catch {
+                                    showToast('图片增强失败');
+                                  }
+                                }}
+                                className="rounded bg-blue-500/15 px-1.5 py-0.5 font-semibold text-blue-700 dark:text-blue-300"
+                              >
+                                {photoEnhancedQids[q.id] === 'contrast' ? '黑白锐化' : '铅笔增亮'}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setPhotoPreviews((prev) => {
+                                    const next = { ...prev };
+                                    delete next[q.id];
+                                    return next;
+                                  })
+                                }
+                                className="rounded px-1.5 py-0.5 hover:bg-stone-500/15"
+                              >
+                                关闭
+                              </button>
+                            </div>
                           </div>
                           <img
                             src={photoPreviews[q.id]}
@@ -1654,9 +2298,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         </div>
                       )}
 
-                      <div className="leading-relaxed text-[var(--text-secondary)]">
-                        <b className="text-[var(--text-primary)]">命题解析：</b>
-                        {q.analysis}
+                      <div className="text-[var(--text-secondary)]">
+                        <div className="mb-1 font-bold text-[var(--text-primary)]">命题解析：</div>
+                        <SimpleMarkdownText text={q.analysis} />
                       </div>
 
                       {/* Error Reason Tagging */}
@@ -1802,7 +2446,29 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         </div>
                       )}
 
-                      {/* DeepSeek Interactive Tutor */}
+                      {/* #46 Per-question Custom Reflection Note */}
+                      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2.5">
+                        <div className="mb-1 text-[11px] font-bold text-[var(--text-secondary)]">
+                          ✍️ 本题复盘心得（同步进入右侧「复习版笔记本」）：
+                        </div>
+                        <input
+                          type="text"
+                          value={currentAttempt.questionNotes?.[q.id] || ''}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            void db.attempts.update(currentAttempt.id, {
+                              questionNotes: {
+                                ...(currentAttempt.questionNotes || {}),
+                                [q.id]: val,
+                              },
+                            });
+                          }}
+                          placeholder="记下一句话错因 / 同义替换或避坑提示…"
+                          className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+                        />
+                      </div>
+
+                      {/* DeepSeek Interactive Tutor (#51 Streaming, #54 Persisted History, #56 Collapsible R1 Reasoning) */}
                       {isObjective && (
                         <div className="pt-1">
                           <button
@@ -1812,11 +2478,49 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                             }
                             className="text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400"
                           >
-                            🤖 没想通？追问 DeepSeek R1 解题逻辑与干扰项陷阱
+                            🤖 没想通？追问 DeepSeek R1 解题逻辑 ({(currentAttempt.tutorHistory?.[q.id] || []).length > 0 ? `已存 ${Math.floor((currentAttempt.tutorHistory?.[q.id]?.length || 0) / 2)} 轮对话` : '支持流式多轮追问'})
                           </button>
 
                           {tutorOpenQid === q.id && (
                             <div className="mt-2 space-y-2 rounded-xl border border-blue-500/25 bg-blue-500/[0.05] p-3">
+                              {(currentAttempt.tutorHistory?.[q.id] || []).map((msg, mIdx) => (
+                                <div
+                                  key={mIdx}
+                                  className={`rounded-lg p-2.5 text-xs leading-relaxed ${
+                                    msg.role === 'user'
+                                      ? 'bg-blue-600/12 font-semibold text-blue-900 dark:text-blue-200'
+                                      : 'bg-[var(--bg-panel)]'
+                                  }`}
+                                >
+                                  {msg.role === 'user' ? (
+                                    <div>🙋 {msg.content}</div>
+                                  ) : (
+                                    <div className="space-y-1.5">
+                                      {msg.reasoning && (
+                                        <details className="rounded bg-[var(--bg-card)] px-2 py-1 text-[11px] text-[var(--text-secondary)]">
+                                          <summary className="cursor-pointer font-semibold">
+                                            🧠 展开 DeepSeek R1 深度推理过程
+                                          </summary>
+                                          <div className="mt-1 whitespace-pre-wrap">{msg.reasoning}</div>
+                                        </details>
+                                      )}
+                                      <SimpleMarkdownText text={msg.content} />
+                                    </div>
+                                  )}
+                                </div>
+                              ))}
+
+                              {tutorStreamText[q.id] && (
+                                <div className="rounded-lg bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed space-y-1.5">
+                                  {tutorStreamText[q.id].reasoning && (
+                                    <div className="rounded bg-[var(--bg-card)] p-2 text-[11px] text-[var(--text-secondary)] whitespace-pre-wrap">
+                                      🧠 R1 推理中：{tutorStreamText[q.id].reasoning}
+                                    </div>
+                                  )}
+                                  <SimpleMarkdownText text={tutorStreamText[q.id].content || '⏳ 正在思考…'} />
+                                </div>
+                              )}
+
                               <div className="flex gap-2">
                                 <input
                                   type="text"
@@ -1825,44 +2529,86 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                                   placeholder={`例如：为什么我选的 ${userAns || 'B'} 属于过度推理？`}
                                   className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs focus:outline-none"
                                 />
-                                <button
-                                  type="button"
-                                  disabled={tutorLoading}
-                                  onClick={async () => {
-                                    const qPrompt =
-                                      tutorInput.trim() ||
-                                      `请详细对比为什么选 ${q.answer} 而不选 ${userAns || '其他干扰项'}，指出原文同义替换句。`;
-                                    setTutorLoading(true);
-                                    try {
-                                      const reply = await askReadingTutor({
-                                        passageText: currentSection.paragraphs.join('\n\n'),
-                                        question: q,
-                                        userAnswer: userAns,
-                                        userPrompt: qPrompt,
-                                      });
-                                      setTutorReplies((prev) => ({ ...prev, [q.id]: reply }));
-                                    } catch (err) {
-                                      setTutorReplies((prev) => ({
+                                {tutorLoading ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => tutorAbortRef.current?.abort()}
+                                    className="rounded-lg bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"
+                                  >
+                                    停止
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={async () => {
+                                      const qPrompt =
+                                        tutorInput.trim() ||
+                                        `请详细对比为什么选 ${q.answer} 而不选 ${userAns || '其他干扰项'}，指出原文同义替换句。`;
+                                      setTutorInput('');
+                                      setTutorLoading(true);
+                                      const ctrl = new AbortController();
+                                      tutorAbortRef.current = ctrl;
+                                      const prevHistory = currentAttempt.tutorHistory?.[q.id] || [];
+                                      setTutorStreamText((prev) => ({
                                         ...prev,
-                                        [q.id]:
-                                          err instanceof Error ? err.message : '追问请求失败',
+                                        [q.id]: { content: '', reasoning: '' },
                                       }));
-                                    } finally {
-                                      setTutorLoading(false);
-                                    }
-                                  }}
-                                  className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white"
-                                >
-                                  <Send className="h-3 w-3" />
-                                  <span>{tutorLoading ? '思考中…' : '提问'}</span>
-                                </button>
+                                      try {
+                                        const res = await askReadingTutorStream({
+                                          passageText: currentSection.paragraphs.join('\n\n'),
+                                          question: q,
+                                          userAnswer: userAns,
+                                          userPrompt: qPrompt,
+                                          history: prevHistory.map((h) => ({
+                                            role: h.role,
+                                            content: h.content,
+                                          })),
+                                          signal: ctrl.signal,
+                                          onDelta: (content, reasoning) =>
+                                            setTutorStreamText((prev) => ({
+                                              ...prev,
+                                              [q.id]: { content, reasoning },
+                                            })),
+                                        });
+                                        const now = Date.now();
+                                        const nextHist = [
+                                          ...prevHistory,
+                                          { role: 'user' as const, content: qPrompt, createdAt: now },
+                                          {
+                                            role: 'assistant' as const,
+                                            content: res.content,
+                                            reasoning: res.reasoning || undefined,
+                                            createdAt: now + 1,
+                                          },
+                                        ];
+                                        await db.attempts.update(currentAttempt.id, {
+                                          tutorHistory: {
+                                            ...(currentAttempt.tutorHistory || {}),
+                                            [q.id]: nextHist,
+                                          },
+                                        });
+                                      } catch (err) {
+                                        if (!(err instanceof Error && err.name === 'AbortError')) {
+                                          showToast(
+                                            err instanceof Error ? err.message : '追问请求失败'
+                                          );
+                                        }
+                                      } finally {
+                                        setTutorStreamText((prev) => {
+                                          const next = { ...prev };
+                                          delete next[q.id];
+                                          return next;
+                                        });
+                                        setTutorLoading(false);
+                                      }
+                                    }}
+                                    className="inline-flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-bold text-white"
+                                  >
+                                    <Send className="h-3 w-3" />
+                                    <span>提问</span>
+                                  </button>
+                                )}
                               </div>
-
-                              {tutorReplies[q.id] && (
-                                <div className="whitespace-pre-wrap rounded-lg bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed">
-                                  {tutorReplies[q.id]}
-                                </div>
-                              )}
                             </div>
                           )}
                         </div>
@@ -1905,6 +2651,32 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   </p>
                 </div>
               </div>
+
+              {/* #45 Per-section answered breakdown for multi-section papers */}
+              {activeSections.length > 1 && (
+                <div className="max-h-36 space-y-1 overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2.5 text-xs">
+                  {activeSections.map((sec) => {
+                    const secDone = sec.questions.filter(
+                      (q) =>
+                        Boolean(currentAttempt.userAnswers[q.id]?.trim()) ||
+                        Boolean(photoPreviews[q.id])
+                    ).length;
+                    const secComplete = secDone === sec.questions.length;
+                    return (
+                      <div key={sec.id} className="flex items-center justify-between">
+                        <span className="truncate pr-2 font-medium">{sec.title}</span>
+                        <span
+                          className={`shrink-0 font-mono font-bold ${
+                            secComplete ? 'text-emerald-600' : 'text-amber-600'
+                          }`}
+                        >
+                          {secDone}/{sec.questions.length}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
 
               {unanswered > 0 && (
                 <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
@@ -1974,6 +2746,88 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 确认删除第 {deleteTargetAttempt.round} 刷
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {showRightTopBtn && (
+        <button
+          type="button"
+          onClick={() => rightPaneRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-4 right-5 z-30 inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-2.5 py-1 text-[11px] font-semibold shadow-md"
+        >
+          <ArrowUp className="h-3 w-3" /> 顶部
+        </button>
+      )}
+
+      {/* Typed Margin Note Editor Modal */}
+      {editingMarginParaIdx !== null && (
+        <div
+          onClick={() => setEditingMarginParaIdx(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xl space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold">📝 第 {editingMarginParaIdx + 1} 段文字旁批笔记</h3>
+              <button type="button" onClick={() => setEditingMarginParaIdx(null)} className="rounded p-1 hover:bg-stone-500/15">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <textarea
+              rows={4}
+              value={editingMarginText}
+              onChange={(e) => setEditingMarginText(e.target.value)}
+              placeholder="在此输入或用 Apple Pencil 随手写转成文字保存（将同步显示在复习版笔记本中）"
+              className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-xs focus:outline-none"
+            />
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingMarginParaIdx(null)}
+                className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold"
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const key = String(editingMarginParaIdx);
+                  void db.attempts.update(currentAttempt.id, {
+                    marginNotes: { ...currentAttempt.marginNotes, [key]: editingMarginText.trim() },
+                  });
+                  setEditingMarginParaIdx(null);
+                  showToast('📝 段意文字笔记已保存');
+                }}
+                className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white"
+              >
+                保存笔记
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cartoon Prompt Lightbox Modal */}
+      {imageLightboxOpen && currentSection.imageSvg && (
+        <div
+          onClick={() => setImageLightboxOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="max-h-[88vh] w-full max-w-2xl overflow-auto rounded-2xl bg-[var(--bg-panel)] p-5 shadow-2xl space-y-3"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-sm font-extrabold">🖼️ 考研图画放大查看</h3>
+              <button type="button" onClick={() => setImageLightboxOpen(false)} className="rounded p-1 hover:bg-stone-500/15">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="flex justify-center" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }} />
+            <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{currentSection.imageDesc}</p>
           </div>
         </div>
       )}

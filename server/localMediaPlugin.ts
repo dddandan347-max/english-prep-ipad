@@ -1,10 +1,15 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+
+const execFileAsync = promisify(execFile);
+const MAX_AUDIO_CACHE_BYTES = 600 * 1024 * 1024;
 
 const ALLOWED_VOICES = new Set([
   'en-US-AriaNeural',
@@ -20,6 +25,7 @@ const ALLOWED_AUDIO_HOSTS = new Set([
   'raw.githubusercontent.com',
   'cdn.jsdelivr.net',
   'github.com',
+  'listening.lazynote.cn',
 ]);
 
 const MAX_TTS_CACHE = 160;
@@ -190,6 +196,46 @@ function isAllowedExternalUrl(raw?: string | null): string | null {
   }
 }
 
+async function enforceAudioCacheLru(cacheDir: string): Promise<void> {
+  try {
+    const names = await fsp.readdir(cacheDir);
+    const items = await Promise.all(
+      names
+        .filter((n) => n.endsWith('.mp3'))
+        .map(async (name) => {
+          const full = path.join(cacheDir, name);
+          const st = await fsp.stat(full);
+          return { full, size: st.size, mtimeMs: st.mtimeMs };
+        })
+    );
+    let total = items.reduce((acc, x) => acc + x.size, 0);
+    if (total <= MAX_AUDIO_CACHE_BYTES) return;
+    items.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    for (const it of items) {
+      if (total <= MAX_AUDIO_CACHE_BYTES) break;
+      await fsp.rm(it.full, { force: true }).catch(() => {});
+      total -= it.size;
+    }
+  } catch {
+    // ignore cleanup errors
+  }
+}
+
+async function getAudioCacheStats(cacheDir: string): Promise<{ count: number; totalBytes: number }> {
+  try {
+    const names = await fsp.readdir(cacheDir);
+    const mp3s = names.filter((n) => n.endsWith('.mp3'));
+    let totalBytes = 0;
+    for (const n of mp3s) {
+      const st = await fsp.stat(path.join(cacheDir, n)).catch(() => null);
+      if (st) totalBytes += st.size;
+    }
+    return { count: mp3s.length, totalBytes };
+  } catch {
+    return { count: 0, totalBytes: 0 };
+  }
+}
+
 async function ensureCachedRemoteAudio(
   cacheDir: string,
   primaryUrl: string,
@@ -200,7 +246,10 @@ async function ensureCachedRemoteAudio(
 
   try {
     const st = await fsp.stat(destPath);
-    if (st.size > 16 * 1024) return destPath;
+    if (st.size > 16 * 1024) {
+      await fsp.utimes(destPath, new Date(), new Date()).catch(() => {});
+      return destPath;
+    }
   } catch {
     // cache miss
   }
@@ -214,8 +263,21 @@ async function ensureCachedRemoteAudio(
     let lastErr: Error | null = null;
 
     for (const target of candidates) {
-      const tmpPath = `${destPath}.${Date.now()}.tmp`;
+      const tmpPath = `${destPath}.${Date.now()}.tmp.mp3`;
       try {
+        if (target.endsWith('.m3u8')) {
+          await execFileAsync(
+            'ffmpeg',
+            ['-y', '-i', target, '-vn', '-c:a', 'libmp3lame', '-b:a', '128k', tmpPath],
+            { timeout: 120000 }
+          );
+          const st = await fsp.stat(tmpPath);
+          if (st.size < 16 * 1024) throw new Error('ffmpeg output too small');
+          await fsp.rename(tmpPath, destPath);
+          void enforceAudioCacheLru(cacheDir);
+          return destPath;
+        }
+
         const resp = await fetch(target, {
           headers: { 'User-Agent': 'EngPrepPro-LocalAudioProxy/1.0' },
           signal: AbortSignal.timeout(90000),
@@ -230,6 +292,7 @@ async function ensureCachedRemoteAudio(
         }
         await fsp.writeFile(tmpPath, buf);
         await fsp.rename(tmpPath, destPath);
+        void enforceAudioCacheLru(cacheDir);
         return destPath;
       } catch (err) {
         lastErr = err instanceof Error ? err : new Error(String(err));
@@ -248,10 +311,26 @@ async function ensureCachedRemoteAudio(
   }
 }
 
+async function readRequestBody(req: IncomingMessage, maxBytes = 32 * 1024 * 1024): Promise<string> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of req) {
+    const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    total += b.length;
+    if (total > maxBytes) {
+      throw new Error('Request payload too large');
+    }
+    chunks.push(b);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 function attachMediaMiddlewares(
   middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void },
   cacheDir: string
 ): void {
+  const backupDir = path.resolve(process.cwd(), '.backups');
+
   middlewares.use((req, res, next) => {
     const rawUrl = req.url || '';
     if (!rawUrl.startsWith('/api/')) {
@@ -264,7 +343,125 @@ function attachMediaMiddlewares(
     if (parsed.pathname === '/api/health') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ ok: true, tts: 'msedge-neural', audioProxy: true }));
+      res.end(JSON.stringify({ ok: true, tts: 'msedge-neural', audioProxy: true, sync: true }));
+      return;
+    }
+
+    // #81 Local Auto-Backup Snapshot Storage (.backups/)
+    if (parsed.pathname === '/api/backup') {
+      if (req.method === 'POST') {
+        void readRequestBody(req)
+          .then(async (body) => {
+            JSON.parse(body); // validate JSON
+            await fsp.mkdir(backupDir, { recursive: true });
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            const filename = `EngPrep_Backup_${stamp}.json`;
+            await fsp.writeFile(path.join(backupDir, filename), body, 'utf8');
+            await fsp.writeFile(path.join(backupDir, 'latest.json'), body, 'utf8');
+
+            // Rotate keep latest 10 timestamped files
+            const entries = (await fsp.readdir(backupDir)).filter((n) => n.startsWith('EngPrep_Backup_') && n.endsWith('.json')).sort();
+            while (entries.length > 10) {
+              const oldest = entries.shift();
+              if (oldest) await fsp.rm(path.join(backupDir, oldest), { force: true });
+            }
+
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, filename, savedAt: new Date().toISOString() }));
+          })
+          .catch((err) => {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Backup save failed' }));
+          });
+        return;
+      }
+
+      if (req.method === 'GET') {
+        void (async () => {
+          await fsp.mkdir(backupDir, { recursive: true });
+          const reqFile = parsed.searchParams.get('file');
+          if (reqFile === 'latest') {
+            const latestPath = path.join(backupDir, 'latest.json');
+            if (!fs.existsSync(latestPath)) {
+              res.statusCode = 404;
+              res.setHeader('Content-Type', 'application/json');
+              res.end(JSON.stringify({ error: 'No backup found yet' }));
+              return;
+            }
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(await fsp.readFile(latestPath, 'utf8'));
+            return;
+          }
+          const files = (await fsp.readdir(backupDir))
+            .filter((n) => n.endsWith('.json') && n !== 'sync-state.json')
+            .sort()
+            .reverse();
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(JSON.stringify({ ok: true, files }));
+        })().catch(() => {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ error: 'Backup list error' }));
+        });
+        return;
+      }
+    }
+
+    // #82 PC <-> iPad Tailscale Sync Endpoint
+    if (parsed.pathname === '/api/sync') {
+      const syncPath = path.join(backupDir, 'sync-state.json');
+      if (req.method === 'GET') {
+        void (async () => {
+          if (!fs.existsSync(syncPath)) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ empty: true }));
+            return;
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json');
+          res.end(await fsp.readFile(syncPath, 'utf8'));
+        })();
+        return;
+      }
+      if (req.method === 'POST') {
+        void readRequestBody(req)
+          .then(async (body) => {
+            JSON.parse(body);
+            await fsp.mkdir(backupDir, { recursive: true });
+            await fsp.writeFile(syncPath, body, 'utf8');
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }));
+          })
+          .catch((err) => {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Sync failed' }));
+          });
+        return;
+      }
+    }
+
+    if (parsed.pathname === '/api/cache-stats') {
+      if (req.method === 'DELETE') {
+        void fsp
+          .rm(cacheDir, { recursive: true, force: true })
+          .then(() => {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ cleared: true, count: 0, totalBytes: 0 }));
+          });
+        return;
+      }
+      void getAudioCacheStats(cacheDir).then((stats) => {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(stats));
+      });
       return;
     }
 

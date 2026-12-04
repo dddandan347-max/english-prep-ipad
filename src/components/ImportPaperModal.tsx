@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
-import { X, FilePlus2, Sparkles, Upload } from 'lucide-react';
+import { X, FilePlus2, Sparkles, Upload, Camera, Image as ImageIcon } from 'lucide-react';
 import { db } from '@/db/database';
 import { parseRawTextIntoExamPaper } from '@/services/deepseekService';
+import { captureAndRecognizeHandwriting, enhanceHandwritingImage } from '@/services/ocrService';
 import type { ExamCategory, ExamPaper } from '@/types/exam';
 
 interface ImportPaperModalProps {
@@ -9,9 +10,17 @@ interface ImportPaperModalProps {
   onImported: () => void;
 }
 
+const IMPORT_CATEGORIES: Array<{ key: ExamCategory; label: string }> = [
+  { key: 'kaoyan1', label: '考研英语（一）' },
+  { key: 'kaoyan2', label: '考研英语（二）' },
+  { key: 'cet6', label: '大学英语六级' },
+  { key: 'ielts', label: 'IELTS 雅思' },
+];
+
 export const ImportPaperModal: React.FC<ImportPaperModalProps> = ({ onClose, onImported }) => {
   const [category, setCategory] = useState<ExamCategory>('kaoyan1');
   const [rawText, setRawText] = useState('');
+  const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -56,6 +65,16 @@ export const ImportPaperModal: React.FC<ImportPaperModalProps> = ({ onClose, onI
     input.click();
   };
 
+  const handlePhotoPick = async (source: 'camera' | 'photos') => {
+    try {
+      const res = await captureAndRecognizeHandwriting(source);
+      const enhanced = await enhanceHandwritingImage(res.previewDataUrl, 'contrast');
+      setPhotoUrl(enhanced);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '选择图片失败');
+    }
+  };
+
   return (
     <div
       onClick={onClose}
@@ -63,12 +82,12 @@ export const ImportPaperModal: React.FC<ImportPaperModalProps> = ({ onClose, onI
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[86vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-4">
           <div className="flex items-center gap-2">
             <FilePlus2 className="h-5 w-5 text-blue-600" />
-            <h3 className="text-base font-extrabold">AI 智能新题导入工作台</h3>
+            <h3 className="text-base font-extrabold">AI 智能新题导入工作台（图文 / 文本 / JSON）</h3>
           </div>
           <button
             type="button"
@@ -80,46 +99,70 @@ export const ImportPaperModal: React.FC<ImportPaperModalProps> = ({ onClose, onI
         </div>
 
         <div className="ipad-scroll flex-1 space-y-4 p-5 text-xs">
-          <div className="flex items-center justify-between">
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => setCategory('kaoyan1')}
-                className={`rounded-xl px-3.5 py-1.5 font-bold ${
-                  category === 'kaoyan1'
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                }`}
-              >
-                考研英语（一）
-              </button>
-              <button
-                type="button"
-                onClick={() => setCategory('cet6')}
-                className={`rounded-xl px-3.5 py-1.5 font-bold ${
-                  category === 'cet6'
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                }`}
-              >
-                大学英语六级
-              </button>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-1.5">
+              {IMPORT_CATEGORIES.map((c) => (
+                <button
+                  key={c.key}
+                  type="button"
+                  onClick={() => setCategory(c.key)}
+                  className={`rounded-xl px-3 py-1.5 font-bold ${
+                    category === c.key
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
             </div>
 
-            <button
-              type="button"
-              onClick={handleJsonFileImport}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-semibold"
-            >
-              <Upload className="h-3.5 w-3.5" /> 选择本地文本 / JSON 文件
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handlePhotoPick('camera')}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 font-semibold"
+              >
+                <Camera className="h-3.5 w-3.5 text-blue-600" /> 拍试卷图
+              </button>
+              <button
+                type="button"
+                onClick={() => void handlePhotoPick('photos')}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 font-semibold"
+              >
+                <ImageIcon className="h-3.5 w-3.5 text-indigo-600" /> 相册图
+              </button>
+              <button
+                type="button"
+                onClick={handleJsonFileImport}
+                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 font-semibold"
+              >
+                <Upload className="h-3.5 w-3.5" /> 选文件
+              </button>
+            </div>
           </div>
 
+          {photoUrl && (
+            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)]">
+                <span>💡 iPadOS 长按下方增强图 → 全选文字 → 拷贝并粘贴到输入框，AI 自动排成交互考卷</span>
+                <button type="button" onClick={() => setPhotoUrl(null)} className="text-rose-600">
+                  移除图片
+                </button>
+              </div>
+              <img
+                src={photoUrl}
+                alt="待识别真题图"
+                className="max-h-56 w-full rounded-lg object-contain select-text"
+              />
+            </div>
+          )}
+
           <textarea
-            rows={12}
+            rows={11}
             value={rawText}
             onChange={(e) => setRawText(e.target.value)}
-            placeholder="除了系统已内置的 2010–2025 考研英一与近5年六级真题外，你可在此粘贴任意最新模拟卷/2026真题原文、题目与答案（或直接粘贴标准 JSON），DeepSeek 会自动切分段落、选项与解析并存入本地题库…"
+            placeholder="除了系统内置历年真题外，可在此粘贴任意考研英语一/二、六级、雅思模拟卷或 2026 真题原文+选项+答案（或标准 JSON），DeepSeek 会自动切分段落、选项与解析并存入本地题库…"
             className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
           />
 

@@ -1,434 +1,725 @@
 import React, { useMemo, useState } from 'react';
-import getStroke from 'perfect-freehand';
 import {
   BookOpen,
   CheckCircle2,
-  XCircle,
+  Download,
+  GitCompare,
+  Highlighter,
+  MapPin,
+  MessageSquarePlus,
   PenTool,
-  Tag,
   Sparkles,
-  FileText,
-  Microscope,
-  ArrowRightLeft,
+  Tag,
+  XCircle,
 } from 'lucide-react';
-import { lookupLocalVocab } from '@/services/vocabIndexService';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '@/db/database';
 import type { ExamAttempt, ExamPaper, ExamSection } from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
 import type { SynonymPairExtraction } from '@/types/vocab';
+import { renderStrokePath } from './InkAnchorOverlay';
+import { shareOrDownloadFile } from '@/services/fileShare';
+
+const THUMB_W = 600;
+const THUMB_H = 840;
+
+const StrokePreviewList: React.FC<{ strokes: InkStroke[] }> = ({ strokes }) => (
+  <>
+    {strokes.map((s) => {
+      const r = renderStrokePath(s.points, THUMB_W, THUMB_H, s.tool, s.size, s.isStraightLine);
+      const opacity = s.tool === 'highlighter' ? 0.35 : 0.9;
+      if (r.lineCoords) {
+        return (
+          <line
+            key={s.id}
+            x1={r.lineCoords.x1}
+            y1={r.lineCoords.y1}
+            x2={r.lineCoords.x2}
+            y2={r.lineCoords.y2}
+            stroke={s.color}
+            strokeWidth={r.lineCoords.strokeWidth}
+            strokeLinecap="round"
+            opacity={opacity}
+          />
+        );
+      }
+      return r.pathD ? <path key={s.id} d={r.pathD} fill={s.color} fillOpacity={opacity} /> : null;
+    })}
+  </>
+);
 
 interface ReviewNotesPaneProps {
   paper: ExamPaper;
   section: ExamSection;
   attempt: ExamAttempt;
+  allAttempts?: ExamAttempt[];
   strokes: InkStroke[];
   synonymRecords: SynonymPairExtraction[];
-  objectiveStats: {
-    totalObj: number;
-    correctObj: number;
-    earnedScore: number;
-    maxObjScore: number;
-  };
+  objectiveStats: { totalObj: number; correctObj: number; earnedScore: number; maxObjScore: number };
   onSwitchLeftToPaperInk: () => void;
   onSwitchLeftToIntensive: () => void;
+  onJumpToPara?: (paraIdx: number) => void;
+  onUpdateQuestionNote?: (questionId: string, note: string) => void;
   onInspectWord: (word: string, lemma: string, sentence: string) => void;
 }
 
-function toSvgPath(stroke: InkStroke, width: number, height: number): string {
-  const pts = stroke.points.map((p) => [p.x * width, p.y * height, p.pressure || 0.5]);
-  const outline = getStroke(pts, {
-    size: stroke.tool === 'highlighter' ? Math.max(8, stroke.size * 1.4) : Math.max(1.8, stroke.size * 0.75),
-    thinning: stroke.tool === 'highlighter' ? 0 : 0.45,
-    smoothing: 0.5,
-    streamline: 0.45,
-    simulatePressure: false,
-  });
-  if (!outline.length) return '';
-  const d: string[] = [];
-  for (let i = 0; i < outline.length; i++) {
-    const [x0, y0] = outline[i];
-    if (i === 0) {
-      d.push(`M ${x0.toFixed(1)} ${y0.toFixed(1)}`);
-    } else {
-      const [px, py] = outline[i - 1];
-      const mx = ((px + x0) / 2).toFixed(1);
-      const my = ((py + y0) / 2).toFixed(1);
-      d.push(`Q ${px.toFixed(1)} ${py.toFixed(1)} ${mx} ${my}`);
-    }
-  }
-  d.push('Z');
-  return d.join(' ');
-}
-
 export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
+  paper,
   section,
   attempt,
+  allAttempts = [],
   strokes,
   synonymRecords,
   objectiveStats,
   onSwitchLeftToPaperInk,
   onSwitchLeftToIntensive,
+  onJumpToPara,
+  onUpdateQuestionNote,
   onInspectWord,
 }) => {
-  const [inkFilter, setInkFilter] = useState<'all' | 'margin' | 'review'>('all');
+  const [editingNoteQid, setEditingNoteQid] = useState<string | null>(null);
+  const [draftNote, setDraftNote] = useState('');
+
+  const intensiveCache = useLiveQuery(
+    () => db.intensiveCache.get(section.id),
+    [section.id]
+  );
 
   const passageStrokes = useMemo(
-    () => strokes.filter((s) => s.anchorId === 'passage-sheet' || s.anchorId.startsWith('margin-')),
+    () => strokes.filter((s) => s.anchorId === 'passage-sheet'),
     [strokes]
   );
 
-  const filteredPreviewStrokes = useMemo(() => {
-    if (inkFilter === 'review') {
-      return passageStrokes.filter((s) => s.layer === 'review');
+  // Bounding viewBox covering the normalized [0..1] passage ink strokes scaled onto virtual THUMB_W x THUMB_H
+  const strokeBounds = useMemo(() => {
+    if (passageStrokes.length === 0) {
+      return { minX: 0, minY: 0, width: THUMB_W, height: THUMB_H };
     }
-    if (inkFilter === 'margin') {
-      // Right margin area occupies roughly x >= 0.68 on passage-sheet
-      return passageStrokes.filter(
-        (s) => s.anchorId.startsWith('margin-') || s.points.some((p) => p.x >= 0.66)
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (const s of passageStrokes) {
+      for (const pt of s.points) {
+        const px = pt.x * THUMB_W;
+        const py = pt.y * THUMB_H;
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+    }
+    const pad = 20;
+    const width = Math.max(240, maxX - minX + pad * 2);
+    const height = Math.max(160, maxY - minY + pad * 2);
+    return {
+      minX: Math.max(0, minX - pad),
+      minY: Math.max(0, minY - pad),
+      width,
+      height,
+    };
+  }, [passageStrokes]);
+
+  // #42 Slice passage ink strokes into paragraph vertical bands
+  const strokesByParaBand = useMemo(() => {
+    const paraCount = Math.max(1, section.paragraphs.length);
+    const map: Record<number, InkStroke[]> = {};
+    if (passageStrokes.length === 0) return map;
+    const bandH = strokeBounds.height / paraCount;
+    for (const s of passageStrokes) {
+      if (s.points.length === 0) continue;
+      let sumY = 0;
+      for (const p of s.points) sumY += p.y * THUMB_H;
+      const avgY = sumY / s.points.length;
+      const idx = Math.max(
+        0,
+        Math.min(paraCount - 1, Math.floor((avgY - strokeBounds.minY) / Math.max(1, bandH)))
       );
+      if (!map[idx]) map[idx] = [];
+      map[idx].push(s);
     }
-    return passageStrokes;
-  }, [passageStrokes, inkFilter]);
+    return map;
+  }, [passageStrokes, section.paragraphs.length, strokeBounds]);
 
-  const errorTagSummary = useMemo(() => {
-    const counts = new Map<string, number>();
-    Object.values(attempt.errorTags || {}).forEach((tags) => {
-      tags.forEach((t) => counts.set(t, (counts.get(t) || 0) + 1));
-    });
-    return Array.from(counts.entries());
-  }, [attempt.errorTags]);
+  // #43 Multi-round answer comparison (Round 1 vs Current Attempt)
+  const roundDiff = useMemo(() => {
+    const submittedList = [...allAttempts]
+      .filter((a) => a.status === 'submitted')
+      .sort((a, b) => a.round - b.round);
+    if (submittedList.length < 2) return null;
+    const first = submittedList[0];
+    if (first.id === attempt.id) return null;
 
-  const textMarginNotes = useMemo(
+    const improved: number[] = [];
+    const regressed: number[] = [];
+    const stillWrong: number[] = [];
+    for (const q of section.questions) {
+      if (!q.options?.length && !section.wordBank?.length) continue;
+      const ans = q.answer.trim().toUpperCase();
+      const firstOk = (first.userAnswers[q.id] || '').trim().toUpperCase() === ans;
+      const currOk = (attempt.userAnswers[q.id] || '').trim().toUpperCase() === ans;
+      if (!firstOk && currOk) improved.push(q.number);
+      else if (firstOk && !currOk) regressed.push(q.number);
+      else if (!firstOk && !currOk) stillWrong.push(q.number);
+    }
+    return {
+      baseRound: first.round,
+      currRound: attempt.round,
+      timeDeltaSec: attempt.elapsedSeconds - first.elapsedSeconds,
+      improved,
+      regressed,
+      stillWrong,
+    };
+  }, [allAttempts, attempt, section]);
+
+  const notesList = useMemo(
+    () =>
+      Object.values(intensiveCache?.notesBySentenceKey || {}).sort((a, b) =>
+        a.sentenceKey.localeCompare(b.sentenceKey, undefined, { numeric: true })
+      ),
+    [intensiveCache]
+  );
+
+  const syntaxHardNotes = useMemo(
+    () => notesList.filter((n) => n.clauses && n.clauses.length > 0),
+    [notesList]
+  );
+
+  const annotatedQuestions = useMemo(
+    () =>
+      section.questions.filter((q) => {
+        const hasTags = (attempt.errorTags?.[q.id]?.length || 0) > 0;
+        const hasCustomNote = Boolean(attempt.questionNotes?.[q.id]?.trim());
+        const isObj = Boolean(q.options?.length || section.wordBank?.length);
+        const userAns = (attempt.userAnswers[q.id] || '').trim().toUpperCase();
+        const isWrong = isObj && userAns !== q.answer.trim().toUpperCase();
+        const hasAiFb = Boolean(attempt.aiFeedbacks?.[q.id]);
+        return hasTags || hasCustomNote || isWrong || hasAiFb;
+      }),
+    [section.questions, section.wordBank, attempt]
+  );
+
+  const marginEntries = useMemo(
     () =>
       Object.entries(attempt.marginNotes || {})
-        .filter(([, val]) => Boolean(val?.trim()))
-        .sort(([a], [b]) => Number(a) - Number(b)),
+        .filter(([, text]) => Boolean(text?.trim()))
+        .sort((a, b) => Number(a[0]) - Number(b[0])),
     [attempt.marginNotes]
   );
 
-  const submittedTimeLabel = attempt.submittedAt
-    ? new Date(attempt.submittedAt).toLocaleString('zh-CN', {
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : '已提交';
-
-  const accuracyPct =
+  const objAccuracyPct =
     objectiveStats.totalObj > 0
       ? Math.round((objectiveStats.correctObj / objectiveStats.totalObj) * 100)
-      : null;
+      : 0;
+
+  // #49 Structured Markdown Review Export
+  const handleExportMarkdownDigest = async () => {
+    const lines: string[] = [
+      `# ${paper.title} · ${section.title} — 精读复盘报告`,
+      `- 第 ${attempt.round} 刷 · 正确率 ${objAccuracyPct}% (${objectiveStats.correctObj}/${objectiveStats.totalObj}) · 用时 ${Math.round(attempt.elapsedSeconds / 60)} 分钟`,
+      `- 生成时间：${new Date().toLocaleString()}`,
+      '',
+      '## 1. 错题与复盘归因',
+    ];
+    if (annotatedQuestions.length === 0) {
+      lines.push('> 本篇客观题全对，暂无错题记录。');
+    } else {
+      for (const q of annotatedQuestions) {
+        const userAns = attempt.userAnswers[q.id] || '空';
+        const tags = (attempt.errorTags?.[q.id] || []).map((t) => `#${t}`).join(' ');
+        const qNote = attempt.questionNotes?.[q.id] || '';
+        lines.push(`### #${q.number} ${q.stem}`);
+        lines.push(`- 你的作答：**${userAns}** ｜ 参考答案：**${q.answer}** ${tags}`);
+        if (qNote) lines.push(`- 个人反思笔记：${qNote}`);
+        if (q.analysis) lines.push(`- 命题解析：${q.analysis}`);
+        lines.push('');
+      }
+    }
+
+    if (marginEntries.length > 0) {
+      lines.push('## 2. 段落旁批梳理');
+      for (const [paraIdx, note] of marginEntries) {
+        lines.push(`- **第 ${Number(paraIdx) + 1} 段**：${note}`);
+      }
+      lines.push('');
+    }
+
+    if (notesList.length > 0) {
+      lines.push('## 3. 全篇长难句与句段逻辑笔记');
+      for (const n of notesList) {
+        lines.push(`- **[${n.sentenceKey} · ${n.logicRole}]** ${n.sentence}`);
+        if (n.mainTrunk) lines.push(`  - 主干：${n.mainTrunk}`);
+        if (n.translation) lines.push(`  - 精译：${n.translation}`);
+        if (n.highlights) lines.push(`  - 考点：${n.highlights}`);
+      }
+      lines.push('');
+    }
+
+    if (synonymRecords.length > 0) {
+      lines.push('## 4. 命题同义替换对照表');
+      for (const rec of synonymRecords) {
+        for (const p of rec.pairs) {
+          lines.push(`- **${p.passagePhrase}** ⇄ **${p.optionPhrase}** (${p.relationType})：${p.note}`);
+        }
+      }
+      lines.push('');
+    }
+
+    const fileName = `${paper.year}_${section.title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_')}_复盘笔记.md`;
+    await shareOrDownloadFile(new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' }), fileName, 'text/markdown');
+  };
+
+  // #95 High-res Review Poster PNG Export
+  const handleExportReviewPng = async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    const rows = [
+      `📚 ${paper.title} · ${section.title}`,
+      `第 ${attempt.round} 刷 · 客观正确率 ${objAccuracyPct}% (${objectiveStats.correctObj}/${objectiveStats.totalObj}) · 用时 ${Math.round(attempt.elapsedSeconds / 60)}m`,
+      '',
+      '【错题与反思归因】',
+      ...(annotatedQuestions.length > 0
+        ? annotatedQuestions.slice(0, 8).map((q) => {
+            const ans = attempt.userAnswers[q.id] || '空';
+            const note = attempt.questionNotes?.[q.id] ? ` | 心得:${attempt.questionNotes[q.id]}` : '';
+            return `#${q.number} 选 ${ans}/解 ${q.answer} · ${(attempt.errorTags?.[q.id] || []).join(',')} ${note}`;
+          })
+        : ['本篇客观题全对！']),
+      '',
+      '【段意批注】',
+      ...marginEntries.slice(0, 6).map(([p, t]) => `P${Number(p) + 1}: ${t}`),
+      '',
+      '【考场盲打生词】',
+      attempt.blindMarkedWords.map((b) => b.word).slice(0, 24).join(', ') || '无',
+    ];
+    canvas.height = Math.max(720, 140 + rows.length * 38);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.fillStyle = '#faf6ee';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = '#1e3a8a';
+    ctx.fillRect(0, 0, canvas.width, 16);
+    ctx.fillStyle = '#1c1917';
+    let y = 70;
+    rows.forEach((line, idx) => {
+      ctx.font = idx === 0 ? 'bold 30px sans-serif' : idx === 1 ? 'bold 20px sans-serif' : '18px sans-serif';
+      ctx.fillStyle = idx === 1 ? '#047857' : line.startsWith('【') ? '#1d4ed8' : '#292524';
+      ctx.fillText(line.slice(0, 68), 48, y);
+      y += 38;
+    });
+    canvas.toBlob(async (blob) => {
+      if (!blob) return;
+      await shareOrDownloadFile(blob, `${paper.year}_${section.title.replace(/[^\w\u4e00-\u9fa5-]+/g, '_')}_复盘海报.png`, 'image/png');
+    }, 'image/png');
+  };
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 pb-24">
-      {/* Header Summary Card */}
-      <section className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.06] p-4 space-y-3">
+      {/* Header Digest Summary */}
+      <div className="rounded-2xl border border-indigo-500/30 bg-gradient-to-br from-indigo-500/[0.08] via-purple-500/[0.05] to-transparent p-4 shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-indigo-800 dark:text-indigo-200">
-              <BookOpen className="h-4 w-4 text-indigo-600" />
-              <span>复习版本 · 精读与个人笔记全览（第 {attempt.round} 刷）</span>
-            </h3>
-            <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              交卷时间：{submittedTimeLabel} · 耗时 {Math.floor((attempt.elapsedSeconds || 0) / 60)}m{' '}
-              {(attempt.elapsedSeconds || 0) % 60}s
+            <div className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-300">
+              📖 复习专属笔记本 · 第 {attempt.round} 刷存档
+            </div>
+            <h2 className="mt-0.5 text-base font-extrabold">
+              {paper.title} · {section.title}
+            </h2>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {objectiveStats.totalObj > 0 && (
+              <span className="rounded-xl bg-emerald-500/15 px-3 py-1.5 text-xs font-extrabold text-emerald-700 dark:text-emerald-300">
+                客观正确率 {objAccuracyPct}% ({objectiveStats.correctObj}/{objectiveStats.totalObj})
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleExportMarkdownDigest()}
+              className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95"
+            >
+              <Download className="h-3.5 w-3.5" /> 导出 .md
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportReviewPng()}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white shadow-xs active:scale-95"
+            >
+              <Download className="h-3.5 w-3.5" /> 导出长图
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-3 grid grid-cols-3 gap-2 text-center text-xs">
+          <div className="rounded-xl bg-[var(--bg-panel)] p-2">
+            <div className="text-[10px] text-[var(--text-secondary)]">原卷手写墨迹</div>
+            <div className="mt-0.5 font-extrabold text-blue-600 dark:text-blue-400">
+              {strokes.length} 笔
+            </div>
+          </div>
+          <div className="rounded-xl bg-[var(--bg-panel)] p-2">
+            <div className="text-[10px] text-[var(--text-secondary)]">已精拆句段笔记</div>
+            <div className="mt-0.5 font-extrabold text-indigo-600 dark:text-indigo-300">
+              {notesList.length} 句
+            </div>
+          </div>
+          <div className="rounded-xl bg-[var(--bg-panel)] p-2">
+            <div className="text-[10px] text-[var(--text-secondary)]">盲打/生词/错题</div>
+            <div className="mt-0.5 font-extrabold text-amber-600 dark:text-amber-300">
+              {attempt.blindMarkedWords.length} 词 / {annotatedQuestions.length} 题
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* #43 Multi-Round Diff Card */}
+      {roundDiff && (
+        <section className="rounded-2xl border border-emerald-500/30 bg-emerald-500/[0.06] p-4 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-1.5 font-extrabold text-emerald-700 dark:text-emerald-300">
+              <GitCompare className="h-4 w-4" />
+              <span>第 {roundDiff.baseRound} 刷 ➔ 第 {roundDiff.currRound} 刷 二刷进度对比</span>
+            </div>
+            <span className="text-[11px] font-semibold text-[var(--text-secondary)]">
+              用时变化 {roundDiff.timeDeltaSec <= 0 ? `快了 ${Math.abs(Math.round(roundDiff.timeDeltaSec))}s` : `多了 ${Math.round(roundDiff.timeDeltaSec)}s`}
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {roundDiff.improved.length > 0 && (
+              <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-300">
+                ✅ 攻克错题：{roundDiff.improved.map((n) => `#${n}`).join(' ')}
+              </span>
+            )}
+            {roundDiff.stillWrong.length > 0 && (
+              <span className="rounded-lg bg-rose-500/15 px-2.5 py-1 font-bold text-rose-700 dark:text-rose-300">
+                🔁 连续做错：{roundDiff.stillWrong.map((n) => `#${n}`).join(' ')}
+              </span>
+            )}
+            {roundDiff.regressed.length > 0 && (
+              <span className="rounded-lg bg-amber-500/15 px-2.5 py-1 font-bold text-amber-700 dark:text-amber-300">
+                ⚠️ 新失误：{roundDiff.regressed.map((n) => `#${n}`).join(' ')}
+              </span>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 1. Original Paper Handwritten Ink Snapshot + Paragraph-Sliced Margin Notes (#42) */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold">
+            <PenTool className="h-4 w-4 text-blue-600" />
+            <span>原卷分栏圈画墨迹 & 段落批注（按段切片）</span>
+          </div>
+          <button
+            type="button"
+            onClick={onSwitchLeftToPaperInk}
+            className="rounded-lg border border-blue-500/30 bg-blue-500/10 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-500/20 dark:text-blue-300"
+          >
+            切回左侧手写原文
+          </button>
+        </div>
+
+        {passageStrokes.length > 0 ? (
+          <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2">
+            <svg
+              viewBox={`${strokeBounds.minX} ${strokeBounds.minY} ${strokeBounds.width} ${strokeBounds.height}`}
+              className="h-36 w-full"
+              preserveAspectRatio="xMidYMid meet"
+            >
+              <StrokePreviewList strokes={passageStrokes} />
+            </svg>
+            <p className="mt-1 text-center text-[11px] text-[var(--text-secondary)]">
+              全文圈画缩略图（共 {passageStrokes.length} 笔，左侧保持完整矢量墨迹与段意对应）
             </p>
           </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={onSwitchLeftToIntensive}
-              className="inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white"
-            >
-              <Microscope className="h-3 w-3" /> 左侧看逐句精读
-            </button>
-            <button
-              type="button"
-              onClick={onSwitchLeftToPaperInk}
-              className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-semibold"
-            >
-              <FileText className="h-3 w-3" /> 左侧看原卷笔迹
-            </button>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          {accuracyPct !== null && (
-            <span className="rounded-lg bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-300">
-              正确率 {accuracyPct}%（{objectiveStats.correctObj}/{objectiveStats.totalObj} ·{' '}
-              {objectiveStats.earnedScore}/{objectiveStats.maxObjScore} 分）
-            </span>
-          )}
-          <span className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 font-medium">
-            ✍️ 手写笔迹：{strokes.length} 笔
-          </span>
-          <span className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 font-medium">
-            ⭐ 生词标定：{attempt.blindMarkedWords?.length || 0} 个
-          </span>
-        </div>
-
-        {errorTagSummary.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 pt-1">
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300">
-              <Tag className="h-3 w-3" /> 本篇错因分布：
-            </span>
-            {errorTagSummary.map(([tag, cnt]) => (
-              <span
-                key={tag}
-                className="rounded-md bg-rose-500/15 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:text-rose-300"
-              >
-                {tag} ×{cnt}
-              </span>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Handwritten Margin & Passage Notes Snapshot */}
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h4 className="flex items-center gap-1.5 text-xs font-extrabold">
-            <PenTool className="h-3.5 w-3.5 text-blue-600" />
-            <span>✍️ 原卷手写批注 & 段落旁批还原</span>
-          </h4>
-          <div className="flex items-center gap-1">
-            {[
-              { k: 'all', label: `全部 (${passageStrokes.length})` },
-              { k: 'margin', label: '旁批笔记区' },
-              { k: 'review', label: '复盘红笔' },
-            ].map((item) => (
-              <button
-                key={item.k}
-                type="button"
-                onClick={() => setInkFilter(item.k as 'all' | 'margin' | 'review')}
-                className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${
-                  inkFilter === item.k
-                    ? 'bg-blue-600 text-white'
-                    : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {filteredPreviewStrokes.length > 0 ? (
-          <div
-            className="relative overflow-hidden rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]"
-            style={{
-              backgroundImage:
-                'repeating-linear-gradient(to bottom, transparent, transparent 21px, rgba(120,113,108,0.12) 22px)',
-            }}
-          >
-            <svg
-              viewBox="0 0 600 420"
-              preserveAspectRatio="none"
-              className="block h-56 w-full"
-            >
-              {/* Faint divider indicating passage vs margin note pad */}
-              <line
-                x1="410"
-                y1="0"
-                x2="410"
-                y2="420"
-                stroke="rgba(120,113,108,0.22)"
-                strokeDasharray="4 4"
-              />
-              {filteredPreviewStrokes.map((s) => (
-                <path
-                  key={s.id}
-                  d={toSvgPath(s, 600, 420)}
-                  fill={s.color}
-                  fillOpacity={s.tool === 'highlighter' ? 0.34 : 0.92}
-                />
-              ))}
-            </svg>
-            <div className="flex items-center justify-between border-t border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 px-3 py-1.5 text-[11px] text-[var(--text-secondary)]">
-              <span>左侧为文章画线位置 · 右侧虚线外为手写段意旁批区</span>
-              <button
-                type="button"
-                onClick={onSwitchLeftToPaperInk}
-                className="font-bold text-blue-600 hover:underline dark:text-blue-400"
-              >
-                切回原卷对照看 →
-              </button>
-            </div>
-          </div>
         ) : (
-          <div className="rounded-xl bg-[var(--bg-card)] px-3 py-3 text-xs text-[var(--text-secondary)]">
-            {strokes.length === 0
-              ? '本刷暂无手写批注（在原卷视图中用 Apple Pencil 画线或右侧旁批区书写后，会自动同步收录到这里）。'
-              : '当前筛选下无笔迹，可切换「全部」查看或切回原卷对照。'}
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-3 text-xs text-[var(--text-secondary)]">
+            本刷次原文页暂无 Apple Pencil 手写笔迹。
           </div>
         )}
 
-        {textMarginNotes.length > 0 && (
-          <div className="space-y-1.5 pt-1">
-            {textMarginNotes.map(([pIdx, note]) => (
-              <div
-                key={pIdx}
-                className="rounded-lg bg-[var(--bg-card)] px-3 py-2 text-xs leading-relaxed"
-              >
-                <span className="mr-1.5 font-bold text-indigo-600">¶{Number(pIdx) + 1} 文本笔记：</span>
-                <span>{note}</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* Blind-Marked Vocabulary & Synonym Pairs */}
-      {((attempt.blindMarkedWords?.length || 0) > 0 || synonymRecords.length > 0) && (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
-          <h4 className="flex items-center gap-1.5 text-xs font-extrabold">
-            <Sparkles className="h-3.5 w-3.5 text-amber-600" />
-            <span>📌 标记生词 & 高频同义替换总结</span>
-          </h4>
-
-          {(attempt.blindMarkedWords?.length || 0) > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {attempt.blindMarkedWords.map((m, idx) => {
-                const entry = lookupLocalVocab(m.lemma).entry;
-                const shortDef = entry?.meanings?.[0]
-                  ? `${entry.meanings[0].pos} ${entry.meanings[0].def}`
-                  : '点按查词卡';
-                return (
-                  <button
-                    key={`${m.lemma}-${idx}`}
-                    type="button"
-                    onClick={() => onInspectWord(m.word, m.lemma, m.sentence)}
-                    className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-left text-xs hover:bg-amber-500/18"
-                  >
-                    <span className="font-bold text-amber-900 dark:text-amber-200">{m.lemma}</span>
-                    <span className="ml-1.5 text-[11px] text-[var(--text-secondary)]">
-                      {shortDef.slice(0, 26)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-
-          {synonymRecords.length > 0 && (
-            <div className="space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
-              <div className="flex items-center gap-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                <ArrowRightLeft className="h-3 w-3" /> 已提取同义替换（共 {synonymRecords.length} 题）
-              </div>
-              {synonymRecords.map((rec) =>
-                rec.pairs.map((pair, pIdx) => (
-                  <div
-                    key={`${rec.questionId}-${pIdx}`}
-                    className="rounded-lg bg-[var(--bg-card)] px-2.5 py-1.5 text-xs"
-                  >
-                    <span className="font-semibold text-blue-700 dark:text-blue-300">
-                      {pair.passagePhrase}
-                    </span>
-                    <span className="mx-1.5 text-[var(--text-secondary)]">↔</span>
-                    <span className="font-semibold text-emerald-700 dark:text-emerald-300">
-                      {pair.optionPhrase}
-                    </span>
-                    {pair.note && (
-                      <span className="ml-2 text-[11px] text-[var(--text-secondary)]">
-                        （{pair.note}）
+        {/* #42 Per-paragraph sliced strokes + typed notes */}
+        {(Object.keys(strokesByParaBand).length > 0 || marginEntries.length > 0) && (
+          <div className="space-y-2 pt-1">
+            {section.paragraphs.map((para, pIdx) => {
+              const bandStrokes = strokesByParaBand[pIdx] || [];
+              const typed = attempt.marginNotes?.[String(pIdx)] || '';
+              if (bandStrokes.length === 0 && !typed.trim()) return null;
+              const bandH = strokeBounds.height / Math.max(1, section.paragraphs.length);
+              const bandY = strokeBounds.minY + pIdx * bandH;
+              return (
+                <div
+                  key={pIdx}
+                  onClick={() => {
+                    onSwitchLeftToPaperInk();
+                    onJumpToPara?.(pIdx);
+                  }}
+                  className="flex cursor-pointer items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5 text-xs hover:border-blue-500/40"
+                >
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="rounded bg-blue-600/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-blue-700 dark:text-blue-300">
+                        P{pIdx + 1}
                       </span>
+                      <span className="truncate text-[11px] text-[var(--text-secondary)]">
+                        {para.slice(0, 58)}…
+                      </span>
+                    </div>
+                    {typed.trim() && (
+                      <div className="rounded-lg bg-[var(--bg-panel)] px-2 py-1 text-xs font-medium text-[var(--text-primary)]">
+                        📝 {typed}
+                      </div>
                     )}
                   </div>
-                ))
-              )}
+                  {bandStrokes.length > 0 && (
+                    <svg
+                      viewBox={`${strokeBounds.minX} ${bandY} ${strokeBounds.width} ${Math.max(40, bandH)}`}
+                      className="h-12 w-24 shrink-0 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+                      preserveAspectRatio="xMidYMid meet"
+                    >
+                      <StrokePreviewList strokes={bandStrokes} />
+                    </svg>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 2. Intensive Reading Notes Digest */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold">
+            <BookOpen className="h-4 w-4 text-indigo-600" />
+            <span>AI 逐句精读与长难句笔记归档</span>
+          </div>
+          <button
+            type="button"
+            onClick={onSwitchLeftToIntensive}
+            className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+          >
+            打开完整逐句精读模式
+          </button>
+        </div>
+
+        {notesList.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--border-subtle)] p-4 text-center text-xs text-[var(--text-secondary)]">
+            尚无本篇的精读拆句笔记，点击右上角「打开完整逐句精读模式」可一键全篇精拆并自动归档到这里。
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {syntaxHardNotes.length > 0 && (
+              <div className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                🔥 含深度句法切片长难句 {syntaxHardNotes.length} 句（共 {notesList.length} 句精读记录）
+              </div>
+            )}
+            {notesList.map((n) => (
+              <div
+                key={n.sentenceKey}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-3 text-xs space-y-1.5"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                    {n.sentenceKey} · {n.logicRole}
+                  </span>
+                  {n.clauses && n.clauses.length > 0 && (
+                    <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
+                      已含 {n.clauses.length} 段语法切分
+                    </span>
+                  )}
+                </div>
+                <div className="font-serif text-[13px] leading-relaxed">{n.sentence}</div>
+                {n.mainTrunk && (
+                  <div className="rounded bg-[var(--bg-panel)] px-2 py-1 text-[11px]">
+                    <b className="text-blue-700 dark:text-blue-300">主干：</b>
+                    {n.mainTrunk}
+                  </div>
+                )}
+                <div className="text-[var(--text-secondary)] leading-relaxed">{n.translation}</div>
+                {n.highlights && (
+                  <div className="text-[11px] font-medium text-amber-800 dark:text-amber-300">
+                    ⭐ {n.highlights}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 3. Wrong Questions, Error Tags, Custom Notes (#46) & Jump-to-Para (#41) */}
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
+        <div className="flex items-center gap-1.5 text-sm font-extrabold">
+          <Tag className="h-4 w-4 text-rose-600" />
+          <span>错题复盘、自定义心得与解析定位</span>
+        </div>
+
+        {annotatedQuestions.length === 0 ? (
+          <div className="rounded-xl bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+            <CheckCircle2 className="mr-1 inline h-4 w-4" />
+            本篇客观题全对，暂无未解决错题或自定义复盘笔记。
+          </div>
+        ) : (
+          <div className="space-y-2.5">
+            {annotatedQuestions.map((q) => {
+              const userAns = attempt.userAnswers[q.id] || '空';
+              const isObj = Boolean(q.options?.length || section.wordBank?.length);
+              const isRight = isObj && userAns.trim().toUpperCase() === q.answer.trim().toUpperCase();
+              const customNote = attempt.questionNotes?.[q.id] || '';
+              return (
+                <div
+                  key={q.id}
+                  onClick={() => {
+                    if (typeof q.evidenceParaIndex === 'number') {
+                      onSwitchLeftToPaperInk();
+                      onJumpToPara?.(q.evidenceParaIndex);
+                    }
+                  }}
+                  className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-3 text-xs space-y-1.5 ${
+                    typeof q.evidenceParaIndex === 'number' ? 'cursor-pointer hover:border-amber-500/50' : ''
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-extrabold">
+                      #{q.number} {q.stem}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      {typeof q.evidenceParaIndex === 'number' && (
+                        <span className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                          <MapPin className="h-3 w-3" /> P{q.evidenceParaIndex + 1}
+                        </span>
+                      )}
+                      {isObj && !isRight && (
+                        <span className="inline-flex items-center gap-1 rounded bg-rose-500/15 px-2 py-0.5 font-bold text-rose-600 dark:text-rose-300">
+                          <XCircle className="h-3.5 w-3.5" /> 选 {userAns} / 正解 {q.answer}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {(attempt.errorTags?.[q.id] || []).length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {attempt.errorTags[q.id].map((t) => (
+                        <span
+                          key={t}
+                          className="rounded-full bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white"
+                        >
+                          #{t}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* #46 Per-question custom reflection note */}
+                  <div onClick={(e) => e.stopPropagation()} className="pt-1">
+                    {editingNoteQid === q.id ? (
+                      <div className="space-y-1.5">
+                        <textarea
+                          rows={2}
+                          value={draftNote}
+                          onChange={(e) => setDraftNote(e.target.value)}
+                          placeholder="记下本题错因复盘或防掉坑口诀…"
+                          className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 text-xs focus:outline-none"
+                        />
+                        <div className="flex justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setEditingNoteQid(null)}
+                            className="rounded-lg border border-[var(--border-subtle)] px-2.5 py-1 text-[11px]"
+                          >
+                            取消
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onUpdateQuestionNote?.(q.id, draftNote.trim());
+                              setEditingNoteQid(null);
+                            }}
+                            className="rounded-lg bg-blue-600 px-2.5 py-1 text-[11px] font-bold text-white"
+                          >
+                            保存心得
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        {customNote ? (
+                          <div className="flex-1 rounded-lg bg-blue-500/10 px-2.5 py-1.5 text-[11px] text-blue-900 dark:text-blue-200">
+                            ✍️ 个人心得：{customNote}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] text-[var(--text-secondary)]">暂无自定义错题心得</span>
+                        )}
+                        {onUpdateQuestionNote && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingNoteQid(q.id);
+                              setDraftNote(customNote);
+                            }}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px] font-semibold hover:bg-blue-500/10"
+                          >
+                            <MessageSquarePlus className="h-3 w-3" /> {customNote ? '修改' : '写心得'}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <p className="leading-relaxed text-[var(--text-secondary)]">{q.analysis}</p>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 4. Synonym Paraphrases & Blind-Marked Words */}
+      {(synonymRecords.length > 0 || attempt.blindMarkedWords.length > 0) && (
+        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 space-y-3">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold">
+            <Sparkles className="h-4 w-4 text-emerald-600" />
+            <span>同义替换 & 考场盲打生词本</span>
+          </div>
+
+          {synonymRecords.map((rec) => (
+            <div
+              key={rec.questionId}
+              className="rounded-xl border border-emerald-500/25 bg-emerald-500/[0.05] p-3 text-xs space-y-1.5"
+            >
+              {rec.pairs.map((p, idx) => (
+                <div key={idx}>
+                  <b className="text-emerald-700 dark:text-emerald-300">{p.passagePhrase}</b> ⇄{' '}
+                  <b className="text-blue-700 dark:text-blue-300">{p.optionPhrase}</b>{' '}
+                  <span className="text-[10px] text-[var(--text-secondary)]">[{p.relationType}]</span>
+                  <div className="text-[11px] text-[var(--text-secondary)]">{p.note}</div>
+                </div>
+              ))}
+            </div>
+          ))}
+
+          {attempt.blindMarkedWords.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex items-center gap-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                <Highlighter className="h-3.5 w-3.5" /> 点击任意生词可立即查词入 Anki：
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {attempt.blindMarkedWords.map((bw, idx) => (
+                  <button
+                    key={`${bw.word}-${idx}`}
+                    type="button"
+                    onClick={() => onInspectWord(bw.word, bw.lemma, bw.sentence)}
+                    className="rounded-lg border border-amber-500/35 bg-amber-500/12 px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-500/25 dark:text-amber-200"
+                  >
+                    {bw.word}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
         </section>
       )}
-
-      {/* Question-by-Question Review Digest */}
-      <section className="space-y-3">
-        <h4 className="px-1 text-xs font-extrabold text-[var(--text-secondary)]">
-          📝 逐题错因与解析笔记速览（{section.questions.length} 题）
-        </h4>
-        {section.questions.map((q) => {
-          const userAns = attempt.userAnswers[q.id] || '';
-          const isObjective = Boolean(q.options?.length || section.wordBank?.length);
-          const isCorrect =
-            isObjective && userAns.trim().toUpperCase() === q.answer.trim().toUpperCase();
-          const aiFb = attempt.aiFeedbacks?.[q.id];
-          const tags = attempt.errorTags?.[q.id] || [];
-
-          return (
-            <div
-              key={q.id}
-              className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 text-xs space-y-2"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="rounded-md bg-blue-600 px-2 py-0.5 font-mono font-bold text-white">
-                    #{q.number}
-                  </span>
-                  {isObjective ? (
-                    <span
-                      className={`inline-flex items-center gap-1 font-bold ${
-                        isCorrect ? 'text-emerald-600' : 'text-rose-600'
-                      }`}
-                    >
-                      {isCorrect ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                      ) : (
-                        <XCircle className="h-3.5 w-3.5" />
-                      )}
-                      <span>
-                        我的：{userAns || '未作答'} · 答案：{q.answer}
-                      </span>
-                    </span>
-                  ) : aiFb ? (
-                    <span className="font-bold text-purple-600">
-                      AI 批改：{aiFb.scoreAwarded} / {aiFb.maxScore} 分
-                    </span>
-                  ) : (
-                    <span className="text-[var(--text-secondary)]">主观题 · 已归档</span>
-                  )}
-                </div>
-
-                {tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1">
-                    {tags.map((t) => (
-                      <span
-                        key={t}
-                        className="rounded bg-rose-500/15 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300"
-                      >
-                        {t}
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              <div className="font-medium leading-relaxed text-[var(--text-primary)]">{q.stem}</div>
-
-              {!isObjective && userAns && (
-                <div className="rounded-lg bg-[var(--bg-card)] p-2 leading-relaxed">
-                  <span className="font-bold text-[var(--text-secondary)]">我的作答：</span>
-                  {userAns}
-                </div>
-              )}
-
-              {aiFb && (
-                <div className="rounded-lg border border-purple-500/25 bg-purple-500/[0.06] p-2.5 leading-relaxed space-y-1">
-                  <div className="font-bold text-purple-700 dark:text-purple-300">
-                    AI 评语：{aiFb.summary}
-                  </div>
-                  <div className="text-[var(--text-secondary)]">参考范文：{aiFb.modelAnswer}</div>
-                </div>
-              )}
-
-              <div className="whitespace-pre-wrap rounded-lg bg-[var(--bg-card)] p-2.5 leading-relaxed text-[var(--text-secondary)]">
-                <b className="text-[var(--text-primary)]">💡 解析：</b>
-                {q.analysis}
-              </div>
-            </div>
-          );
-        })}
-      </section>
     </div>
   );
 };

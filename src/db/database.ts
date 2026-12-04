@@ -83,6 +83,11 @@ export const DEFAULT_SETTINGS: AppSettings = {
   reasoningModel: 'deepseek-reasoner',
   paperTheme: 'warm',
   fontSizeScale: 1.0,
+  readingFontFamily: 'serif',
+  readingLineHeight: 1.82,
+  targetExamDate: '2026-12-20',
+  targetExamName: '2027 考研英语初试',
+  dailyGoalMinutes: 45,
   splitRatio: 56,
   showMarginNotes: true,
   ankiKaoyanVocabDeck: '考研英语一::阅读词汇',
@@ -91,8 +96,13 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ankiProfileName: '',
   ankiNoteType: 'Basic',
   ankiUrlUseDefaultDeck: false,
+  ankiFldFront: 'Front',
+  ankiFldBack: 'Back',
   pronunciationAccent: 'us',
   ttsVoice: 'auto',
+  inkThinning: 0.45,
+  inkBaseSize: 3.2,
+  leftHandedMode: false,
 };
 
 export async function getAppSettings(): Promise<AppSettings> {
@@ -250,7 +260,10 @@ export async function exportFullBackupJson(): Promise<string> {
   );
 }
 
-export async function importFullBackupJson(jsonText: string): Promise<{
+export async function importFullBackupJson(
+  jsonText: string,
+  mode: 'merge' | 'overwrite' = 'merge'
+): Promise<{
   attemptsCount: number;
   strokesCount: number;
   ankiCount: number;
@@ -277,6 +290,20 @@ export async function importFullBackupJson(jsonText: string): Promise<{
       db.structureCache,
     ],
     async () => {
+      if (mode === 'overwrite') {
+        await Promise.all([
+          db.customPapers.clear(),
+          db.attempts.clear(),
+          db.inkStrokes.clear(),
+          db.aiWordCache.clear(),
+          db.sentenceXrayCache.clear(),
+          db.ankiQueue.clear(),
+          db.intensiveCache.clear(),
+          db.sentenceMastery.clear(),
+          db.synonymCache.clear(),
+          db.structureCache.clear(),
+        ]);
+      }
       if (Array.isArray(d.customPapers)) await db.customPapers.bulkPut(d.customPapers);
       if (Array.isArray(d.attempts)) await db.attempts.bulkPut(d.attempts);
       if (Array.isArray(d.inkStrokes)) await db.inkStrokes.bulkPut(d.inkStrokes);
@@ -296,5 +323,50 @@ export async function importFullBackupJson(jsonText: string): Promise<{
     attemptsCount: d.attempts?.length || 0,
     strokesCount: d.inkStrokes?.length || 0,
     ankiCount: d.ankiQueue?.length || 0,
+  };
+}
+
+/** #57 Export AI intensive/skeleton/synonym caches as a shareable lightweight JSON pack */
+export async function exportIntensiveCachePack(): Promise<string> {
+  const [intensiveCache, structureCache, synonymCache, sentenceXrayCache] = await Promise.all([
+    db.intensiveCache.toArray(),
+    db.structureCache.toArray(),
+    db.synonymCache.toArray(),
+    db.sentenceXrayCache.toArray(),
+  ]);
+  return JSON.stringify(
+    {
+      version: 1,
+      type: 'EngPrepPro_IntensiveCachePack',
+      exportedAt: new Date().toISOString(),
+      data: { intensiveCache, structureCache, synonymCache, sentenceXrayCache },
+    },
+    null,
+    2
+  );
+}
+
+export async function importIntensiveCachePack(jsonText: string): Promise<{
+  intensiveCount: number;
+  structureCount: number;
+  synonymCount: number;
+}> {
+  const parsed = JSON.parse(jsonText);
+  const d = parsed?.data;
+  if (!d) throw new Error('精读缓存包格式无效');
+  await db.transaction(
+    'rw',
+    [db.intensiveCache, db.structureCache, db.synonymCache, db.sentenceXrayCache],
+    async () => {
+      if (Array.isArray(d.intensiveCache)) await db.intensiveCache.bulkPut(d.intensiveCache);
+      if (Array.isArray(d.structureCache)) await db.structureCache.bulkPut(d.structureCache);
+      if (Array.isArray(d.synonymCache)) await db.synonymCache.bulkPut(d.synonymCache);
+      if (Array.isArray(d.sentenceXrayCache)) await db.sentenceXrayCache.bulkPut(d.sentenceXrayCache);
+    }
+  );
+  return {
+    intensiveCount: d.intensiveCache?.length || 0,
+    structureCount: d.structureCache?.length || 0,
+    synonymCount: d.synonymCache?.length || 0,
   };
 }
