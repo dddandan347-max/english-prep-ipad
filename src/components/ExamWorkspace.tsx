@@ -34,6 +34,8 @@ import {
   BookOpen,
   AlertTriangle,
   Headphones,
+  Play,
+  Pause,
 } from 'lucide-react';
 import {
   startAmbientNoise,
@@ -253,8 +255,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     return map;
   }, [sectionStrokes]);
 
-  // Timer tick purely in memory; flush to IndexedDB every 15s + submit/unmount to eliminate 1s write storms
-  const [timerPaused, setTimerPaused] = useState(false);
+  // Timer starts paused for manual launch; ticks purely in memory & flushes every 15s + submit/unmount
+  const [timerPaused, setTimerPaused] = useState(true);
   const [liveElapsedSec, setLiveElapsedSec] = useState<number>(0);
   const liveElapsedRef = useRef<number>(0);
   const activeAttemptRef = useRef<{ id: string; status: string } | null>(null);
@@ -267,6 +269,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     const prev = activeAttemptRef.current;
     if (prev && prev.id !== currentAttempt.id && prev.status === 'in_progress') {
       void db.attempts.update(prev.id, { elapsedSeconds: liveElapsedRef.current });
+    }
+    if (!prev || prev.id !== currentAttempt.id) {
+      setTimerPaused(true);
     }
     activeAttemptRef.current = { id: currentAttempt.id, status: currentAttempt.status };
     const initialSec = currentAttempt.elapsedSeconds || 0;
@@ -973,19 +978,32 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
+            disabled={isReviewMode}
             onClick={() => setTimerPaused((p) => !p)}
-            title="点击暂停/继续计时"
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-bold ${
-              remainingSec < 0
+            title={isReviewMode ? '复盘用时统计' : timerPaused ? '点击手动开始计时' : '点击暂停计时'}
+            className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 font-mono text-xs font-bold transition-colors ${
+              isReviewMode
+                ? 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                : remainingSec < 0
                 ? 'border-amber-400/60 bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                : timerPaused
+                ? 'border-blue-500/50 bg-blue-500/12 text-blue-700 hover:bg-blue-500/20 dark:text-blue-300'
+                : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
             }`}
           >
-            <Clock className="h-3.5 w-3.5" />
+            {isReviewMode ? (
+              <Clock className="h-3.5 w-3.5" />
+            ) : timerPaused ? (
+              <Play className="h-3.5 w-3.5" />
+            ) : (
+              <Pause className="h-3.5 w-3.5" />
+            )}
             <span>
               {isReviewMode
                 ? `用时 ${fmtClock(currentAttempt.elapsedSeconds)}`
-                : `${timerPaused ? '已暂停 ' : '剩余 '}${fmtClock(remainingSec)}`}
+                : timerPaused
+                ? `${liveElapsedSec === 0 ? '开始计时 ' : '继续 '}${fmtClock(liveElapsedSec)} / ${targetMinutes}m`
+                : `正计时 ${fmtClock(liveElapsedSec)} / ${targetMinutes}m`}
             </span>
           </button>
 
