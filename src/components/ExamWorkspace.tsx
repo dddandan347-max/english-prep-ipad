@@ -16,7 +16,6 @@ import {
   X,
   Eye,
   EyeOff,
-  Columns2,
   CheckCircle2,
   XCircle,
   Sparkles,
@@ -1367,21 +1366,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             </button>
           </div>
 
-          {/* Compact Toggle: Draft Pads + More Ink Options */}
-          <button
-            type="button"
-            title="显示/隐藏段落草稿区"
-            onClick={() => onUpdateSettings({ showMarginNotes: !settings.showMarginNotes })}
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-              settings.showMarginNotes
-                ? 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
-                : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <Columns2 className="h-3.5 w-3.5" />
-            <span>草稿区</span>
-          </button>
-
           <div className="relative">
             <button
               type="button"
@@ -1860,27 +1844,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               }
               className="rounded-2xl py-2"
             >
-              <div className="space-y-6">
+              <div className="space-y-4">
                 {currentSection.paragraphs.map((para, pIdx) => {
                   const typedNote = currentAttempt.marginNotes?.[String(pIdx)] || '';
-                  const draftHint =
-                    currentSection.type === 'writing'
-                      ? '审题立意 / 提纲草稿'
-                      : currentSection.type === 'translation_passage' ||
-                        currentSection.type === 'translation_sentences'
-                      ? '译文草稿'
-                      : '本段草稿';
-                  const isSpaciousType =
-                    currentSection.type === 'writing' ||
-                    currentSection.type === 'translation_passage' ||
-                    currentSection.type === 'translation_sentences';
                   return (
                   <div
                     key={pIdx}
                     ref={(el) => {
                       paraRefs.current[pIdx] = el;
                     }}
-                    className="space-y-2.5"
+                    className="space-y-1.5"
                   >
                     <InteractiveParagraph
                       text={para}
@@ -1907,41 +1880,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                       onQuickSpeakSentence={(sent) => void playSentencePronunciation(sent, 0.92)}
                     />
 
-                    {settings.showMarginNotes && (
-                      <div
-                        className={`rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/45 px-3 py-2 flex flex-col justify-between gap-1.5 ${
-                          isSpaciousType ? 'min-h-32' : 'min-h-24'
-                        }`}
-                        style={{
-                          backgroundImage:
-                            'radial-gradient(rgba(120,113,108,0.22) 1px, transparent 1px)',
-                          backgroundSize: '16px 16px',
-                        }}
-                      >
-                        <div className="flex items-center justify-between text-[10px] font-bold tracking-wide text-[var(--text-secondary)]/80 select-none">
-                          <span>✍️ ¶{pIdx + 1} · {draftHint}</span>
-                          <button
-                            type="button"
-                            title="键入纯文字草稿笔记"
-                            onClick={(e) => {
-                              if (isStylusClickBlocked(e)) return;
-                              e.stopPropagation();
-                              setEditingMarginTarget({
-                                key: String(pIdx),
-                                title: `第 ${pIdx + 1} 段材料草稿笔记`,
-                              });
-                              setEditingMarginText(typedNote);
-                            }}
-                            className="rounded-md bg-[var(--bg-panel)]/75 px-2 py-0.5 hover:bg-stone-500/15"
-                          >
-                            📝 键入笔记
-                          </button>
-                        </div>
-                        {typedNote && (
-                          <div className="rounded-lg bg-[var(--bg-panel)]/90 px-2.5 py-1.5 text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
-                            {typedNote}
-                          </div>
-                        )}
+                    {typedNote && (
+                      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-2.5 py-1 text-xs leading-relaxed text-[var(--text-primary)] whitespace-pre-wrap">
+                        📝 {typedNote}
                       </div>
                     )}
                   </div>
