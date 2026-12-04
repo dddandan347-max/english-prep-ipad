@@ -221,7 +221,10 @@ export async function sendSingleCardViaAnkiUrlScheme(item: AnkiQueueItem): Promi
   const targetDeck = settings.ankiUrlUseDefaultDeck
     ? 'Default'
     : item.deckName || 'Default';
-  const noteType = (settings.ankiNoteType || 'Basic').trim() || 'Basic';
+  // AnkiMobile's addnote scheme requires a literal `type=` that matches a notetype NAME in the target
+  // collection. Chinese builds ship the default notetype as「基础」, English builds as "Basic" — sending
+  // the wrong one throws "No such notetype id" and trips Anki's consistency check on next launch.
+  const noteType = (settings.ankiNoteType || '').trim() || '研六精读Pro·语境与长难句双模卡';
 
   const frontKey = `fld${(settings.ankiFldFront || 'Front').trim() || 'Front'}`;
   const backKey = `fld${(settings.ankiFldBack || 'Back').trim() || 'Back'}`;

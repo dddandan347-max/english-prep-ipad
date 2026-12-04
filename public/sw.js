@@ -1,4 +1,4 @@
-const CACHE = 'engprep-v14';
+const CACHE = 'engprep-v15';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './sql-wasm.wasm'];
 
 self.addEventListener('install', (e) => {

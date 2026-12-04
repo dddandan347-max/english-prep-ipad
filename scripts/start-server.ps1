@@ -5,6 +5,14 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Git Bash / 部分启动器会同时注入 HTTP_PROXY 与 http_proxy，Windows 环境变量本身不区分大小写，
+# 于是 Start-Process 在构造环境字典时会抛「已添加项。字典中的关键字:HTTP_PROXY」。先清掉代理变量
+# 再启动（构建与本地预览都不需要代理，依赖已在 node_modules 内）。
+foreach ($proxyVar in @('http_proxy', 'https_proxy', 'all_proxy', 'no_proxy')) {
+  try { [Environment]::SetEnvironmentVariable($proxyVar, $null, 'Process') } catch {}
+}
+
 $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 Set-Location $root
 

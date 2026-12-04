@@ -457,29 +457,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
 
               <div>
                 <label className="mb-1 block font-semibold text-[var(--text-secondary)]">
-                  URL 秒送模板名 (中文 Anki 常为 Basic 或 问答题)
+                  URL 秒送笔记类型（导入任意 .apkg 后自动拥有专用模板，中文内置叫「基础」）
                 </label>
-                <div className="flex gap-1.5">
+                <div className="flex flex-wrap gap-1.5">
                   <input
                     type="text"
-                    value={form.ankiNoteType || 'Basic'}
+                    value={form.ankiNoteType || '研六精读Pro·语境与长难句双模卡'}
                     onChange={(e) => setForm({ ...form, ankiNoteType: e.target.value })}
-                    className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5"
+                    className="min-w-44 flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5"
                   />
-                  {['Basic', '问答题'].map((nt) => (
+                  {[
+                    { nt: '研六精读Pro·语境与长难句双模卡', label: '专用双模卡', f: 'Front', b: 'Back' },
+                    { nt: '基础', label: '中文基础', f: '正面', b: '背面' },
+                    { nt: '问答题', label: '问答题', f: '正面', b: '背面' },
+                    { nt: 'Basic', label: '英文Basic', f: 'Front', b: 'Back' },
+                  ].map((opt) => (
                     <button
-                      key={nt}
+                      key={opt.nt}
                       type="button"
-                      onClick={() => setForm({ ...form, ankiNoteType: nt })}
-                      className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                        (form.ankiNoteType || 'Basic') === nt
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          ankiNoteType: opt.nt,
+                          ankiFldFront: opt.f,
+                          ankiFldBack: opt.b,
+                        })
+                      }
+                      className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                        (form.ankiNoteType || '研六精读Pro·语境与长难句双模卡') === opt.nt
                           ? 'bg-blue-600 text-white'
                           : 'bg-[var(--bg-panel)]'
                       }`}
                     >
-                      {nt}
+                      {opt.label}
                     </button>
                   ))}
+                </div>
+                {(form.ankiNoteType || '基础') === 'Basic' && (
+                  <div className="mt-1.5 rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-1.5 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">
+                    ⚠️ 中文版 Anki 里没有名为 Basic 的笔记类型（默认叫「基础」）。填 Basic
+                    会让秒送报 <b>No such notetype id: 'Basic'</b>，并连带触发 Anki
+                    的「检查数据库」提示。点上面的「基础」即可修正。
+                  </div>
+                )}
+                <div className="mt-1.5 text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                  不确定叫什么？去 Anki 的「浏览 → 笔记类型」看准确名字原样填进来。导入过本 App
+                  的 .apkg 后，也可填「研六精读Pro·语境与长难句双模卡」。
                 </div>
               </div>
 

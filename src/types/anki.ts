@@ -59,7 +59,7 @@ export interface AppSettings {
   ankiKaoyanSentenceDeck: string;
   ankiCet6VocabDeck: string;
   ankiProfileName: string;   // Optional profile parameter for AnkiMobile URL Scheme
-  ankiNoteType?: string;     // Note type for URL Scheme ('Basic' or '问答题')
+  ankiNoteType?: string;     // Note type NAME for URL Scheme: 中文 Anki 为「基础」, 英文版为 'Basic'
   ankiUrlUseDefaultDeck?: boolean; // Fallback to 'Default' for URL Scheme when custom deck isn't created yet
   ankiFldFront?: string;     // Configurable front field name (default 'Front')
   ankiFldBack?: string;      // Configurable back field name (default 'Back')

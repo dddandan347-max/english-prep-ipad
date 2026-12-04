@@ -70,6 +70,33 @@ class EngPrepDatabase extends Dexie {
       synonymCache: 'questionId, sectionId, createdAt',
       structureCache: 'sectionId, createdAt',
     });
+    // v4 · 修正 Anki URL 秒送的默认笔记类型：
+    // 中文版 AnkiMobile 的默认笔记类型名是「基础」，旧默认值 'Basic' 只存在于英文界面，
+    // 直接发 anki://…&type=Basic 会触发 "No such notetype id: 'Basic'" 并连带破坏 collection 一致性检查。
+    // 注意：v4 必须重复声明完整表结构，传空对象会被 Dexie 视为「删除所有表」。
+    this.version(4)
+      .stores({
+        customPapers: 'id, category, year',
+        attempts: 'id, paperId, sectionId, round, status, startedAt',
+        inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+        aiWordCache: 'cacheKey, lemma, createdAt',
+        sentenceXrayCache: 'cacheKey, createdAt',
+        ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+        settings: 'id',
+        cachedAudios: 'sectionId, cachedAt',
+        intensiveCache: 'sectionId, updatedAt',
+        sentenceMastery: 'id, sectionId, status',
+        synonymCache: 'questionId, sectionId, createdAt',
+        structureCache: 'sectionId, createdAt',
+      })
+      .upgrade(async (tx) => {
+        await tx
+          .table('settings')
+          .toCollection()
+          .modify((s: Partial<AppSettings>) => {
+            if (s.ankiNoteType === 'Basic') s.ankiNoteType = '基础';
+          });
+      });
   }
 }
 
@@ -94,7 +121,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   ankiKaoyanSentenceDeck: '考研英语一::长难句与翻译',
   ankiCet6VocabDeck: '英语六级::核心词汇',
   ankiProfileName: '',
-  ankiNoteType: 'Basic',
+  ankiNoteType: '研六精读Pro·语境与长难句双模卡',
   ankiUrlUseDefaultDeck: false,
   ankiFldFront: 'Front',
   ankiFldBack: 'Back',
@@ -108,7 +135,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export async function getAppSettings(): Promise<AppSettings> {
   const existing = await db.settings.get('singleton');
   if (existing) {
-    return { ...DEFAULT_SETTINGS, ...existing };
+    const merged = { ...DEFAULT_SETTINGS, ...existing };
+    if (!merged.ankiNoteType || merged.ankiNoteType === 'Basic') {
+      merged.ankiNoteType = DEFAULT_SETTINGS.ankiNoteType;
+      merged.ankiFldFront = 'Front';
+      merged.ankiFldBack = 'Back';
+      await db.settings.put(merged);
+    }
+    return merged;
   }
   await db.settings.put(DEFAULT_SETTINGS);
   return DEFAULT_SETTINGS;
