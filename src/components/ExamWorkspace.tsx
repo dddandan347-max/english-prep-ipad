@@ -81,6 +81,7 @@ import type { SynonymPairExtraction } from '@/types/vocab';
 import { exportBatchApkg } from '@/services/ankiService';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { SimpleMarkdownText } from './SimpleMarkdownText';
+import { QuestionTypeChip, useTypeOverrides } from './QuestionTypeChip';
 
 const ERROR_REASON_OPTIONS: ErrorReasonTag[] = [
   '熟词僻义',
@@ -391,6 +392,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   }, []);
 
   const ankiItems = useLiveQuery(() => db.ankiQueue.toArray(), [], []);
+  // 题型：自动判定 + 手动纠正（纠正存库，跨设备一致）
+  const typeOverrides = useTypeOverrides();
   // #66 Words already added to Anki Queue so passages show subtle dotted underlines
   const collectedLemmas = useMemo(() => {
     const set = new Set<string>();
@@ -1550,7 +1553,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <div className="rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
-                    🖼️ 考研英一图画作文（Part B）画面描述还原：
+                    {paper.category === 'cet6'
+                      ? '📊 六级图表作文（Writing）数据图示：'
+                      : '🖼️ 考研英一图画/图表作文（Part B）原题图示：'}
                   </div>
                   <div className="flex items-center gap-1.5">
                     {currentSection.imageSvg && (
@@ -1576,7 +1581,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 {currentSection.imageSvg && (
                   <div
                     onClick={() => setImageLightboxOpen(true)}
-                    className="my-2 flex justify-center cursor-zoom-in"
+                    className="my-2 flex justify-center cursor-zoom-in [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[560px] [&>svg]:rounded-xl [&>svg]:shadow-2xs"
                     dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }}
                   />
                 )}
@@ -1616,14 +1621,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     return (
                       <div
                         key={wb.key}
-                        className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs transition-opacity ${
+                        className={`flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-xs transition-opacity ${
                           isUsed ? 'line-through opacity-45' : ''
                         }`}
                       >
-                        <b className="mr-1.5 text-blue-600 dark:text-blue-400">[{wb.key}]</b>
+                        <b className="text-blue-600 dark:text-blue-400">[{wb.key}]</b>
                         <InteractiveParagraph
                           text={wb.text}
                           paraIndex={99}
+                          showParaBadge={false}
+                          inline
                           blindMarkedLemmas={blindMarkedSet}
                           showSentenceXrayButton={false}
                           fontSizePx={fontSizePx - 2}
@@ -2068,10 +2075,19 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                       <span className="text-xs font-medium text-[var(--text-secondary)]">
                         ({q.score} 分)
                       </span>
+                      <span className="ml-2 inline-block align-middle">
+                        <QuestionTypeChip
+                          questionId={q.id}
+                          stem={q.stem}
+                          sectionType={currentSection.type}
+                          overrides={typeOverrides}
+                        />
+                      </span>
                       <div className="mt-1.5">
                         <InteractiveParagraph
                           text={q.stem}
                           paraIndex={0}
+                          showParaBadge={false}
                           blindMarkedLemmas={blindMarkedSet}
                           showSentenceXrayButton={
                             currentSection.type === 'translation_sentences' &&
@@ -3049,12 +3065,12 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             className="max-h-[88vh] w-full max-w-2xl overflow-auto rounded-2xl bg-[var(--bg-panel)] p-5 shadow-2xl space-y-3"
           >
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-extrabold">🖼️ 考研图画放大查看</h3>
+              <h3 className="text-sm font-extrabold">🖼️ 图画 / 图表放大查看</h3>
               <button type="button" onClick={() => setImageLightboxOpen(false)} className="rounded p-1 hover:bg-stone-500/15">
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex justify-center" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }} />
+            <div className="flex justify-center [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[640px]" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }} />
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{currentSection.imageDesc}</p>
           </div>
         </div>
@@ -3075,6 +3091,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           sentence={selectedWordPopup.sentence}
           category={paper.category}
           sourceLabel={sourceLabel}
+          paperId={paper.id}
+          sectionId={currentSection?.id}
           onClose={() => setSelectedWordPopup(null)}
         />
       )}
