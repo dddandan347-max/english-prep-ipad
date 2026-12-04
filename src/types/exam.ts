@@ -1,3 +1,5 @@
+import type { QuestionTypeId } from '@/services/questionTypes';
+
 export type ExamCategory = 'kaoyan1' | 'kaoyan2' | 'cet6' | 'ielts';
 
 export type SectionType =
@@ -59,7 +61,8 @@ export interface ExamSection {
   hqAudioUrl?: string;      // Optional 192kbps original exam recording URL (e.g. 0609x/CET46-Resources)
   transcriptSegments?: ListeningSegment[];
   imageDesc?: string;       // Cartoon/picture description for Kaoyan Writing Part B
-  imageSvg?: string;        // Optional inline illustrative SVG for Kaoyan Part B cartoon prompt
+  imageUrl?: string;        // Real scanned picture/chart asset path under ./writing-images/
+  imageSvg?: string;        // Optional inline illustrative SVG for charts/diagrams
   questions: QuestionItem[];
 }
 
@@ -124,4 +127,14 @@ export interface BlindWordMark {
   paperTitle: string;
   paraIndex: number;
   createdAt: number;
+}
+
+/**
+ * 用户手动改过的题型。规则判错时点一下 chip 就能改，改完进这张表。
+ * 只有「和自动判定不一致」时才落库，所以这张表天然很小。
+ */
+export interface QuestionTypeOverride {
+  questionId: string;
+  type: QuestionTypeId;
+  updatedAt: number;
 }

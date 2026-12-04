@@ -1558,7 +1558,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                       : '🖼️ 考研英一图画/图表作文（Part B）原题图示：'}
                   </div>
                   <div className="flex items-center gap-1.5">
-                    {currentSection.imageSvg && (
+                    {(currentSection.imageUrl || currentSection.imageSvg) && (
                       <button
                         type="button"
                         onClick={() => setImageLightboxOpen(true)}
@@ -1578,13 +1578,24 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     </button>
                   </div>
                 </div>
-                {currentSection.imageSvg && (
+                {currentSection.imageUrl ? (
+                  <div
+                    onClick={() => setImageLightboxOpen(true)}
+                    className="my-2 flex justify-center cursor-zoom-in"
+                  >
+                    <img
+                      src={currentSection.imageUrl}
+                      alt="考研写作 Part B 真题原图"
+                      className="max-h-80 w-auto max-w-full rounded-xl border border-[var(--border-subtle)] bg-white p-1.5 object-contain shadow-2xs"
+                    />
+                  </div>
+                ) : currentSection.imageSvg ? (
                   <div
                     onClick={() => setImageLightboxOpen(true)}
                     className="my-2 flex justify-center cursor-zoom-in [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[560px] [&>svg]:rounded-xl [&>svg]:shadow-2xs"
                     dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }}
                   />
-                )}
+                ) : null}
                 <p className="mt-1 text-sm leading-relaxed">{currentSection.imageDesc}</p>
                 {draftPadOpen && (
                   <InkAnchorOverlay
@@ -3055,7 +3066,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       )}
 
       {/* Cartoon Prompt Lightbox Modal */}
-      {imageLightboxOpen && currentSection.imageSvg && (
+      {imageLightboxOpen && (currentSection.imageUrl || currentSection.imageSvg) && (
         <div
           onClick={() => setImageLightboxOpen(false)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-6 backdrop-blur-xs"
@@ -3070,7 +3081,17 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="flex justify-center [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[640px]" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg }} />
+            {currentSection.imageUrl ? (
+              <div className="flex justify-center">
+                <img
+                  src={currentSection.imageUrl}
+                  alt="真题原图放大"
+                  className="max-h-[65vh] w-auto max-w-full rounded-xl border border-[var(--border-subtle)] bg-white p-2 object-contain"
+                />
+              </div>
+            ) : (
+              <div className="flex justify-center [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[640px]" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg || '' }} />
+            )}
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{currentSection.imageDesc}</p>
           </div>
         </div>
