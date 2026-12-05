@@ -37,6 +37,10 @@ import { WordDossierPage } from './components/WordDossierPage';
 import { StudyNotesModal } from './components/StudyNotesModal';
 import { startAutoSync } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
+import {
+  loadPrebuiltPack,
+  type PrebuiltIntensivePack,
+} from './services/prebuiltIntensiveService';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -76,6 +80,9 @@ export const App: React.FC = () => {
   );
   const [loadingCategory, setLoadingCategory] = useState(false);
   const [lazyPapersByCat, setLazyPapersByCat] = useState<Record<string, ExamPaper[]>>({});
+  const [prebuiltPacksByCat, setPrebuiltPacksByCat] = useState<
+    Partial<Record<ExamCategory, PrebuiltIntensivePack | null>>
+  >({});
 
   // Active open exam session
   const [activeSession, setActiveSession] = useState<{
@@ -141,6 +148,18 @@ export const App: React.FC = () => {
     });
   }, [activeCategory, lazyPapersByCat]);
 
+  useEffect(() => {
+    if (prebuiltPacksByCat[activeCategory] !== undefined) return;
+    let cancelled = false;
+    void loadPrebuiltPack(activeCategory).then((pack) => {
+      if (cancelled) return;
+      setPrebuiltPacksByCat((prev) => ({ ...prev, [activeCategory]: pack }));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeCategory, prebuiltPacksByCat]);
+
 
   const customPapers = useLiveQuery(() => db.customPapers.toArray(), [], []);
   const allAttempts = useLiveQuery(() => db.attempts.toArray(), [], []);
@@ -167,8 +186,22 @@ export const App: React.FC = () => {
   const intensiveBySectionId = useMemo(() => {
     const map = new Map<
       string,
-      { noteCount: number; hasSkeleton: boolean; updatedAt: number }
+      { noteCount: number; hasSkeleton: boolean; updatedAt: number; isPrebuilt?: boolean }
     >();
+    const prebuiltPack = prebuiltPacksByCat[activeCategory];
+    if (prebuiltPack?.sections) {
+      for (const [secId, secData] of Object.entries(prebuiltPack.sections)) {
+        const noteCount = Object.keys(secData.notesBySentenceKey || {}).length;
+        const hasSkeleton = Boolean(secData.skeleton?.paraRoles?.length);
+        if (noteCount === 0 && !hasSkeleton) continue;
+        map.set(secId, {
+          noteCount,
+          hasSkeleton,
+          updatedAt: secData.skeleton?.createdAt || 0,
+          isPrebuilt: true,
+        });
+      }
+    }
     for (const ic of allIntensiveCaches || []) {
       // 跳过纯听力原音转写缓存，只把真正 AI 逐句精读/AI 解码算入精读记录
       if (ic.sectionId.startsWith('listening_full_seg::')) continue;
@@ -179,9 +212,10 @@ export const App: React.FC = () => {
       if (noteCount === 0) continue;
       const prev = map.get(normalizedSecId);
       map.set(normalizedSecId, {
-        noteCount: (prev?.noteCount || 0) + noteCount,
+        noteCount: Math.max(prev?.noteCount || 0, noteCount),
         hasSkeleton: Boolean(prev?.hasSkeleton),
         updatedAt: Math.max(prev?.updatedAt || 0, ic.updatedAt || 0),
+        isPrebuilt: prev?.isPrebuilt,
       });
     }
     for (const sc of allStructureCaches || []) {
@@ -190,10 +224,11 @@ export const App: React.FC = () => {
         noteCount: prev?.noteCount || 0,
         hasSkeleton: true,
         updatedAt: Math.max(prev?.updatedAt || 0, sc.createdAt || 0),
+        isPrebuilt: prev?.isPrebuilt,
       });
     }
     return map;
-  }, [allIntensiveCaches, allStructureCaches]);
+  }, [prebuiltPacksByCat, activeCategory, allIntensiveCaches, allStructureCaches]);
 
   const filteredPapers = useMemo(() => {
     return allPapers.filter((p) => {
@@ -922,6 +957,11 @@ export const App: React.FC = () => {
                             <div className="space-y-0.5">
                               <div className="flex flex-wrap items-center gap-1.5 font-bold">
                                 <span>{sec.title}</span>
+                                {info.isPrebuilt && (
+                                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-300">
+                                    ⚡ 离线预置
+                                  </span>
+                                )}
                                 {info.noteCount > 0 && (
                                   <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300">
                                     已拆 {info.noteCount} 句
