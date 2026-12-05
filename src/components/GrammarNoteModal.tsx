@@ -2,7 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { BookMarked, Compass, Scissors, StickyNote, X } from 'lucide-react';
 import { db } from '@/db/database';
-import { GRAMMAR_TOPIC_BY_ID, resolveGrammarTopic } from '@/services/grammarNotes';
+import { resolveGrammarTopic } from '@/services/grammarNotes';
+import { GrammarTopicDetailBody } from './GrammarTopicDetailBody';
 import type { GrammarNoteRecord } from '@/types/vocab';
 
 interface GrammarNoteModalProps {
@@ -114,12 +115,11 @@ export const GrammarNoteModal: React.FC<GrammarNoteModalProps> = ({
     }
   };
 
-  const signals = matchedBuiltin?.signals || (isTrunkRole ? CORE_TRUNK_GUIDE.signals : []);
-  const howToSplit = matchedBuiltin?.howToSplit || (isTrunkRole ? CORE_TRUNK_GUIDE.howToSplit : []);
-  const translationRule =
-    matchedBuiltin?.translationRule ||
-    (isTrunkRole ? CORE_TRUNK_GUIDE.translationRule : savedNote?.translationRule || '');
-  const builtinTopicRef = matchedBuiltin ? GRAMMAR_TOPIC_BY_ID[matchedBuiltin.id] : null;
+  const signals = isTrunkRole ? CORE_TRUNK_GUIDE.signals : [];
+  const howToSplit = isTrunkRole ? CORE_TRUNK_GUIDE.howToSplit : [];
+  const translationRule = isTrunkRole
+    ? CORE_TRUNK_GUIDE.translationRule
+    : savedNote?.translationRule || '';
 
   return (
     <div
@@ -132,7 +132,7 @@ export const GrammarNoteModal: React.FC<GrammarNoteModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[88vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
+        className="flex max-h-[88vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-primary)] shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-3.5">
@@ -176,70 +176,66 @@ export const GrammarNoteModal: React.FC<GrammarNoteModalProps> = ({
             </div>
           )}
 
-          {signals.length > 0 && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-1.5">
-              <div className="flex items-center gap-1.5 font-extrabold">
-                <Compass className="h-3.5 w-3.5 text-blue-600" />
-                <span>🔍 一眼识别信号</span>
-              </div>
-              <ul className="space-y-1 text-[var(--text-secondary)] leading-relaxed">
-                {signals.map((sig, i) => (
-                  <li key={i} className="flex items-start gap-1.5">
-                    <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-                    <span>{sig}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {matchedBuiltin ? (
+            <GrammarTopicDetailBody topic={matchedBuiltin} />
+          ) : (
+            <>
+              {signals.length > 0 && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-1.5">
+                  <div className="flex items-center gap-1.5 font-extrabold">
+                    <Compass className="h-3.5 w-3.5 text-blue-600" />
+                    <span>🔍 一眼识别信号</span>
+                  </div>
+                  <ul className="space-y-1 text-[var(--text-secondary)] leading-relaxed">
+                    {signals.map((sig, i) => (
+                      <li key={i} className="flex items-start gap-1.5">
+                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+                        <span>{sig}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
-          {howToSplit.length > 0 && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2">
-              <div className="flex items-center gap-1.5 font-extrabold">
-                <Scissors className="h-3.5 w-3.5 text-indigo-600" />
-                <span>✂️ 考场拆句与抓主干步骤</span>
-              </div>
-              <ol className="space-y-1.5 leading-relaxed">
-                {howToSplit.map((step, i) => (
-                  <li key={i} className="flex items-start gap-2">
-                    <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 font-mono text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                      {i + 1}
-                    </span>
-                    <span className="flex-1">{step}</span>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
+              {howToSplit.length > 0 && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2">
+                  <div className="flex items-center gap-1.5 font-extrabold">
+                    <Scissors className="h-3.5 w-3.5 text-indigo-600" />
+                    <span>✂️ 考场拆句与抓主干步骤</span>
+                  </div>
+                  <ol className="space-y-1.5 leading-relaxed">
+                    {howToSplit.map((step, i) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 font-mono text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                          {i + 1}
+                        </span>
+                        <span className="flex-1">{step}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              )}
 
-          {translationRule && (
-            <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 leading-relaxed">
-              <div className="font-extrabold text-emerald-800 dark:text-emerald-200">
-                ✅ 考研英一翻译套路
-              </div>
-              <p className="mt-1 text-emerald-950/90 dark:text-emerald-100/90">
-                {translationRule}
-              </p>
-            </div>
-          )}
+              {translationRule && (
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3 leading-relaxed">
+                  <div className="font-extrabold text-emerald-800 dark:text-emerald-200">
+                    ✅ 考研英一翻译套路
+                  </div>
+                  <p className="mt-1 text-emerald-950/90 dark:text-emerald-100/90">
+                    {translationRule}
+                  </p>
+                </div>
+              )}
 
-          {builtinTopicRef && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-1 leading-relaxed">
-              <div className="text-[11px] font-bold text-[var(--text-secondary)]">📌 典型例句</div>
-              <div className="font-semibold text-[var(--text-primary)] select-text">
-                {builtinTopicRef.exampleEn}
-              </div>
-              <div className="text-[var(--text-secondary)]">{builtinTopicRef.exampleZh}</div>
-            </div>
-          )}
-
-          {savedNote?.signals && !matchedBuiltin && (
-            <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-1">
-              <div className="font-bold">识别特征 / 规则要点</div>
-              <div className="whitespace-pre-wrap text-[var(--text-secondary)]">
-                {savedNote.signals}
-              </div>
-            </div>
+              {savedNote?.signals && (
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-1">
+                  <div className="font-bold">识别特征 / 规则要点</div>
+                  <div className="whitespace-pre-wrap text-[var(--text-secondary)]">
+                    {savedNote.signals}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {/* 个人语法笔记编辑区 */}

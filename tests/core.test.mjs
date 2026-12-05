@@ -279,22 +279,42 @@ test('question types: all 14 types provide complete signals, tactic, trap, and m
   }
 });
 
-test('grammar notes: 14 builtin topics map common AI clause roles accurately', () => {
-  assert.equal(BUILTIN_GRAMMAR_TOPICS.length, 14);
-  assert.equal(resolveGrammarTopic('让步状语从句')?.id, 'adverbial_clause');
-  assert.equal(resolveGrammarTopic('过去分词作后置定语')?.id, 'non_finite');
+test('grammar notes: 24 builtin topics provide complete handbook sections and accurate mapping', () => {
+  assert.equal(BUILTIN_GRAMMAR_TOPICS.length, 24);
+  for (const t of BUILTIN_GRAMMAR_TOPICS) {
+    assert.ok(t.coreFormula.trim().length > 0, `empty coreFormula for ${t.id}`);
+    assert.ok(t.signals.length > 0, `empty signals for ${t.id}`);
+    assert.ok(t.subtypes.length > 0, `empty subtypes for ${t.id}`);
+    assert.ok(t.howToSplit.length > 0, `empty howToSplit for ${t.id}`);
+    assert.ok(t.pitfalls.length > 0, `empty pitfalls for ${t.id}`);
+    assert.ok(t.translationRule.trim().length > 0, `empty translationRule for ${t.id}`);
+    assert.ok(t.examples.length >= 2, `need >=2 examples for ${t.id}`);
+    for (const ex of t.examples) {
+      assert.ok(ex.en.trim() && ex.breakdown.trim() && ex.zh.trim(), `incomplete example for ${t.id}`);
+    }
+  }
+
+  assert.equal(resolveGrammarTopic('让步状语从句')?.id, 'adverbial_concession_contrast');
+  assert.equal(resolveGrammarTopic('条件状语从句')?.id, 'adverbial_condition_time');
+  assert.equal(resolveGrammarTopic('原因状语从句')?.id, 'adverbial_cause_result_purpose');
+  assert.equal(resolveGrammarTopic('过去分词作后置定语')?.id, 'participle_gerund');
+  assert.equal(resolveGrammarTopic('不定式作目的状语')?.id, 'infinitive');
   assert.equal(resolveGrammarTopic('非限制性定语从句')?.id, 'attributive_clause');
-  assert.equal(resolveGrammarTopic('同位语从句')?.id, 'noun_clause');
+  assert.equal(resolveGrammarTopic('同位语从句')?.id, 'appositive_predicative_clause');
+  assert.equal(resolveGrammarTopic('主语从句')?.id, 'subject_object_clause');
   assert.equal(resolveGrammarTopic('双逗号插入语')?.id, 'parenthesis_split');
   assert.equal(resolveGrammarTopic('部分倒装句')?.id, 'inversion');
   assert.equal(resolveGrammarTopic('独立主格结构')?.id, 'absolute_construction');
   assert.equal(resolveGrammarTopic('形式主语')?.id, 'dummy_it');
+  assert.equal(resolveGrammarTopic('被动语态')?.id, 'passive_voice');
+  // Legacy ID compatibility
+  assert.equal(resolveGrammarTopic('noun_clause')?.id, 'subject_object_clause');
   assert.equal(resolveGrammarTopic('核心主干'), null);
 
   const tags = findMatchingGrammarTopics(
     '包含非限制性定语从句、过去分词后置定语和双破折号插入语'
   ).map((t) => t.shortTag);
   assert.ok(tags.includes('定语从句'));
-  assert.ok(tags.includes('非谓语/分词'));
+  assert.ok(tags.includes('分词/动名词'));
   assert.ok(tags.includes('插入/分隔'));
 });

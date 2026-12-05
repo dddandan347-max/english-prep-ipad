@@ -3,9 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookMarked,
   BookOpen,
-  Compass,
   Plus,
-  Scissors,
   Search,
   StickyNote,
   Trash2,
@@ -19,8 +17,11 @@ import {
 } from '@/services/questionTypes';
 import {
   BUILTIN_GRAMMAR_TOPICS,
+  GRAMMAR_CATEGORIES,
   GRAMMAR_TOPIC_BY_ID,
+  type GrammarTopicCategory,
 } from '@/services/grammarNotes';
+import { GrammarTopicDetailBody } from './GrammarTopicDetailBody';
 import type { GrammarNoteRecord } from '@/types/vocab';
 
 interface StudyNotesModalProps {
@@ -36,6 +37,7 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
 }) => {
   const [tab, setTab] = useState<'question_types' | 'grammar'>(initialTab);
   const [search, setSearch] = useState('');
+  const [grammarCatFilter, setGrammarCatFilter] = useState<'all' | GrammarTopicCategory>('all');
   const [selectedQType, setSelectedQType] = useState<QuestionTypeId>(
     initialTab === 'question_types' &&
       initialItemId &&
@@ -215,14 +217,17 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
   }, [qKeyword, qTypeNoteMap]);
 
   const filteredBuiltinGrammar = useMemo(() => {
-    if (!qKeyword) return BUILTIN_GRAMMAR_TOPICS;
     return BUILTIN_GRAMMAR_TOPICS.filter((t) => {
+      if (grammarCatFilter !== 'all' && t.category !== grammarCatFilter) return false;
+      if (!qKeyword) return true;
       const personal = grammarNoteMap.get(t.id)?.content || '';
-      return `${t.title} ${t.shortTag} ${t.category} ${t.translationRule} ${personal}`
+      const subtypesText = t.subtypes.map((s) => `${s.name} ${s.pattern} ${s.note}`).join(' ');
+      const pitfallsText = t.pitfalls.join(' ');
+      return `${t.title} ${t.shortTag} ${t.category} ${t.coreFormula} ${subtypesText} ${pitfallsText} ${t.translationRule} ${personal}`
         .toLowerCase()
         .includes(qKeyword);
     });
-  }, [qKeyword, grammarNoteMap]);
+  }, [qKeyword, grammarCatFilter, grammarNoteMap]);
 
   const filteredCustomGrammar = useMemo(() => {
     if (!qKeyword) return customGrammarList;
@@ -321,14 +326,44 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
               </div>
 
               {tab === 'grammar' && (
-                <button
-                  type="button"
-                  onClick={() => void handleCreateCustomGrammar()}
-                  className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-indigo-500/50 bg-indigo-500/10 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-500/20 active:scale-[0.99] dark:text-indigo-300"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>新建自定义语法笔记</span>
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void handleCreateCustomGrammar()}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-indigo-500/50 bg-indigo-500/10 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-500/20 active:scale-[0.99] dark:text-indigo-300"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>新建自定义语法笔记</span>
+                  </button>
+
+                  <div className="flex flex-wrap gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setGrammarCatFilter('all')}
+                      className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                        grammarCatFilter === 'all'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      全部
+                    </button>
+                    {GRAMMAR_CATEGORIES.map((cat) => (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => setGrammarCatFilter(cat)}
+                        className={`rounded-lg px-2 py-0.5 text-[10px] font-bold ${
+                          grammarCatFilter === cat
+                            ? 'bg-indigo-600 text-white'
+                            : 'bg-[var(--bg-panel)] text-[var(--text-secondary)]'
+                        }`}
+                      >
+                        {cat}
+                      </button>
+                    ))}
+                  </div>
+                </>
               )}
             </div>
 
@@ -528,52 +563,7 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
                   <h4 className="text-sm font-extrabold">{activeBuiltinGrammar.title}</h4>
                 </div>
 
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-1.5">
-                  <div className="flex items-center gap-1.5 font-extrabold">
-                    <Compass className="h-3.5 w-3.5 text-blue-600" />
-                    <span>🔍 一眼识别信号</span>
-                  </div>
-                  <ul className="space-y-1 text-[var(--text-secondary)] leading-relaxed">
-                    {activeBuiltinGrammar.signals.map((sig, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
-                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
-                        <span>{sig}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2">
-                  <div className="flex items-center gap-1.5 font-extrabold">
-                    <Scissors className="h-3.5 w-3.5 text-indigo-600" />
-                    <span>✂️ 考场拆句与抓主干步骤</span>
-                  </div>
-                  <ol className="space-y-1.5 leading-relaxed">
-                    {activeBuiltinGrammar.howToSplit.map((step, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <span className="mt-0.5 inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-indigo-500/15 font-mono text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
-                          {i + 1}
-                        </span>
-                        <span className="flex-1">{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                </div>
-
-                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 leading-relaxed">
-                  <div className="font-extrabold text-emerald-800 dark:text-emerald-200">
-                    ✅ 考研英一翻译套路
-                  </div>
-                  <p className="mt-1 text-emerald-950/90 dark:text-emerald-100/90">
-                    {activeBuiltinGrammar.translationRule}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-1 leading-relaxed">
-                  <div className="text-[11px] font-bold text-[var(--text-secondary)]">📌 典型例句</div>
-                  <div className="font-semibold select-text">{activeBuiltinGrammar.exampleEn}</div>
-                  <div className="text-[var(--text-secondary)]">{activeBuiltinGrammar.exampleZh}</div>
-                </div>
+                <GrammarTopicDetailBody topic={activeBuiltinGrammar} />
 
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2">
                   <div className="flex items-center justify-between">
