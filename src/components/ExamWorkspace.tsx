@@ -97,7 +97,7 @@ interface ExamWorkspaceProps {
   paper: ExamPaper;
   initialSectionId?: string; // undefined = 整套连考, defined = 单篇即刷即改
   initialAttemptId?: string;
-  initialViewMode?: 'exam' | 'review_notes';
+  initialViewMode?: 'exam' | 'review_notes' | 'intensive';
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onBack: () => void;
@@ -372,7 +372,9 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   }, []);
   const [batchExporting, setBatchExporting] = useState<boolean>(false);
   const [photoPreviews, setPhotoPreviews] = useState<Record<string, string>>({});
-  const [intensiveMode, setIntensiveMode] = useState<boolean>(initialViewMode === 'review_notes');
+  const [intensiveMode, setIntensiveMode] = useState<boolean>(
+    initialViewMode === 'review_notes' || initialViewMode === 'intensive'
+  );
   const [reviewRightMode, setReviewRightMode] = useState<'questions' | 'notes'>(
     initialViewMode === 'review_notes' ? 'notes' : 'questions'
   );
@@ -499,10 +501,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   }, [currentSection?.questions]);
 
   useEffect(() => {
-    if (!isReviewMode && currentAttempt?.mode === 'strict') {
+    if (
+      !isReviewMode &&
+      currentAttempt?.mode === 'strict' &&
+      initialViewMode !== 'intensive'
+    ) {
       setIntensiveMode(false);
     }
-  }, [isReviewMode, currentAttempt?.mode, currentSection?.id]);
+  }, [isReviewMode, currentAttempt?.mode, currentSection?.id, initialViewMode]);
 
   // Compute Objective Score Stats (kept above early return to satisfy Rules of Hooks)
   const objectiveStats = useMemo(() => {

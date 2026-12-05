@@ -83,14 +83,17 @@ export async function probeServer(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean
   }
 }
 
-/** 轻量指纹：各表条数 + 最近一次做题时间。用来判断「有没有值得推的变化」。 */
+/** 轻量指纹：各表条数 + 最近做题时间 + AI 精读增量总句数/时间戳。用来判断「有没有值得推的变化」。 */
 async function dataFingerprint(): Promise<string> {
   const [
     attempts,
     strokes,
     anki,
-    mastery,
-    intensive,
+    masteryList,
+    intensiveList,
+    structures,
+    xrays,
+    synonyms,
     wordNotes,
     wordOccurrences,
     qTypes,
@@ -100,8 +103,11 @@ async function dataFingerprint(): Promise<string> {
     db.attempts.count(),
     db.inkStrokes.count(),
     db.ankiQueue.count(),
-    db.sentenceMastery.count(),
-    db.intensiveCache.count(),
+    db.sentenceMastery.toArray(),
+    db.intensiveCache.toArray(),
+    db.structureCache.count(),
+    db.sentenceXrayCache.count(),
+    db.synonymCache.count(),
     db.wordNotes.count(),
     db.wordOccurrences.count(),
     db.questionTypeOverrides.count(),
@@ -110,7 +116,35 @@ async function dataFingerprint(): Promise<string> {
   ]);
   const latest = await db.attempts.orderBy('startedAt').last().catch(() => undefined);
   const latestStamp = latest ? latest.submittedAt || latest.startedAt || 0 : 0;
-  return `${attempts}-${strokes}-${anki}-${mastery}-${intensive}-${wordNotes}-${wordOccurrences}-${qTypes}-${qTypeNotes}-${grammarNotes}-${latestStamp}`;
+  let intensiveNotesTotal = 0;
+  let latestIntensiveAt = 0;
+  for (const row of intensiveList) {
+    intensiveNotesTotal += Object.keys(row.notesBySentenceKey || {}).length;
+    if ((row.updatedAt || 0) > latestIntensiveAt) latestIntensiveAt = row.updatedAt || 0;
+  }
+  let latestMasteryAt = 0;
+  for (const m of masteryList) {
+    if ((m.updatedAt || 0) > latestMasteryAt) latestMasteryAt = m.updatedAt || 0;
+  }
+  return [
+    attempts,
+    strokes,
+    anki,
+    masteryList.length,
+    latestMasteryAt,
+    intensiveList.length,
+    intensiveNotesTotal,
+    latestIntensiveAt,
+    structures,
+    xrays,
+    synonyms,
+    wordNotes,
+    wordOccurrences,
+    qTypes,
+    qTypeNotes,
+    grammarNotes,
+    latestStamp,
+  ].join('-');
 }
 
 /**
@@ -235,6 +269,11 @@ export function startAutoSync(): () => void {
     db.attempts,
     db.inkStrokes,
     db.ankiQueue,
+    db.intensiveCache,
+    db.structureCache,
+    db.sentenceMastery,
+    db.sentenceXrayCache,
+    db.synonymCache,
     db.wordNotes,
     db.wordOccurrences,
     db.questionTypeOverrides,

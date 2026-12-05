@@ -161,6 +161,30 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     [section.id],
     {} as Record<string, SentenceImitationResult>
   );
+  const persistedImitationGrades = useLiveQuery(
+    async () => {
+      const rows = await db.sentenceXrayCache
+        .where('cacheKey')
+        .startsWith(`imitate_grade::${section.id}::`)
+        .toArray();
+      const map: Record<
+        string,
+        { draft: string; score: number; comment: string; polished: string }
+      > = {};
+      for (const r of rows) {
+        const sKey = r.cacheKey.replace(`imitate_grade::${section.id}::`, '');
+        map[sKey] = {
+          draft: r.sentence || '',
+          score: Number(r.mainTrunk) || 0,
+          comment: r.literalTranslation || '',
+          polished: r.translation || '',
+        };
+      }
+      return map;
+    },
+    [section.id],
+    {} as Record<string, { draft: string; score: number; comment: string; polished: string }>
+  );
 
   const masteryMap = useMemo(() => {
     const m = new Map<string, SentenceMasteryRecord['status']>();
@@ -437,7 +461,11 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   };
 
   const handleGradeOwnImitation = async (sKey: string, sentence: string) => {
-    const draft = (userImitationDrafts[sKey] || '').trim();
+    const draft = (
+      userImitationDrafts[sKey] ??
+      persistedImitationGrades?.[sKey]?.draft ??
+      ''
+    ).trim();
     if (!draft) {
       onToast('请先写下你的仿写英文句');
       return;
@@ -449,6 +477,17 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
         userImitation: draft,
       });
       setUserImitationGrades((prev) => ({ ...prev, [sKey]: grade }));
+      await db.sentenceXrayCache.put({
+        cacheKey: `imitate_grade::${section.id}::${sKey}`,
+        sentence: draft,
+        sourceLabel: `${section.title} · 自写点评`,
+        mainTrunk: String(grade.score),
+        translation: grade.polished,
+        literalTranslation: grade.comment,
+        clauses: [],
+        keyPhrases: [],
+        createdAt: Date.now(),
+      });
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'AI 点评失败');
     } finally {
@@ -1334,7 +1373,11 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                       <div className="flex gap-2 pt-1">
                         <input
                           type="text"
-                          value={userImitationDrafts[sKey] || ''}
+                          value={
+                            userImitationDrafts[sKey] ??
+                            persistedImitationGrades?.[sKey]?.draft ??
+                            ''
+                          }
                           onChange={(e) =>
                             setUserImitationDrafts((prev) => ({ ...prev, [sKey]: e.target.value }))
                           }
@@ -1351,16 +1394,21 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                         </button>
                       </div>
 
-                      {userImitationGrades[sKey] && (
-                        <div className="rounded-lg border border-indigo-500/25 bg-[var(--bg-panel)] p-2.5 space-y-1">
-                          <div className="font-bold text-indigo-700 dark:text-indigo-300">
-                            得分：{userImitationGrades[sKey].score}/10 · {userImitationGrades[sKey].comment}
+                      {(() => {
+                        const activeGrade =
+                          userImitationGrades[sKey] || persistedImitationGrades?.[sKey];
+                        if (!activeGrade) return null;
+                        return (
+                          <div className="rounded-lg border border-indigo-500/25 bg-[var(--bg-panel)] p-2.5 space-y-1">
+                            <div className="font-bold text-indigo-700 dark:text-indigo-300">
+                              得分：{activeGrade.score}/10 · {activeGrade.comment}
+                            </div>
+                            <div className="text-emerald-700 dark:text-emerald-300 font-semibold">
+                              润色升级：{activeGrade.polished}
+                            </div>
                           </div>
-                          <div className="text-emerald-700 dark:text-emerald-300 font-semibold">
-                            润色升级：{userImitationGrades[sKey].polished}
-                          </div>
-                        </div>
-                      )}
+                        );
+                      })()}
                     </div>
                   )}
 
