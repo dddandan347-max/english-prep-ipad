@@ -4,6 +4,7 @@ import {
   BookOpen,
   GraduationCap,
   Layers,
+  BookMarked,
   BarChart3,
   FilePlus2,
   Settings,
@@ -32,6 +33,10 @@ import { AnkiBasketDrawer } from './components/AnkiBasketDrawer';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { ImportPaperModal } from './components/ImportPaperModal';
 import { SettingsModal } from './components/SettingsModal';
+import { WordDossierPage } from './components/WordDossierPage';
+import { StudyNotesModal } from './components/StudyNotesModal';
+import { startAutoSync } from './services/autoSyncService';
+import type { SyncStatus } from './services/autoSyncService';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -83,6 +88,8 @@ export const App: React.FC = () => {
   const [showAnalytics, setShowAnalytics] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showDossier, setShowDossier] = useState(false);
+  const [showStudyNotes, setShowStudyNotes] = useState(false);
   const [historyPaperId, setHistoryPaperId] = useState<string | null>(null);
   const [bookshelfDeleteTarget, setBookshelfDeleteTarget] = useState<{
     attempt: ExamAttempt;
@@ -98,6 +105,15 @@ export const App: React.FC = () => {
     void fetch('./api/health')
       .then((r) => setServerOnline(r.ok))
       .catch(() => setServerOnline(false));
+    // 自动同步：iPad 联网就把进度推回电脑，徽标跟着真实探测结果走
+    const onAutoSync = (event: Event) => {
+      const detail = (event as CustomEvent<SyncStatus>).detail;
+      if (!detail) return;
+      if (detail.ok) setServerOnline(true);
+      else if (detail.error === '电脑不在线') setServerOnline(false);
+    };
+    window.addEventListener('engprep-auto-sync', onAutoSync);
+    const stopAutoSync = startAutoSync();
     // #84 SW update toast trigger
     const onSwUpdate = () => setSwUpdateAvailable(true);
     window.addEventListener('engprep-sw-update', onSwUpdate);
@@ -106,8 +122,10 @@ export const App: React.FC = () => {
     const onMq = (e: MediaQueryListEvent) => setSysDark(e.matches);
     mq?.addEventListener('change', onMq);
     return () => {
+      window.removeEventListener('engprep-auto-sync', onAutoSync);
       window.removeEventListener('engprep-sw-update', onSwUpdate);
       mq?.removeEventListener('change', onMq);
+      stopAutoSync();
     };
   }, []);
 
@@ -132,6 +150,7 @@ export const App: React.FC = () => {
     [],
     0
   );
+  const wordDossierCount = useLiveQuery(() => db.wordNotes.count(), [], 0);
 
   const allPapers: ExamPaper[] = useMemo(() => {
     const builtin = lazyPapersByCat[activeCategory]?.length ? lazyPapersByCat[activeCategory] : BUILTIN_PAPERS;
@@ -308,6 +327,8 @@ export const App: React.FC = () => {
           onUpdateSettings={(patch) => void handleSaveSettings(patch)}
           onBack={() => setActiveSession(null)}
         />
+      ) : showDossier ? (
+        <WordDossierPage onBack={() => setShowDossier(false)} />
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
           {/* Calm Minimal Bookshelf Header */}
@@ -349,6 +370,20 @@ export const App: React.FC = () => {
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                onClick={() => setShowDossier(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
+                <span>词档</span>
+                {(wordDossierCount || 0) > 0 && (
+                  <span className="rounded-full bg-indigo-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {wordDossierCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowAnkiDrawer(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
               >
@@ -359,6 +394,15 @@ export const App: React.FC = () => {
                     {unexportedAnkiCount}
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowStudyNotes(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
+                <span>攻略笔记</span>
               </button>
 
               <button
@@ -721,6 +765,9 @@ export const App: React.FC = () => {
           onSave={handleSaveSettings}
           onClose={() => setShowSettings(false)}
         />
+      )}
+      {showStudyNotes && (
+        <StudyNotesModal onClose={() => setShowStudyNotes(false)} />
       )}
 
       {/* Attempt History & Delete / Review Version Modal */}

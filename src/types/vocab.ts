@@ -117,3 +117,53 @@ export interface SentenceImitationResult {
   chineseMeaning: string;
   highlightPhrases: string[];
 }
+
+/** 词在篇章里承担的功能 —— 封闭的八类，不靠 AI 每次现生成 */
+export type DiscourseRole =
+  | 'contrast'
+  | 'concession'
+  | 'cause'
+  | 'attribution'
+  | 'reference'
+  | 'attitude'
+  | 'degree'
+  | 'scope';
+
+/** 用户自己给这个词写的一段话（不是 AI 缓存，是资产） */
+export interface WordNote {
+  lemma: string;   // 主键，统一小写
+  note: string;
+  tags: string[];
+  updatedAt: number;
+}
+
+/** 卡住的原因：不认识 / 认识但读错了 / 认识但反应慢 */
+export type WordPainPoint = 'unknown' | 'misread' | 'slow';
+
+/** 语境实例：这个词在这篇文章的这句话里，是什么意思、起什么作用 */
+export interface WordOccurrence {
+  id: string;              // `${lemma}::${paperId}::${sectionId}::${sentenceHash}`
+  lemma: string;
+  word: string;            // 文中实际词形
+  paperId: string;
+  sectionId: string;
+  sourceLabel: string;     // e.g. "2021 考研英一 · Text 2"
+  sentence: string;
+  sense: string;           // 本句里的意思
+  role?: DiscourseRole;
+  painPoint?: WordPainPoint;
+  createdAt: number;
+}
+
+/** 语法攻略个人笔记（内置 14 个核心语法点 + 用户自定义语法条目） */
+export interface GrammarNoteRecord {
+  id: string;
+  isCustom?: boolean;
+  title?: string;
+  shortTag?: string;
+  signals?: string;
+  howToSplit?: string;
+  translationRule?: string;
+  content: string;
+  updatedAt: number;
+}

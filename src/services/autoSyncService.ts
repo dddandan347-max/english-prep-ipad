@@ -1,0 +1,260 @@
+/**
+ * 自动同步服务 · iPad → 电脑
+ *
+ * 为什么是这个方向：
+ *   iPad 浏览器里的 IndexedDB（做题记录、Pencil 笔迹、Anki 卡篮）只能由 iPad 自己读。
+ *   电脑开机后没有任何办法「伸手进 iPad」把数据拿走，所以同步必须是 iPad 主动推。
+ *   本服务让 iPad 在联网且页面在前台时自动察觉电脑是否可达，可达就把全量快照推过去；
+ *   电脑那边落盘成 sync-state.json + 时间戳归档，开机自启的本地服务一上线就能收。
+ *
+ * 设计约束：
+ *   - 只在数据指纹变化时推送，避免每 8 分钟无意义地重传几 MB
+ *   - 探测超时短（2.5s），电脑关机时不能让 UI 卡住
+ *   - 单飞（inFlight）：定时器、切回前台、网络恢复三条触发线不会并发推送
+ *   - 不静默吞错：失败状态写进 localStorage，设置面板可查
+ */
+
+import { db, exportFullBackupJson, getAppSettings } from '@/db/database';
+
+export interface SyncStatus {
+  at: number;
+  ok: boolean;
+  skipped?: boolean;
+  bytes?: number;
+  counts?: Record<string, number>;
+  error?: string;
+}
+
+const K_STATUS = 'engprep.autoSync.status';
+const K_FINGERPRINT = 'engprep.autoSync.fingerprint';
+
+const PROBE_TIMEOUT_MS = 2500;
+const STARTUP_DELAY_MS = 4000;
+const TICK_INTERVAL_MS = 8 * 60 * 1000;
+const VISIBLE_THROTTLE_MS = 3 * 60 * 1000;
+const FORCE_AFTER_MS = 6 * 60 * 60 * 1000;
+/** 写入停止多久后触发一次推送：既不打断做题，又能让「做完一篇去喝水」时数据已经落盘 */
+const WRITE_DEBOUNCE_MS = 45 * 1000;
+
+let started = false;
+let inFlight: Promise<SyncStatus> | null = null;
+let lastAttemptAt = 0;
+let flushTimer: number | null = null;
+
+function emit(status: SyncStatus): void {
+  try {
+    window.dispatchEvent(new CustomEvent<SyncStatus>('engprep-auto-sync', { detail: status }));
+  } catch {
+    /* 非浏览器环境（测试）忽略 */
+  }
+}
+
+export function readSyncStatus(): SyncStatus | null {
+  try {
+    const raw = localStorage.getItem(K_STATUS);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as SyncStatus;
+    return typeof parsed?.at === 'number' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeSyncStatus(status: SyncStatus): void {
+  try {
+    localStorage.setItem(K_STATUS, JSON.stringify(status));
+  } catch {
+    /* 配额满时忽略，不影响主流程 */
+  }
+  emit(status);
+}
+
+/** 探测电脑端本地服务是否可达。电脑关机 / Tailscale 断开时快速返回 false。 */
+export async function probeServer(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return false;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch('./api/health', { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** 轻量指纹：各表条数 + 最近一次做题时间。用来判断「有没有值得推的变化」。 */
+async function dataFingerprint(): Promise<string> {
+  const [
+    attempts,
+    strokes,
+    anki,
+    mastery,
+    intensive,
+    wordNotes,
+    wordOccurrences,
+    qTypes,
+    qTypeNotes,
+    grammarNotes,
+  ] = await Promise.all([
+    db.attempts.count(),
+    db.inkStrokes.count(),
+    db.ankiQueue.count(),
+    db.sentenceMastery.count(),
+    db.intensiveCache.count(),
+    db.wordNotes.count(),
+    db.wordOccurrences.count(),
+    db.questionTypeOverrides.count(),
+    db.questionTypeNotes.count(),
+    db.grammarNotes.count(),
+  ]);
+  const latest = await db.attempts.orderBy('startedAt').last().catch(() => undefined);
+  const latestStamp = latest ? latest.submittedAt || latest.startedAt || 0 : 0;
+  return `${attempts}-${strokes}-${anki}-${mastery}-${intensive}-${wordNotes}-${wordOccurrences}-${qTypes}-${qTypeNotes}-${grammarNotes}-${latestStamp}`;
+}
+
+/**
+ * 立即尝试一次推送。
+ * @param options.force 忽略「数据没变」与「自动同步已关闭」，但不会忽略电脑不可达。
+ */
+export async function syncNow(options: { force?: boolean } = {}): Promise<SyncStatus> {
+  if (inFlight) return inFlight;
+  lastAttemptAt = Date.now();
+
+  inFlight = (async (): Promise<SyncStatus> => {
+    try {
+      const settings = await getAppSettings();
+      if (settings.autoSyncEnabled === false && !options.force) {
+        return { at: Date.now(), ok: false, skipped: true, error: '自动同步已关闭' };
+      }
+
+      if (!(await probeServer())) {
+        // 电脑关机是常态，不写状态、不弹提示，静默跳过
+        const status: SyncStatus = { at: Date.now(), ok: false, skipped: true, error: '电脑不在线' };
+        emit(status);
+        return status;
+      }
+
+      const fingerprint = await dataFingerprint();
+      const previous = readSyncStatus();
+      const unchanged = localStorage.getItem(K_FINGERPRINT) === fingerprint;
+      const stale = !previous?.at || Date.now() - previous.at > FORCE_AFTER_MS;
+
+      if (!options.force && unchanged && !stale && previous?.ok) {
+        const status: SyncStatus = { at: previous.at, ok: true, skipped: true };
+        emit(status);
+        return status;
+      }
+
+      const json = await exportFullBackupJson();
+      const res = await fetch('./api/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: json,
+      });
+      if (!res.ok) {
+        const detail = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(detail.error || `HTTP ${res.status}`);
+      }
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        bytes?: number;
+        counts?: Record<string, number>;
+      };
+      localStorage.setItem(K_FINGERPRINT, fingerprint);
+
+      const status: SyncStatus = {
+        at: Date.now(),
+        ok: true,
+        bytes: payload.bytes ?? json.length,
+        counts: payload.counts,
+      };
+      writeSyncStatus(status);
+      return status;
+    } catch (err) {
+      const status: SyncStatus = {
+        at: Date.now(),
+        ok: false,
+        error: err instanceof Error ? err.message : '同步失败',
+      };
+      writeSyncStatus(status);
+      return status;
+    } finally {
+      inFlight = null;
+    }
+  })();
+
+  return inFlight;
+}
+
+/**
+ * 写入去抖：attempts / inkStrokes / ankiQueue 任意一张表被写，就排一次 45 秒后的推送。
+ * 做题过程中笔迹每写一笔都会触发，靠 flushTimer 合并成一次，不会边写边传。
+ */
+function scheduleFlush(): void {
+  if (!started || flushTimer !== null) return;
+  flushTimer = window.setTimeout(() => {
+    flushTimer = null;
+    void syncNow();
+  }, WRITE_DEBOUNCE_MS);
+}
+
+/**
+ * 挂上自动同步的触发线：启动、切回前台、网络恢复、写入去抖，外加 8 分钟心跳。
+ * 返回取消函数；重复调用安全（模块级 started 守卫，兼容 React StrictMode 双挂载）。
+ */
+export function startAutoSync(): () => void {
+  if (started) return () => {};
+  started = true;
+
+  const kick = (reason: 'startup' | 'visible' | 'online' | 'interval') => {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+    const throttled = Date.now() - lastAttemptAt < VISIBLE_THROTTLE_MS;
+    if (throttled && reason !== 'startup') return;
+    void syncNow().then((status) => {
+      if (status.skipped && status.error) {
+        console.debug('[autosync]', reason, '·', status.error);
+      }
+    });
+  };
+
+  const startupTimer = window.setTimeout(() => kick('startup'), STARTUP_DELAY_MS);
+
+  const onVisibility = () => {
+    if (document.visibilityState === 'visible') kick('visible');
+  };
+  const onOnline = () => kick('online');
+
+  const ticker = window.setInterval(() => kick('interval'), TICK_INTERVAL_MS);
+
+  document.addEventListener('visibilitychange', onVisibility);
+  window.addEventListener('online', onOnline);
+
+  // Dexie 的 hook 不能安全卸载，用 started 标志让它们在停止后自动失效
+  for (const table of [
+    db.attempts,
+    db.inkStrokes,
+    db.ankiQueue,
+    db.wordNotes,
+    db.wordOccurrences,
+    db.questionTypeOverrides,
+    db.questionTypeNotes,
+    db.grammarNotes,
+  ]) {
+    table.hook('creating', () => scheduleFlush());
+    table.hook('updating', () => scheduleFlush());
+    table.hook('deleting', () => scheduleFlush());
+  }
+
+  return () => {
+    started = false;
+    if (flushTimer !== null) {
+      window.clearTimeout(flushTimer);
+      flushTimer = null;
+    }
+    window.clearTimeout(startupTimer);
+    window.clearInterval(ticker);
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('online', onOnline);
+  };
+}

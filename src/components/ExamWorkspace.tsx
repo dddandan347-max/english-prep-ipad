@@ -1761,7 +1761,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 fontSizePx={fontSizePx}
                 evidenceParaIndices={evidenceParaIndices}
                 onTapWord={(p) => void handleTapWord(p)}
-                onRequestSentenceXray={(sent) => setXraySentence(sent)}
                 onToast={showToast}
               />
             ) : currentSection.type === 'listening' ? (
@@ -3175,6 +3174,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         <SentenceXrayModal
           sentence={xraySentence}
           sourceLabel={sourceLabel}
+          sectionId={currentSection?.id}
           onClose={() => setXraySentence(null)}
         />
       )}

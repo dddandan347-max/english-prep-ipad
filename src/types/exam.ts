@@ -138,3 +138,10 @@ export interface QuestionTypeOverride {
   type: QuestionTypeId;
   updatedAt: number;
 }
+
+/** 题型个人攻略笔记（每种题型一条，随全量备份与跨端自动同步） */
+export interface QuestionTypeNote {
+  typeId: QuestionTypeId;
+  content: string;
+  updatedAt: number;
+}

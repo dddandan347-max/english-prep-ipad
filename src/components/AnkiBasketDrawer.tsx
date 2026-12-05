@@ -11,7 +11,6 @@ import {
   GraduationCap,
   Volume2,
   FileText,
-  Sparkles,
 } from 'lucide-react';
 import { db } from '@/db/database';
 import {
@@ -104,25 +103,6 @@ export const AnkiBasketDrawer: React.FC<AnkiBasketDrawerProps> = ({ onClose }) =
     } finally {
       setExporting(false);
     }
-  };
-
-  // #63 Convert vocab_context item into a cloze_sentence card
-  const handleConvertToCloze = async (item: AnkiQueueItem) => {
-    const sent = item.contextSentence || '';
-    const targetWord = item.word || item.lemma || '';
-    if (!sent || !targetWord) return;
-    const escaped = targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const clozeText = sent.replace(new RegExp(`\\b${escaped}\\b`, 'i'), (m) => `{{c1::${m}}}`);
-    await db.ankiQueue.put({
-      ...item,
-      id: `anki_cloze_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-      kind: 'cloze_sentence',
-      clozeText,
-      tags: Array.from(new Set([...(item.tags || []), '语境挖空'])),
-      exportedToAnki: false,
-      createdAt: Date.now(),
-    });
-    setMsg(`🧩 已为 "${targetWord}" 新增一张「语境挖空卡」`);
   };
 
   const renderCardTitle = (item: AnkiQueueItem) => {
@@ -418,17 +398,6 @@ export const AnkiBasketDrawer: React.FC<AnkiBasketDrawerProps> = ({ onClose }) =
                         >
                           <Eye className="h-3.5 w-3.5" />
                         </button>
-                        {/* #63 Convert vocab card to Cloze card */}
-                        {item.kind === 'vocab_context' && item.contextSentence && (
-                          <button
-                            type="button"
-                            onClick={() => void handleConvertToCloze(item)}
-                            title="生成真题挖空填空卡"
-                            className="rounded-lg border border-[var(--border-subtle)] p-1.5 text-indigo-600 hover:bg-indigo-500/15"
-                          >
-                            <Sparkles className="h-3.5 w-3.5" />
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => void sendSingleCardViaAnkiUrlScheme(item)}

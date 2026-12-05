@@ -7,6 +7,24 @@ import {
   computePassageComplexity,
   analyzeWordMorphology,
 } from '../src/services/lemmatizer.ts';
+import { detectDiscourseRole } from '../src/services/discourseRoles.ts';
+import { buildLemmaSummaries, normalizeSense } from '../src/services/wordDossierAggregate.ts';
+import {
+  detectQuestionType,
+  QUESTION_TYPE_META,
+  QUESTION_TYPE_ORDER,
+} from '../src/services/questionTypes.ts';
+import {
+  BUILTIN_GRAMMAR_TOPICS,
+  findMatchingGrammarTopics,
+  resolveGrammarTopic,
+} from '../src/services/grammarNotes.ts';
+import {
+  redactSettingsForBackup,
+  mergeSettingsKeepingLocalKey,
+} from '../src/services/backupRedaction.ts';
+import { shouldApplyBuiltinKey } from '../src/config/builtinApiKey.ts';
+import { migrateLegacyExamTarget, EXAM_TARGET, LEGACY_EXAM_DATES } from '../src/config/examTarget.ts';
 
 test('lemmatizer cleans punctuation and restores common inflections', () => {
   assert.equal(cleanWordToken('“running,”'), 'running');
@@ -40,4 +58,243 @@ test('analyzeWordMorphology extracts prefixes and suffixes cleanly', () => {
   assert.equal(res.prefix?.part, 'un-');
   assert.equal(res.suffix?.part, '-ability');
   assert.equal(res.stem, 'predict');
+});
+
+test('discourse roles map signal words to the eight closed categories', () => {
+  assert.equal(detectDiscourseRole('However')?.role, 'contrast');
+  assert.equal(detectDiscourseRole('admittedly')?.role, 'concession');
+  assert.equal(detectDiscourseRole('therefore')?.role, 'cause');
+  assert.equal(detectDiscourseRole('argues')?.role, 'attribution');
+  assert.equal(detectDiscourseRole('this')?.role, 'reference');
+  assert.equal(detectDiscourseRole('flawed')?.role, 'attitude');
+  assert.equal(detectDiscourseRole('largely')?.role, 'degree');
+  assert.equal(detectDiscourseRole('some')?.role, 'scope');
+  assert.equal(detectDiscourseRole('laboratory'), null);
+});
+
+test('discourse role lookup strips punctuation and respects priority order', () => {
+  assert.equal(detectDiscourseRole('“Yet,”')?.role, 'contrast');
+  // still 同时像程度词，但按优先级归入逻辑转向
+  assert.equal(detectDiscourseRole('still')?.role, 'contrast');
+});
+
+test('buildLemmaSummaries groups senses, counts pain points, and keeps note-only words', () => {
+  const notes = [
+    { lemma: 'address', note: '先看它后面接什么', tags: [], updatedAt: 10 },
+    { lemma: 'threshold', note: '只写了笔记，还没记语境', tags: [], updatedAt: 12 },
+  ];
+  const occ = (id, sense, createdAt, sourceLabel, painPoint) => ({
+    id,
+    lemma: 'address',
+    word: 'address',
+    paperId: 'kaoyan1-2021',
+    sectionId: 'text-2',
+    sourceLabel,
+    sentence: 'sentence ' + id,
+    sense,
+    painPoint,
+    createdAt,
+  });
+  const occurrences = [
+    occ('a1', 'v. 处理，应对', 5, '2021 考研英一 · Text 2', 'misread'),
+    occ('a2', 'v. 处理，应对', 6, '2023 考研英一 · Text 1'),
+    occ('a3', 'n. 地址', 7, '2016 考研英一 · Text 1', 'unknown'),
+  ];
+
+  const list = buildLemmaSummaries(notes, occurrences);
+  assert.equal(list.length, 2);
+
+  const address = list.find((x) => x.lemma === 'address');
+  assert.equal(address.total, 3);
+  assert.equal(address.painCount, 2);
+  assert.equal(address.senses.length, 2);
+  assert.equal(address.senses[0].sense, 'v. 处理，应对');
+  assert.equal(address.senses[0].count, 2);
+  assert.equal(address.senses[0].sources.length, 2);
+  assert.equal(address.occurrences[0].id, 'a3'); // 最近一次排最前
+
+  const threshold = list.find((x) => x.lemma === 'threshold');
+  assert.equal(threshold.total, 0);
+  assert.equal(threshold.note.note, '只写了笔记，还没记语境');
+});
+
+test('same sense typed with or without trailing punctuation is counted once', () => {
+  assert.equal(normalizeSense('  conj. 但是。 '), 'conj. 但是');
+  assert.equal(normalizeSense('conj. 但是'), 'conj. 但是');
+  assert.equal(normalizeSense('n. 地址；'), 'n. 地址');
+  assert.equal(normalizeSense('   '), '');
+
+  const occ = (id, sense, sourceLabel, createdAt) => ({
+    id,
+    lemma: 'but',
+    word: 'but',
+    paperId: 'kaoyan1-2025',
+    sectionId: 'text-1',
+    sourceLabel,
+    sentence: 'sentence ' + id,
+    sense,
+    createdAt,
+  });
+  const [summary] = buildLemmaSummaries(
+    [],
+    [
+      occ('b1', 'conj. 但是。', '2025 考研英一 · Text 1', 2),
+      occ('b2', 'conj. 但是', '2019 考研英一 · Text 3', 1),
+      occ('b3', '', '2018 考研英一 · Text 2', 3), // 空义项不参与归类
+    ]
+  );
+  assert.equal(summary.total, 3);
+  assert.equal(summary.senses.length, 1);
+  assert.equal(summary.senses[0].sense, 'conj. 但是');
+  assert.equal(summary.senses[0].count, 2);
+  assert.equal(summary.senses[0].sources.length, 2);
+});
+
+test('question types: module sections map to their own type without guessing', () => {
+  assert.equal(detectQuestionType('x', 'cloze').type, 'cloze');
+  assert.equal(detectQuestionType('x', 'banked_cloze').type, 'banked_cloze');
+  assert.equal(detectQuestionType('x', 'reading_match').type, 'match');
+  assert.equal(detectQuestionType('x', 'translation_sentences').type, 'translation');
+  assert.equal(detectQuestionType('x', 'writing').type, 'writing');
+  // 模块型不看题干，source 一定标 module
+  assert.equal(detectQuestionType('任意题干', 'writing').source, 'module');
+});
+
+test('question types: the more specific question pattern wins over the generic one', () => {
+  // 例证目的 > 细节补全：问的是「举这个例子为了什么」，不是例子里说了什么
+  assert.equal(detectQuestionType('The author mentions two books in Paragraph 1 to present', 'reading_mcq').type, 'example');
+  assert.equal(detectQuestionType('The weather in Texas is mentioned to', 'reading_mcq').type, 'example');
+  // 是非判断 > 细节补全：四个选项要分头回原文验
+  assert.equal(detectQuestionType('Which of the following statements would the author agree with?', 'reading_mcq').type, 'detail_judge');
+  // 单点定位 + 挖空 = 补全
+  assert.equal(detectQuestionType('According to Paragraph 1, legitimate streaming services ____', 'reading_mcq').type, 'detail_fill');
+  // 推断
+  assert.equal(detectQuestionType('It can be inferred from the last paragraph that ____', 'reading_mcq').type, 'inference');
+  // 因果的方向感
+  assert.equal(detectQuestionType('Why did Waterstones shops retire PRH books?', 'reading_mcq').type, 'cause');
+});
+
+test('question types: 观点归属 needs a named person, not "the author"', () => {
+  assert.equal(detectQuestionType('What does Quinn think of Hardy?', 'reading_mcq').type, 'view_holder');
+  assert.equal(detectQuestionType('Hom holds that imposing registration requirements is', 'reading_mcq').type, 'view_holder');
+  // 作者自己说什么 = 文章立场，本质是细节题，不能进观点归属
+  assert.equal(detectQuestionType('The author holds that the state lawmakers should', 'reading_mcq').type, 'detail_fill');
+  // 小写 to + find 不能被误判成「某人 + find」
+  assert.equal(
+    detectQuestionType('The study divided the pupils into two groups to find whether ____', 'reading_mcq').type,
+    'detail_fill'
+  );
+});
+
+test('backup: API Key never leaves the device inside a backup', () => {
+  const source = [
+    { id: 'singleton', deepseekApiKey: 'sk-secret-value', fontSizeScale: 1.12, targetExamDate: '2026-12-20' },
+  ];
+  const safe = redactSettingsForBackup(source);
+
+  // Key 必须被清空
+  assert.equal(safe[0].deepseekApiKey, '');
+  // 其它设置项要原样保留，否则备份恢复出来设置就丢了
+  assert.equal(safe[0].fontSizeScale, 1.12);
+  assert.equal(safe[0].targetExamDate, '2026-12-20');
+  // 不能就地改原对象：原数组还在被 UI 状态引用
+  assert.equal(source[0].deepseekApiKey, 'sk-secret-value');
+  assert.notEqual(safe[0], source[0]);
+  // 整个序列化结果里不该出现 key 片段
+  assert.equal(JSON.stringify(safe).includes('sk-secret'), false);
+});
+
+test('backup: restoring a backup must not wipe the key already on this device', () => {
+  const fromBackup = [{ id: 'singleton', deepseekApiKey: '', fontSizeScale: 1.12 }];
+  const merged = mergeSettingsKeepingLocalKey(fromBackup, 'sk-local-device');
+
+  // 本机 Key 补回来，设置项仍以备份为准
+  assert.equal(merged[0].deepseekApiKey, 'sk-local-device');
+  assert.equal(merged[0].fontSizeScale, 1.12);
+
+  // 老备份里若真带了 Key（旧版本导出 / 手改文件），尊重它，别覆盖
+  const legacy = mergeSettingsKeepingLocalKey([{ id: 'singleton', deepseekApiKey: 'sk-from-old-backup' }], 'sk-local-device');
+  assert.equal(legacy[0].deepseekApiKey, 'sk-from-old-backup');
+
+  // 本机本来也没填，就保持为空，不能变成 undefined
+  const empty = mergeSettingsKeepingLocalKey([{ id: 'singleton', deepseekApiKey: '' }], '');
+  assert.equal(empty[0].deepseekApiKey, '');
+});
+
+test('builtin key: fills empty devices but never overwrites a hand-typed key', () => {
+  const A = 'sk-builtin-v1';
+  const C = 'sk-builtin-v2';
+
+  // iPad 首次打开：库里没值 → 补内置
+  assert.equal(shouldApplyBuiltinKey({ deepseekApiKey: '' }, A), true);
+  assert.equal(shouldApplyBuiltinKey({}, A), true);
+
+  // 已经是当前内置 → 不做无谓写库
+  assert.equal(shouldApplyBuiltinKey({ deepseekApiKey: A, builtinKeyApplied: A }, A), false);
+
+  // 内置换了新 Key，设备上还是旧内置值 → 自动跟到新值
+  assert.equal(shouldApplyBuiltinKey({ deepseekApiKey: A, builtinKeyApplied: A }, C), true);
+
+  // 用户自己手填了别的 Key → 尊重用户，内置不许覆盖
+  assert.equal(shouldApplyBuiltinKey({ deepseekApiKey: 'sk-my-own', builtinKeyApplied: A }, C), false);
+
+  // 内置常量被清空（准备放公网）→ 一律不动
+  assert.equal(shouldApplyBuiltinKey({ deepseekApiKey: '' }, ''), false);
+});
+
+test('exam target: legacy default date migrates, a hand-set date does not', () => {
+  // 旧默认值 —— 说明用户从没配过，应该升级到新的目标
+  for (const legacy of LEGACY_EXAM_DATES) {
+    const s = { targetExamDate: legacy, targetExamName: '2027 考研英语初试' };
+    assert.equal(migrateLegacyExamTarget(s), true);
+    assert.equal(s.targetExamDate, EXAM_TARGET.date);
+    assert.equal(s.targetExamName, EXAM_TARGET.name);
+  }
+
+  // 从未设置 —— 补上
+  const empty = { targetExamDate: undefined, targetExamName: undefined };
+  assert.equal(migrateLegacyExamTarget(empty), true);
+  assert.equal(empty.targetExamDate, EXAM_TARGET.date);
+
+  // 用户自己设过别的日期 —— 一个字都不许动
+  const custom = { targetExamDate: '2028-06-15', targetExamName: '我的二战日' };
+  assert.equal(migrateLegacyExamTarget(custom), false);
+  assert.equal(custom.targetExamDate, '2028-06-15');
+  assert.equal(custom.targetExamName, '我的二战日');
+
+  // 已经是最新值 —— 幂等，不能反复写库
+  const fresh = { targetExamDate: EXAM_TARGET.date, targetExamName: EXAM_TARGET.name };
+  assert.equal(migrateLegacyExamTarget(fresh), false);
+});
+
+test('question types: all 14 types provide complete signals, tactic, trap, and mantra', () => {
+  assert.equal(QUESTION_TYPE_ORDER.length, 14);
+  for (const id of QUESTION_TYPE_ORDER) {
+    const meta = QUESTION_TYPE_META[id];
+    assert.ok(meta, `missing meta for ${id}`);
+    assert.ok(meta.signals.length > 0, `empty signals for ${id}`);
+    assert.ok(meta.tactic.length > 0, `empty tactic for ${id}`);
+    assert.ok(meta.trap.trim().length > 0, `empty trap for ${id}`);
+    assert.ok(meta.mantra.trim().length > 0, `empty mantra for ${id}`);
+  }
+});
+
+test('grammar notes: 14 builtin topics map common AI clause roles accurately', () => {
+  assert.equal(BUILTIN_GRAMMAR_TOPICS.length, 14);
+  assert.equal(resolveGrammarTopic('让步状语从句')?.id, 'adverbial_clause');
+  assert.equal(resolveGrammarTopic('过去分词作后置定语')?.id, 'non_finite');
+  assert.equal(resolveGrammarTopic('非限制性定语从句')?.id, 'attributive_clause');
+  assert.equal(resolveGrammarTopic('同位语从句')?.id, 'noun_clause');
+  assert.equal(resolveGrammarTopic('双逗号插入语')?.id, 'parenthesis_split');
+  assert.equal(resolveGrammarTopic('部分倒装句')?.id, 'inversion');
+  assert.equal(resolveGrammarTopic('独立主格结构')?.id, 'absolute_construction');
+  assert.equal(resolveGrammarTopic('形式主语')?.id, 'dummy_it');
+  assert.equal(resolveGrammarTopic('核心主干'), null);
+
+  const tags = findMatchingGrammarTopics(
+    '包含非限制性定语从句、过去分词后置定语和双破折号插入语'
+  ).map((t) => t.shortTag);
+  assert.ok(tags.includes('定语从句'));
+  assert.ok(tags.includes('非谓语/分词'));
+  assert.ok(tags.includes('插入/分隔'));
 });

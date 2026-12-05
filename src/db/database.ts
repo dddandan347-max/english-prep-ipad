@@ -1,5 +1,10 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { ExamPaper, ExamAttempt, QuestionTypeOverride } from '@/types/exam';
+import type {
+  ExamPaper,
+  ExamAttempt,
+  QuestionTypeOverride,
+  QuestionTypeNote,
+} from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
 import type {
   ContextAiWordAnalysis,
@@ -10,6 +15,7 @@ import type {
   PassageLogicSkeleton,
   WordNote,
   WordOccurrence,
+  GrammarNoteRecord,
 } from '@/types/vocab';
 import type { AnkiQueueItem, AppSettings } from '@/types/anki';
 import { mergeSettingsKeepingLocalKey, redactSettingsForBackup } from '@/services/backupRedaction';
@@ -42,6 +48,8 @@ class EngPrepDatabase extends Dexie {
   wordNotes!: EntityTable<WordNote, 'lemma'>;
   wordOccurrences!: EntityTable<WordOccurrence, 'id'>;
   questionTypeOverrides!: EntityTable<QuestionTypeOverride, 'questionId'>;
+  questionTypeNotes!: EntityTable<QuestionTypeNote, 'typeId'>;
+  grammarNotes!: EntityTable<GrammarNoteRecord, 'id'>;
 
   constructor() {
     super('EngPrepProDB_v1');
@@ -142,6 +150,26 @@ class EngPrepDatabase extends Dexie {
       wordNotes: 'lemma, updatedAt',
       wordOccurrences: 'id, lemma, paperId, sectionId, createdAt',
       questionTypeOverrides: 'questionId, type, updatedAt',
+    });
+    // v7 · 题型个人笔记 + 语法个人笔记（含自定义语法条目）
+    this.version(7).stores({
+      customPapers: 'id, category, year',
+      attempts: 'id, paperId, sectionId, round, status, startedAt',
+      inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+      aiWordCache: 'cacheKey, lemma, createdAt',
+      sentenceXrayCache: 'cacheKey, createdAt',
+      ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+      settings: 'id',
+      cachedAudios: 'sectionId, cachedAt',
+      intensiveCache: 'sectionId, updatedAt',
+      sentenceMastery: 'id, sectionId, status',
+      synonymCache: 'questionId, sectionId, createdAt',
+      structureCache: 'sectionId, createdAt',
+      wordNotes: 'lemma, updatedAt',
+      wordOccurrences: 'id, lemma, paperId, sectionId, createdAt',
+      questionTypeOverrides: 'questionId, type, updatedAt',
+      questionTypeNotes: 'typeId, updatedAt',
+      grammarNotes: 'id, isCustom, updatedAt',
     });
   }
 }
@@ -324,6 +352,8 @@ export async function exportFullBackupJson(): Promise<string> {
     wordNotes,
     wordOccurrences,
     questionTypeOverrides,
+    questionTypeNotes,
+    grammarNotes,
   ] = await Promise.all([
     db.customPapers.toArray(),
     db.attempts.toArray(),
@@ -339,6 +369,8 @@ export async function exportFullBackupJson(): Promise<string> {
     db.wordNotes.toArray(),
     db.wordOccurrences.toArray(),
     db.questionTypeOverrides.toArray(),
+    db.questionTypeNotes.toArray(),
+    db.grammarNotes.toArray(),
   ]);
 
   // 密钥不进备份：API Key 是「设备凭证」，不是「学习资产」。
@@ -366,6 +398,8 @@ export async function exportFullBackupJson(): Promise<string> {
         wordNotes,
         wordOccurrences,
         questionTypeOverrides,
+        questionTypeNotes,
+        grammarNotes,
       },
     },
     null,
@@ -412,6 +446,8 @@ export async function importFullBackupJson(
       db.wordNotes,
       db.wordOccurrences,
       db.questionTypeOverrides,
+      db.questionTypeNotes,
+      db.grammarNotes,
     ],
     async () => {
       if (mode === 'overwrite') {
@@ -429,6 +465,8 @@ export async function importFullBackupJson(
           db.wordNotes.clear(),
           db.wordOccurrences.clear(),
           db.questionTypeOverrides.clear(),
+          db.questionTypeNotes.clear(),
+          db.grammarNotes.clear(),
         ]);
       }
       if (Array.isArray(d.customPapers)) await db.customPapers.bulkPut(d.customPapers);
@@ -448,6 +486,10 @@ export async function importFullBackupJson(
       if (Array.isArray(d.wordOccurrences)) await db.wordOccurrences.bulkPut(d.wordOccurrences);
       if (Array.isArray(d.questionTypeOverrides))
         await db.questionTypeOverrides.bulkPut(d.questionTypeOverrides);
+      if (Array.isArray(d.questionTypeNotes))
+        await db.questionTypeNotes.bulkPut(d.questionTypeNotes);
+      if (Array.isArray(d.grammarNotes))
+        await db.grammarNotes.bulkPut(d.grammarNotes);
     }
   );
 

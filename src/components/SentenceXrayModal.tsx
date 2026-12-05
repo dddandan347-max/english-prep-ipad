@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from 'react';
-import { Microscope, X, BookmarkPlus, ExternalLink, Check, RefreshCw } from 'lucide-react';
+import { Microscope, X, BookmarkPlus, ExternalLink, Check, RefreshCw, BookMarked } from 'lucide-react';
 import { analyzeSentenceXray } from '@/services/deepseekService';
 import { exportSingleCardApkg, sendSingleCardViaAnkiUrlScheme } from '@/services/ankiService';
+import { findMatchingGrammarTopics } from '@/services/grammarNotes';
 import { db, getAppSettings } from '@/db/database';
+import { GrammarNoteModal } from './GrammarNoteModal';
 import type { SentenceXrayAnalysis } from '@/types/vocab';
 import type { AnkiQueueItem } from '@/types/anki';
 
 interface SentenceXrayModalProps {
   sentence: string;
   sourceLabel: string;
+  sectionId?: string;
   onClose: () => void;
 }
 
@@ -23,25 +26,27 @@ const ROLE_COLOR_CLASSES: Record<string, string> = {
 export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
   sentence,
   sourceLabel,
+  sectionId,
   onClose,
 }) => {
   const [data, setData] = useState<SentenceXrayAnalysis | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [addedBasket, setAddedBasket] = useState<boolean>(false);
+  const [activeGrammarRole, setActiveGrammarRole] = useState<string | null>(null);
 
   const load = React.useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await analyzeSentenceXray(sentence, sourceLabel);
+      const res = await analyzeSentenceXray(sentence, sourceLabel, sectionId);
       setData(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : '长难句拆解请求失败');
     } finally {
       setLoading(false);
     }
-  }, [sentence, sourceLabel]);
+  }, [sentence, sourceLabel, sectionId]);
 
   useEffect(() => {
     void load();
@@ -75,6 +80,12 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
     };
   };
 
+  const matchedGrammarTopics = data
+    ? findMatchingGrammarTopics(
+        `${(data.clauses || []).map((c) => `${c.role} ${c.explanation}`).join(' ')}`
+      )
+    : [];
+
   return (
     <div
       onClick={onClose}
@@ -87,7 +98,7 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
         <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Microscope className="h-5 w-5 text-indigo-600" />
-            <h3 className="text-lg font-bold">长难句 X 光主干与从句解剖</h3>
+            <h3 className="text-lg font-bold">长难句拆解 · 主干与语法</h3>
             <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300">
               {sourceLabel}
             </span>
@@ -125,6 +136,25 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
           ) : (
             data && (
               <>
+                {matchedGrammarTopics.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--text-secondary)]">
+                      <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
+                      本句涉及语法（点开看笔记）：
+                    </span>
+                    {matchedGrammarTopics.map((g) => (
+                      <button
+                        key={g.id}
+                        type="button"
+                        onClick={() => setActiveGrammarRole(g.id)}
+                        className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700 underline decoration-indigo-400/50 decoration-dotted underline-offset-2 hover:bg-indigo-500/25 dark:text-indigo-300"
+                      >
+                        #{g.shortTag}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5">
                   <div className="text-xs font-bold text-blue-700 uppercase dark:text-blue-300">
                     🎯 句子核心主干 (Main Trunk)
@@ -134,7 +164,7 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
 
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-[var(--text-secondary)] uppercase">
-                    🧩 语法层级色块拆解
+                    🧩 语法层级色块拆解（点成分标签看语法笔记）
                   </div>
                   <div className="space-y-2">
                     {data.clauses.map((c, idx) => {
@@ -142,9 +172,14 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
                       return (
                         <div key={idx} className={`rounded-xl border-l-4 p-3 ${cls}`}>
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="rounded bg-black/10 px-2 py-0.5 text-xs font-bold">
+                            <button
+                              type="button"
+                              title={`点击查看「${c.role}」语法笔记`}
+                              onClick={() => setActiveGrammarRole(c.role)}
+                              className="rounded bg-white/75 px-2 py-0.5 text-xs font-bold text-stone-900 underline decoration-indigo-500/60 decoration-dotted underline-offset-2 shadow-2xs hover:bg-white dark:bg-black/35 dark:text-stone-100"
+                            >
                               {c.role}
-                            </span>
+                            </button>
                             <span className="font-semibold">{c.segment}</span>
                           </div>
                           <div className="mt-1 text-xs opacity-85">{c.explanation}</div>
@@ -236,6 +271,14 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
           </div>
         )}
       </div>
+
+      {activeGrammarRole && (
+        <GrammarNoteModal
+          topicIdOrRole={activeGrammarRole}
+          contextSentence={sentence}
+          onClose={() => setActiveGrammarRole(null)}
+        />
+      )}
     </div>
   );
 };

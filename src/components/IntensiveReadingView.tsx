@@ -33,7 +33,9 @@ import {
 } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
+import { findMatchingGrammarTopics } from '@/services/grammarNotes';
 import {
+  analyzeSentenceXray,
   generateParagraphIntensiveNotes,
   generateFullPassageDeepBreakdown,
   generatePassageLogicSkeleton,
@@ -52,6 +54,7 @@ import {
   type ActiveInkConfig,
   type InkHistoryAction,
 } from './InkAnchorOverlay';
+import { GrammarNoteModal } from './GrammarNoteModal';
 import type { ExamCategory, ExamSection } from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
 import type {
@@ -79,7 +82,6 @@ interface IntensiveReadingViewProps {
     sentence: string;
     paraIndex: number;
   }) => void;
-  onRequestSentenceXray: (sentence: string) => void;
   onToast: (msg: string) => void;
 }
 
@@ -105,20 +107,10 @@ const LOGIC_ROLE_STYLE: Record<string, string> = {
   抛出现象: 'bg-stone-500/15 text-stone-700 dark:text-stone-300',
 };
 
-const GRAMMAR_PATTERNS: { tag: string; re: RegExp }[] = [
-  { tag: '定语从句', re: /定语从句/ },
-  { tag: '状语从句', re: /状语|让步|条件|时间/ },
-  { tag: '非谓语/分词', re: /分词|非谓语|不定式|动名词/ },
-  { tag: '倒装/强调', re: /倒装|强调句/ },
-  { tag: '虚拟语气', re: /虚拟/ },
-  { tag: '插入/分隔', re: /插入|同位语|分隔|破折号/ },
-  { tag: '形式主语/宾语', re: /形式主语|形式宾语/ },
-];
-
 function extractGrammarTags(note?: IntensiveSentenceNote): string[] {
   if (!note) return [];
   const text = `${note.highlights || ''} ${(note.clauses || []).map((c) => `${c.role} ${c.explanation}`).join(' ')}`;
-  return GRAMMAR_PATTERNS.filter((g) => g.re.test(text)).map((g) => g.tag);
+  return findMatchingGrammarTopics(text).map((g) => g.shortTag);
 }
 
 export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
@@ -134,7 +126,6 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   fontSizePx,
   evidenceParaIndices,
   onTapWord,
-  onRequestSentenceXray,
   onToast,
 }) => {
   const intensiveCache = useLiveQuery(() => db.intensiveCache.get(section.id), [section.id]);
@@ -208,6 +199,12 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   const [userImitationGrades, setUserImitationGrades] = useState<
     Record<string, { score: number; comment: string; polished: string }>
   >({});
+  const [singleAnalyzeLoadingKey, setSingleAnalyzeLoadingKey] = useState<string | null>(null);
+  const [addedAnkiKeys, setAddedAnkiKeys] = useState<Record<string, boolean>>({});
+  const [activeGrammarRole, setActiveGrammarRole] = useState<{
+    role: string;
+    sentence: string;
+  } | null>(null);
 
   // Full-Passage Sequential Audio "磨耳朵" Player
   const [seqPlaying, setSeqPlaying] = useState(false);
@@ -507,6 +504,71 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
       );
     };
   }, [sectionSynonyms]);
+
+  const handleAnalyzeSingleSentence = async (sKey: string, sentence: string) => {
+    setSingleAnalyzeLoadingKey(sKey);
+    try {
+      const res = await analyzeSentenceXray(sentence, section.title, section.id);
+      const existing = await db.intensiveCache.get(section.id);
+      const prevMap = existing?.notesBySentenceKey || {};
+      const prevNote = prevMap[sKey];
+      const nextNote: IntensiveSentenceNote = {
+        sentenceKey: sKey,
+        sentence,
+        logicRole: prevNote?.logicRole || '核心句型',
+        mainTrunk: res.mainTrunk,
+        translation: res.translation,
+        highlights:
+          res.keyPhrases && res.keyPhrases.length > 0
+            ? res.keyPhrases.map((k) => `${k.phrase}（${k.meaning}）`).join(' · ')
+            : prevNote?.highlights || '',
+        clauses: res.clauses,
+      };
+      await db.intensiveCache.put({
+        sectionId: section.id,
+        notesBySentenceKey: { ...prevMap, [sKey]: nextNote },
+        updatedAt: Date.now(),
+      });
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : '单句拆解失败');
+    } finally {
+      setSingleAnalyzeLoadingKey((cur) => (cur === sKey ? null : cur));
+    }
+  };
+
+  const handleAddSingleSentenceToAnki = async (
+    sKey: string,
+    sentence: string,
+    note: IntensiveSentenceNote
+  ) => {
+    const appSettings = await getAppSettings();
+    const deckName =
+      category === 'cet6'
+        ? appSettings.ankiCet6VocabDeck
+        : appSettings.ankiKaoyanSentenceDeck;
+    const clausesHtml = (note.clauses || [])
+      .map(
+        (c) =>
+          `<div style="margin:5px 0;padding:6px 10px;border-left:3px solid #6366f1;background:rgba(99,102,241,0.08);border-radius:4px;"><b>[${c.role}]</b> ${c.segment}<br/><span style="font-size:13px;color:#6b7280;">${c.explanation}</span></div>`
+      )
+      .join('');
+    await db.ankiQueue.put({
+      id: `anki_sent_${section.id}_${sKey}_${Date.now()}`,
+      kind: 'sentence_xray',
+      deckName,
+      tags: [section.title.replace(/\s+/g, '_'), '长难句拆解'],
+      sentence,
+      mainTrunk: note.mainTrunk || '',
+      clausesHtml,
+      translation: note.translation || '',
+      keyPhrasesHtml: note.highlights || '',
+      sourceLabel: section.title,
+      exportedToAnki: false,
+      createdAt: Date.now(),
+    });
+    setAddedAnkiKeys((prev) => ({ ...prev, [sKey]: true }));
+    onToast('✅ 已将该长难句加入 Anki 制卡篮');
+  };
 
   const handleBatchAddHardSentencesToAnki = async () => {
     const hardNotes = Object.values(notesMap).filter((n) => (n.clauses?.length || 0) > 0);
@@ -1061,8 +1123,9 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                         <button
                           key={gt}
                           type="button"
-                          onClick={() => setGrammarFilter((cur) => (cur === gt ? 'all' : gt))}
-                          className="rounded-md bg-indigo-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 dark:text-indigo-300"
+                          title={`点击打开「${gt}」语法笔记`}
+                          onClick={() => setActiveGrammarRole({ role: gt, sentence })}
+                          className="rounded-md bg-indigo-500/12 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-700 underline decoration-indigo-400/50 decoration-dotted underline-offset-2 hover:bg-indigo-500/20 dark:text-indigo-300"
                         >
                           #{gt}
                         </button>
@@ -1084,14 +1147,17 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                         <span>{isCurrentlySpeaking ? '停止' : '朗读'}</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => onRequestSentenceXray(sentence)}
-                        className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/10 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
-                      >
-                        <Microscope className="h-3 w-3" />
-                        <span>X光拆句</span>
-                      </button>
+                      {!note && (
+                        <button
+                          type="button"
+                          disabled={singleAnalyzeLoadingKey === sKey}
+                          onClick={() => void handleAnalyzeSingleSentence(sKey, sentence)}
+                          className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/12 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/20 disabled:opacity-50 dark:text-indigo-300"
+                        >
+                          <Microscope className="h-3 w-3" />
+                          <span>{singleAnalyzeLoadingKey === sKey ? '拆解中…' : '拆句'}</span>
+                        </button>
+                      )}
 
                       <button
                         type="button"
@@ -1315,26 +1381,41 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                               const dimmed = trunkOnlyMode && !isMainTrunk;
                               const clSpeakKey = `${sKey}-cl-${cIdx}`;
                               return (
-                                <button
+                                <div
                                   key={cIdx}
-                                  type="button"
-                                  title="点击单独试听这一句法意群"
+                                  role="button"
+                                  tabIndex={0}
+                                  title="点击单独试听这一句法意群；点成分标签可打开语法笔记"
                                   onClick={() => toggleSpeak(clSpeakKey, cl.segment, 0.9)}
-                                  className={`w-full text-left rounded-lg border-l-4 px-2.5 py-1.5 transition-all hover:brightness-95 ${cls} ${
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' || e.key === ' ') {
+                                      e.preventDefault();
+                                      toggleSpeak(clSpeakKey, cl.segment, 0.9);
+                                    }
+                                  }}
+                                  className={`w-full cursor-pointer text-left rounded-lg border-l-4 px-2.5 py-1.5 transition-all hover:brightness-95 ${cls} ${
                                     dimmed ? 'opacity-30 blur-[0.4px] hover:opacity-100 hover:blur-0' : ''
                                   }`}
                                 >
                                   <div className="flex flex-wrap items-baseline gap-1.5">
-                                    <span className="rounded bg-white/80 px-1.5 py-0.5 text-[10px] font-bold text-stone-900 shadow-2xs dark:bg-black/40 dark:text-stone-100">
+                                    <button
+                                      type="button"
+                                      title={`点开查看「${cl.role}」语法笔记`}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        setActiveGrammarRole({ role: cl.role, sentence });
+                                      }}
+                                      className="rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-bold text-stone-900 underline decoration-indigo-500/60 decoration-dotted underline-offset-2 shadow-2xs hover:bg-indigo-50 dark:bg-black/45 dark:text-stone-100"
+                                    >
                                       {cl.role}
-                                    </span>
+                                    </button>
                                     <span className="font-semibold">{cl.segment}</span>
                                     {cl.explanation && (
                                       <span className="text-[11px] opacity-80">（{cl.explanation}）</span>
                                     )}
                                     <Volume2 className="ml-auto h-3 w-3 shrink-0 opacity-60" />
                                   </div>
-                                </button>
+                                </div>
                               );
                             })}
                           </div>
@@ -1360,11 +1441,24 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                           </button>
                         )}
 
-                        {note.highlights && (
-                          <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                            💡 精读提点：{note.highlights}
-                          </div>
-                        )}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                          {note.highlights ? (
+                            <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                              💡 精读提点：{note.highlights}
+                            </div>
+                          ) : (
+                            <span />
+                          )}
+                          <button
+                            type="button"
+                            disabled={Boolean(addedAnkiKeys[sKey])}
+                            onClick={() => void handleAddSingleSentenceToAnki(sKey, sentence, note)}
+                            className="inline-flex items-center gap-1 rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-500/20 disabled:opacity-60 dark:text-indigo-300"
+                          >
+                            <BookmarkPlus className="h-3 w-3" />
+                            <span>{addedAnkiKeys[sKey] ? '已入 Anki 篮 ✓' : '加入长难句 Anki'}</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                   )}
@@ -1376,6 +1470,14 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
           </div>
         );
       })}
+
+      {activeGrammarRole && (
+        <GrammarNoteModal
+          topicIdOrRole={activeGrammarRole.role}
+          contextSentence={activeGrammarRole.sentence}
+          onClose={() => setActiveGrammarRole(null)}
+        />
+      )}
     </div>
   );
 

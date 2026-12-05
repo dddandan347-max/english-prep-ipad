@@ -275,11 +275,40 @@ export async function analyzeWordInContext(
 
 export async function analyzeSentenceXray(
   sentence: string,
-  sourceLabel: string
+  sourceLabel: string,
+  sectionId?: string
 ): Promise<SentenceXrayAnalysis> {
-  const cacheKey = `xray::${hashString(sentence.trim())}`;
+  const normalizedSentence = sentence.trim();
+  const cacheKey = `xray::${hashString(normalizedSentence)}`;
   const cached = await db.sentenceXrayCache.get(cacheKey);
   if (cached) return cached;
+
+  // 若精读「全篇/单句拆解」里已经拆过这句，直接复用并写回 xray 缓存，零重复调 AI
+  if (sectionId) {
+    const intensive = await db.intensiveCache.get(sectionId);
+    const matched = Object.values(intensive?.notesBySentenceKey || {}).find(
+      (n) =>
+        n.sentence.trim() === normalizedSentence &&
+        (Boolean(n.mainTrunk) || (n.clauses?.length || 0) > 0)
+    );
+    if (matched) {
+      const reused: SentenceXrayAnalysis = {
+        cacheKey,
+        sentence,
+        sourceLabel,
+        mainTrunk: matched.mainTrunk || '',
+        translation: matched.translation || '',
+        literalTranslation: '',
+        clauses: Array.isArray(matched.clauses) ? matched.clauses : [],
+        keyPhrases: matched.highlights
+          ? [{ phrase: '精读提点', meaning: matched.highlights }]
+          : [],
+        createdAt: Date.now(),
+      };
+      await db.sentenceXrayCache.put(reused);
+      return reused;
+    }
+  }
 
   const prompt = `你是考研英语（一）长难句语法解剖名师。请对以下真题长难句进行“X光”级主干与从句切分，严格返回 JSON 对象：
 句子: "${sentence}"
