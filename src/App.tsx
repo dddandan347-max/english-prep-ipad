@@ -11,7 +11,6 @@ import {
   Clock,
   Play,
   CheckCircle2,
-  Sparkles,
   Search,
   History,
   Trash2,
@@ -37,10 +36,6 @@ import { WordDossierPage } from './components/WordDossierPage';
 import { StudyNotesModal } from './components/StudyNotesModal';
 import { startAutoSync } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
-import {
-  loadPrebuiltPack,
-  type PrebuiltIntensivePack,
-} from './services/prebuiltIntensiveService';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -69,7 +64,7 @@ export const App: React.FC = () => {
   const [activeCategory, setActiveCategory] = useState<ExamCategory>('kaoyan1');
   const [sectionFilter, setSectionFilter] = useState<'all' | SectionType>('all');
   const [statusFilter, setStatusFilter] = useState<
-    'all' | 'todo' | 'in_progress' | 'done' | 'intensive'
+    'all' | 'todo' | 'in_progress' | 'done'
   >('all');
   const [topicFilter, setTopicFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -80,9 +75,6 @@ export const App: React.FC = () => {
   );
   const [loadingCategory, setLoadingCategory] = useState(false);
   const [lazyPapersByCat, setLazyPapersByCat] = useState<Record<string, ExamPaper[]>>({});
-  const [prebuiltPacksByCat, setPrebuiltPacksByCat] = useState<
-    Partial<Record<ExamCategory, PrebuiltIntensivePack | null>>
-  >({});
 
   // Active open exam session
   const [activeSession, setActiveSession] = useState<{
@@ -148,23 +140,9 @@ export const App: React.FC = () => {
     });
   }, [activeCategory, lazyPapersByCat]);
 
-  useEffect(() => {
-    if (prebuiltPacksByCat[activeCategory] !== undefined) return;
-    let cancelled = false;
-    void loadPrebuiltPack(activeCategory).then((pack) => {
-      if (cancelled) return;
-      setPrebuiltPacksByCat((prev) => ({ ...prev, [activeCategory]: pack }));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [activeCategory, prebuiltPacksByCat]);
-
 
   const customPapers = useLiveQuery(() => db.customPapers.toArray(), [], []);
   const allAttempts = useLiveQuery(() => db.attempts.toArray(), [], []);
-  const allIntensiveCaches = useLiveQuery(() => db.intensiveCache.toArray(), [], []);
-  const allStructureCaches = useLiveQuery(() => db.structureCache.toArray(), [], []);
   const unexportedAnkiCount = useLiveQuery(
     async () => {
       const list = await db.ankiQueue.toArray();
@@ -182,53 +160,6 @@ export const App: React.FC = () => {
     for (const cp of customPapers || []) map.set(cp.id, cp);
     return Array.from(map.values()).sort((a, b) => b.year - a.year || (b.month || 0) - (a.month || 0));
   }, [customPapers, lazyPapersByCat, activeCategory]);
-
-  const intensiveBySectionId = useMemo(() => {
-    const map = new Map<
-      string,
-      { noteCount: number; hasSkeleton: boolean; updatedAt: number; isPrebuilt?: boolean }
-    >();
-    const prebuiltPack = prebuiltPacksByCat[activeCategory];
-    if (prebuiltPack?.sections) {
-      for (const [secId, secData] of Object.entries(prebuiltPack.sections)) {
-        const noteCount = Object.keys(secData.notesBySentenceKey || {}).length;
-        const hasSkeleton = Boolean(secData.skeleton?.paraRoles?.length);
-        if (noteCount === 0 && !hasSkeleton) continue;
-        map.set(secId, {
-          noteCount,
-          hasSkeleton,
-          updatedAt: secData.skeleton?.createdAt || 0,
-          isPrebuilt: true,
-        });
-      }
-    }
-    for (const ic of allIntensiveCaches || []) {
-      // 跳过纯听力原音转写缓存，只把真正 AI 逐句精读/AI 解码算入精读记录
-      if (ic.sectionId.startsWith('listening_full_seg::')) continue;
-      const normalizedSecId = ic.sectionId.startsWith('listening_ai::')
-        ? ic.sectionId.replace('listening_ai::', '')
-        : ic.sectionId;
-      const noteCount = Object.keys(ic.notesBySentenceKey || {}).length;
-      if (noteCount === 0) continue;
-      const prev = map.get(normalizedSecId);
-      map.set(normalizedSecId, {
-        noteCount: Math.max(prev?.noteCount || 0, noteCount),
-        hasSkeleton: Boolean(prev?.hasSkeleton),
-        updatedAt: Math.max(prev?.updatedAt || 0, ic.updatedAt || 0),
-        isPrebuilt: prev?.isPrebuilt,
-      });
-    }
-    for (const sc of allStructureCaches || []) {
-      const prev = map.get(sc.sectionId);
-      map.set(sc.sectionId, {
-        noteCount: prev?.noteCount || 0,
-        hasSkeleton: true,
-        updatedAt: Math.max(prev?.updatedAt || 0, sc.createdAt || 0),
-        isPrebuilt: prev?.isPrebuilt,
-      });
-    }
-    return map;
-  }, [prebuiltPacksByCat, activeCategory, allIntensiveCaches, allStructureCaches]);
 
   const filteredPapers = useMemo(() => {
     return allPapers.filter((p) => {
@@ -254,12 +185,9 @@ export const App: React.FC = () => {
       if (statusFilter !== 'all') {
         const paperAtts = (allAttempts || []).filter((a) => a.paperId === p.id);
         const hasSubmitted = paperAtts.some((a) => a.status === 'submitted');
-        const hasIntensive = p.sections.some((s) => intensiveBySectionId.has(s.id));
-        const hasAny = paperAtts.length > 0 || hasIntensive;
-        if (statusFilter === 'todo' && hasAny) return false;
+        if (statusFilter === 'todo' && paperAtts.length > 0) return false;
         if (statusFilter === 'in_progress' && (paperAtts.length === 0 || hasSubmitted)) return false;
         if (statusFilter === 'done' && !hasSubmitted) return false;
-        if (statusFilter === 'intensive' && !hasIntensive) return false;
       }
       if (sectionFilter !== 'all') {
         return p.sections.some((s) => s.type === sectionFilter);
@@ -274,7 +202,6 @@ export const App: React.FC = () => {
     topicFilter,
     statusFilter,
     allAttempts,
-    intensiveBySectionId,
   ]);
 
   // #91 Countdown & today study minutes calculation
@@ -582,7 +509,7 @@ export const App: React.FC = () => {
                 value={statusFilter}
                 onChange={(e) =>
                   setStatusFilter(
-                    e.target.value as 'all' | 'todo' | 'in_progress' | 'done' | 'intensive'
+                    e.target.value as 'all' | 'todo' | 'in_progress' | 'done'
                   )
                 }
                 className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold focus:outline-none"
@@ -591,7 +518,6 @@ export const App: React.FC = () => {
                 <option value="todo">待刷</option>
                 <option value="in_progress">进行中</option>
                 <option value="done">已交卷</option>
-                <option value="intensive">✨ 已 AI 精读</option>
               </select>
             </div>
           </div>
@@ -648,9 +574,6 @@ export const App: React.FC = () => {
               {filteredPapers.map((paper) => {
                 const fullStatus = attemptsByKey.get(`${paper.id}::full`);
                 const paperAttempts = attemptsByPaperId.get(paper.id) || [];
-                const paperIntensiveCount = paper.sections.filter((s) =>
-                  intensiveBySectionId.has(s.id)
-                ).length;
                 const visibleSecs =
                   sectionFilter === 'all'
                     ? paper.sections
@@ -681,11 +604,6 @@ export const App: React.FC = () => {
                                 · 整卷已开启至第{fullStatus.rounds}刷
                               </span>
                             )}
-                            {paperIntensiveCount > 0 && (
-                              <span className="font-semibold text-indigo-600 dark:text-indigo-300">
-                                · ✨ 已 AI 精读 {paperIntensiveCount} 篇
-                              </span>
-                            )}
                           </p>
                         </div>
 
@@ -707,14 +625,14 @@ export const App: React.FC = () => {
                             </button>
                           )}
 
-                          {(paperAttempts.length > 0 || paperIntensiveCount > 0) && (
+                          {paperAttempts.length > 0 && (
                             <button
                               type="button"
                               onClick={() => setHistoryPaperId(paper.id)}
                               className="inline-flex shrink-0 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-2 text-xs font-semibold hover:border-blue-500 active:scale-95"
                             >
                               <History className="h-3.5 w-3.5" />
-                              <span>记录({paperAttempts.length + paperIntensiveCount})</span>
+                              <span>记录({paperAttempts.length})</span>
                             </button>
                           )}
 
@@ -737,7 +655,6 @@ export const App: React.FC = () => {
                         <div className="flex flex-wrap gap-2">
                           {visibleSecs.map((sec) => {
                             const secStat = attemptsByKey.get(`${paper.id}::${sec.id}`);
-                            const secIntensive = intensiveBySectionId.get(sec.id);
                             const sourceAtt = secStat?.latestSubmitted || fullStatus?.latestSubmitted;
                             const objQs = sec.questions.filter((q) => Boolean(q.options?.length || sec.wordBank?.length));
                             const secAcc =
@@ -758,8 +675,6 @@ export const App: React.FC = () => {
                                 className={`inline-flex items-center overflow-hidden rounded-xl border text-xs font-semibold transition-all ${
                                   secStat?.submitted || fullStatus?.submitted
                                     ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300'
-                                    : secIntensive
-                                    ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-800 dark:text-indigo-200'
                                     : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-blue-500'
                                 }`}
                               >
@@ -810,24 +725,6 @@ export const App: React.FC = () => {
                                     className="border-l border-emerald-500/30 bg-emerald-600/12 px-2.5 py-1.5 text-[11px] font-bold text-emerald-800 hover:bg-emerald-600/25 dark:text-emerald-200"
                                   >
                                     📖 复习版
-                                  </button>
-                                )}
-
-                                {secIntensive && (
-                                  <button
-                                    type="button"
-                                    title="直接打开已保存的 AI 精读记录"
-                                    onClick={() =>
-                                      setActiveSession({
-                                        paperId: paper.id,
-                                        sectionId: sec.id,
-                                        attemptId: secStat?.latestSubmitted?.id,
-                                        viewMode: 'intensive',
-                                      })
-                                    }
-                                    className="border-l border-indigo-500/30 bg-indigo-500/12 px-2.5 py-1.5 text-[11px] font-bold text-indigo-800 hover:bg-indigo-500/25 dark:text-indigo-200"
-                                  >
-                                    ✨ 精读{secIntensive.noteCount > 0 ? `(${secIntensive.noteCount})` : ''}
                                   </button>
                                 )}
                               </div>
@@ -890,11 +787,6 @@ export const App: React.FC = () => {
         const targetPaper = allPapers.find((p) => p.id === historyPaperId);
         if (!targetPaper) return null;
         const list = attemptsByPaperId.get(targetPaper.id) || [];
-        const intensiveSecs = targetPaper.sections
-          .map((sec) => ({ sec, info: intensiveBySectionId.get(sec.id) }))
-          .filter((item): item is { sec: ExamPaper['sections'][number]; info: NonNullable<typeof item.info> } =>
-            Boolean(item.info)
-          );
         return (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
             <div className="flex max-h-[82vh] w-full max-w-2xl flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl">
@@ -933,79 +825,11 @@ export const App: React.FC = () => {
               </div>
 
               <div className="ipad-scroll flex-1 space-y-2.5 p-4">
-                {intensiveSecs.length > 0 && (
-                  <div className="space-y-2 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] p-3">
-                    <div className="text-xs font-extrabold text-indigo-800 dark:text-indigo-200">
-                      ✨ 已保存的 AI 精读记录（{intensiveSecs.length} 篇，已接入自动同步）
-                    </div>
-                    <div className="space-y-1.5">
-                      {intensiveSecs.map(({ sec, info }) => {
-                        const secLatestSub = attemptsByKey.get(`${targetPaper.id}::${sec.id}`)?.latestSubmitted;
-                        const timeStr = info.updatedAt
-                          ? new Date(info.updatedAt).toLocaleString('zh-CN', {
-                              month: '2-digit',
-                              day: '2-digit',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : '';
-                        return (
-                          <div
-                            key={sec.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-500/20 bg-[var(--bg-panel)] px-3 py-2 text-xs"
-                          >
-                            <div className="space-y-0.5">
-                              <div className="flex flex-wrap items-center gap-1.5 font-bold">
-                                <span>{sec.title}</span>
-                                {info.isPrebuilt && (
-                                  <span className="rounded bg-amber-500/15 px-1.5 py-0.5 text-[10px] text-amber-800 dark:text-amber-300">
-                                    ⚡ 离线预置
-                                  </span>
-                                )}
-                                {info.noteCount > 0 && (
-                                  <span className="rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] text-indigo-700 dark:text-indigo-300">
-                                    已拆 {info.noteCount} 句
-                                  </span>
-                                )}
-                                {info.hasSkeleton && (
-                                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-700 dark:text-emerald-300">
-                                    逻辑骨架 ✓
-                                  </span>
-                                )}
-                              </div>
-                              {timeStr && (
-                                <div className="text-[11px] text-[var(--text-secondary)]">
-                                  最近精读：{timeStr}
-                                </div>
-                              )}
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setHistoryPaperId(null);
-                                setActiveSession({
-                                  paperId: targetPaper.id,
-                                  sectionId: sec.id,
-                                  attemptId: secLatestSub?.id,
-                                  viewMode: 'intensive',
-                                });
-                              }}
-                              className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white"
-                            >
-                              打开精读
-                            </button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
-
-                {list.length === 0 && intensiveSecs.length === 0 ? (
+                {list.length === 0 ? (
                   <p className="py-6 text-center text-xs text-[var(--text-secondary)]">
-                    本卷暂无刷题或精读记录
+                    本卷暂无刷题记录
                   </p>
-                ) : list.length === 0 ? null : (
+                ) : (
                   list.map((att) => {
                     const sec = att.sectionId
                       ? targetPaper.sections.find((s) => s.id === att.sectionId)

@@ -675,30 +675,34 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     }
   };
 
+  const allSentencesHaveNotes =
+    flatSentences.length > 0 &&
+    flatSentences.every((item) => {
+      const n = notesMap[item.key];
+      return Boolean(n && n.clauses && n.clauses.length > 0);
+    });
+
   const contentBody = (
     <div className="space-y-3.5">
       {/* Calm Two-Tier Studio Header */}
       <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
-            {prebuiltSection && Object.keys(prebuiltSection.notesBySentenceKey || {}).length > 0 && (
-              <span className="rounded-lg bg-indigo-500/12 px-2 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                ⚡ 已预置离线精读
-              </span>
+            {(!allSentencesHaveNotes || failedParas.length > 0 || generatingPara === 'all') && (
+              <button
+                type="button"
+                disabled={generatingPara !== null}
+                onClick={() => void handleGenerateAll()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-65"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {generatingPara === 'all'
+                    ? `${genProgress || '精拆中…'} (${genPct}%)`
+                    : 'AI 精拆全篇'}
+                </span>
+              </button>
             )}
-            <button
-              type="button"
-              disabled={generatingPara !== null}
-              onClick={() => void handleGenerateAll()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1 text-xs font-bold text-white hover:bg-indigo-700 disabled:opacity-65"
-            >
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>
-                {generatingPara === 'all'
-                  ? `${genProgress || '精拆中…'} (${genPct}%)`
-                  : 'AI 精拆全篇'}
-              </span>
-            </button>
 
             {generatingPara === 'all' && (
               <button
@@ -710,15 +714,17 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={skeletonLoading}
-              onClick={() => void handleGenerateSkeleton()}
-              className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-blue-500/10 disabled:opacity-55"
-            >
-              <Compass className="h-3.5 w-3.5 text-blue-600" />
-              <span>{skeletonLoading ? '提炼中…' : '逻辑骨架'}</span>
-            </button>
+            {!activeSkeleton && (
+              <button
+                type="button"
+                disabled={skeletonLoading}
+                onClick={() => void handleGenerateSkeleton()}
+                className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold text-[var(--text-primary)] hover:bg-blue-500/10 disabled:opacity-55"
+              >
+                <Compass className="h-3.5 w-3.5 text-blue-600" />
+                <span>{skeletonLoading ? '提炼中…' : '逻辑骨架'}</span>
+              </button>
+            )}
 
             <button
               type="button"
