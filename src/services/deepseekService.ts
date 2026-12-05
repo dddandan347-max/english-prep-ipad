@@ -9,6 +9,7 @@ import type {
   SentenceImitationResult,
 } from '@/types/vocab';
 import type { ExamCategory, ExamPaper, QuestionItem, SubjectiveFeedback } from '@/types/exam';
+import { findPrebuiltSentenceXray } from './prebuiltIntensiveService';
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -276,7 +277,8 @@ export async function analyzeWordInContext(
 export async function analyzeSentenceXray(
   sentence: string,
   sourceLabel: string,
-  sectionId?: string
+  sectionId?: string,
+  category?: ExamCategory
 ): Promise<SentenceXrayAnalysis> {
   const normalizedSentence = sentence.trim();
   const cacheKey = `xray::${hashString(normalizedSentence)}`;
@@ -307,6 +309,19 @@ export async function analyzeSentenceXray(
       };
       await db.sentenceXrayCache.put(reused);
       return reused;
+    }
+
+    if (category) {
+      const prebuilt = await findPrebuiltSentenceXray(
+        category,
+        sectionId,
+        sentence,
+        sourceLabel
+      );
+      if (prebuilt) {
+        await db.sentenceXrayCache.put(prebuilt);
+        return prebuilt;
+      }
     }
   }
 

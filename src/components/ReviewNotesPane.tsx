@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   CheckCircle2,
@@ -19,6 +19,10 @@ import type { InkStroke } from '@/types/ink';
 import type { SynonymPairExtraction } from '@/types/vocab';
 import { renderStrokePath } from './InkAnchorOverlay';
 import { shareOrDownloadFile } from '@/services/fileShare';
+import {
+  loadPrebuiltSection,
+  type PrebuiltSectionData,
+} from '@/services/prebuiltIntensiveService';
 
 const THUMB_W = 600;
 const THUMB_H = 840;
@@ -84,6 +88,16 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
     () => db.intensiveCache.get(section.id),
     [section.id]
   );
+  const [prebuiltSec, setPrebuiltSec] = useState<PrebuiltSectionData | null>(null);
+  useEffect(() => {
+    let alive = true;
+    void loadPrebuiltSection(paper.category, section.id).then((sec) => {
+      if (alive) setPrebuiltSec(sec);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [paper.category, section.id]);
 
   const passageStrokes = useMemo(
     () => strokes.filter((s) => s.anchorId === 'passage-sheet'),
@@ -172,13 +186,15 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
     };
   }, [allAttempts, attempt, section]);
 
-  const notesList = useMemo(
-    () =>
-      Object.values(intensiveCache?.notesBySentenceKey || {}).sort((a, b) =>
-        a.sentenceKey.localeCompare(b.sentenceKey, undefined, { numeric: true })
-      ),
-    [intensiveCache]
-  );
+  const notesList = useMemo(() => {
+    const merged = {
+      ...(prebuiltSec?.notesBySentenceKey || {}),
+      ...(intensiveCache?.notesBySentenceKey || {}),
+    };
+    return Object.values(merged).sort((a, b) =>
+      a.sentenceKey.localeCompare(b.sentenceKey, undefined, { numeric: true })
+    );
+  }, [prebuiltSec?.notesBySentenceKey, intensiveCache?.notesBySentenceKey]);
 
   const syntaxHardNotes = useMemo(
     () => notesList.filter((n) => n.clauses && n.clauses.length > 0),

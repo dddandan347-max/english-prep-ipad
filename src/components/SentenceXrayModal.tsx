@@ -5,6 +5,8 @@ import { exportSingleCardApkg, sendSingleCardViaAnkiUrlScheme } from '@/services
 import { findMatchingGrammarTopics } from '@/services/grammarNotes';
 import { db, getAppSettings } from '@/db/database';
 import { GrammarNoteModal } from './GrammarNoteModal';
+import { SentenceStructureDiagram } from './SentenceStructureDiagram';
+import type { ExamCategory } from '@/types/exam';
 import type { SentenceXrayAnalysis } from '@/types/vocab';
 import type { AnkiQueueItem } from '@/types/anki';
 
@@ -12,6 +14,7 @@ interface SentenceXrayModalProps {
   sentence: string;
   sourceLabel: string;
   sectionId?: string;
+  category?: ExamCategory;
   onClose: () => void;
 }
 
@@ -27,6 +30,7 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
   sentence,
   sourceLabel,
   sectionId,
+  category,
   onClose,
 }) => {
   const [data, setData] = useState<SentenceXrayAnalysis | null>(null);
@@ -39,14 +43,14 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
     setLoading(true);
     setError(null);
     try {
-      const res = await analyzeSentenceXray(sentence, sourceLabel, sectionId);
+      const res = await analyzeSentenceXray(sentence, sourceLabel, sectionId, category);
       setData(res);
     } catch (err) {
       setError(err instanceof Error ? err.message : '长难句拆解请求失败');
     } finally {
       setLoading(false);
     }
-  }, [sentence, sourceLabel, sectionId]);
+  }, [sentence, sourceLabel, sectionId, category]);
 
   useEffect(() => {
     void load();
@@ -155,38 +159,12 @@ export const SentenceXrayModal: React.FC<SentenceXrayModalProps> = ({
                   </div>
                 )}
 
-                <div className="rounded-xl border border-blue-500/30 bg-blue-500/10 p-3.5">
-                  <div className="text-xs font-bold text-blue-700 uppercase dark:text-blue-300">
-                    🎯 句子核心主干 (Main Trunk)
-                  </div>
-                  <div className="mt-1 text-base font-bold">{data.mainTrunk}</div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-[var(--text-secondary)] uppercase">
-                    🧩 语法层级色块拆解（点成分标签看语法笔记）
-                  </div>
-                  <div className="space-y-2">
-                    {data.clauses.map((c, idx) => {
-                      const cls = ROLE_COLOR_CLASSES[c.color] || ROLE_COLOR_CLASSES.blue;
-                      return (
-                        <div key={idx} className={`rounded-xl border-l-4 p-3 ${cls}`}>
-                          <div className="flex flex-wrap items-center gap-2">
-                            <button
-                              type="button"
-                              title={`点击查看「${c.role}」语法笔记`}
-                              onClick={() => setActiveGrammarRole(c.role)}
-                              className="rounded bg-white/75 px-2 py-0.5 text-xs font-bold text-stone-900 underline decoration-indigo-500/60 decoration-dotted underline-offset-2 shadow-2xs hover:bg-white dark:bg-black/35 dark:text-stone-100"
-                            >
-                              {c.role}
-                            </button>
-                            <span className="font-semibold">{c.segment}</span>
-                          </div>
-                          <div className="mt-1 text-xs opacity-85">{c.explanation}</div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5">
+                  <SentenceStructureDiagram
+                    mainTrunk={data.mainTrunk}
+                    clauses={data.clauses || []}
+                    onClickRole={(role) => setActiveGrammarRole(role)}
+                  />
                 </div>
 
                 <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 space-y-1.5">

@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -27,6 +29,9 @@ import {
 } from '../src/services/backupRedaction.ts';
 import { shouldApplyBuiltinKey } from '../src/config/builtinApiKey.ts';
 import { migrateLegacyExamTarget, EXAM_TARGET, LEGACY_EXAM_DATES } from '../src/config/examTarget.ts';
+import { splitClausesForDiagram } from '../src/components/SentenceStructureDiagram.tsx';
+import { KAOYAN1_PAPERS } from '../src/data/papers/kaoyan1.ts';
+import { CET6_PAPERS } from '../src/data/papers/cet6.ts';
 
 test('lemmatizer cleans punctuation and restores common inflections', () => {
   assert.equal(cleanWordToken('“running,”'), 'running');
@@ -330,4 +335,98 @@ test('grammar notes: 30 builtin topics across 6 categories provide complete sect
   assert.ok(tags.includes('定语从句'));
   assert.ok(tags.includes('分词/动名词'));
   assert.ok(tags.includes('插入/分隔'));
+});
+
+test('splitClausesForDiagram separates trunks from modifier branches while preserving original indices', () => {
+  const sample = [
+    { segment: 'Although policy shifted,', role: '让步状语从句', color: 'emerald', explanation: '背景让步' },
+    { segment: 'the central bank', role: '主干主语', color: 'blue', explanation: '句子主语' },
+    { segment: 'which faced inflation', role: '非限制性定语从句', color: 'amber', explanation: '修饰主语' },
+    { segment: 'raised rates', role: '核心主干', color: 'amber', explanation: '颜色误标但角色为主干' },
+    { segment: 'to cool demand', role: '不定式目的状语', color: 'purple', explanation: '表目的' },
+    { segment: '— a rare move —', role: '插入语', color: 'rose', explanation: '补充评价' },
+    { segment: 'what mattered most', role: '主语从句', color: 'amber', explanation: '不以主干开头' },
+  ];
+
+  const { trunks, branches } = splitClausesForDiagram(sample);
+  assert.deepEqual(
+    trunks.map((t) => [t.origIdx, t.clause.role]),
+    [
+      [1, '主干主语'],
+      [3, '核心主干'],
+    ]
+  );
+  assert.deepEqual(
+    branches.map((b) => [b.origIdx, b.clause.role]),
+    [
+      [0, '让步状语从句'],
+      [2, '非限制性定语从句'],
+      [4, '不定式目的状语'],
+      [5, '插入语'],
+      [6, '主语从句'],
+    ]
+  );
+
+  const empty = splitClausesForDiagram([]);
+  assert.deepEqual(empty, { trunks: [], branches: [] });
+});
+
+test('prebuilt intensive packs (kaoyan1 & cet6) provide complete skeletons, sentences, and valid clause colors', () => {
+  const validColors = new Set(['blue', 'amber', 'emerald', 'purple', 'rose']);
+  const specs = [
+    {
+      category: 'kaoyan1',
+      file: path.resolve('public/intensive/kaoyan1.json'),
+      expectedSections: KAOYAN1_PAPERS.flatMap((p) => p.sections)
+        .filter((s) => ['cloze', 'reading_mcq', 'reading_match', 'translation_sentences'].includes(s.type))
+        .map((s) => s.id),
+      expectedSectionCount: 112,
+      expectedSentenceCount: 2196,
+    },
+    {
+      category: 'cet6',
+      file: path.resolve('public/intensive/cet6.json'),
+      expectedSections: CET6_PAPERS.flatMap((p) => p.sections)
+        .filter((s) => ['banked_cloze', 'reading_match', 'reading_mcq'].includes(s.type))
+        .map((s) => s.id),
+      expectedSectionCount: 92,
+      expectedSentenceCount: 2791,
+    },
+  ];
+
+  for (const spec of specs) {
+    assert.ok(fs.existsSync(spec.file), `missing pack file ${spec.file}`);
+    const pack = JSON.parse(fs.readFileSync(spec.file, 'utf8'));
+    assert.equal(pack.version, 1);
+    assert.equal(pack.category, spec.category);
+    assert.ok(String(pack.generatedAt || '').trim().length > 0);
+    assert.equal(Object.keys(pack.sections).length, spec.expectedSectionCount);
+    assert.equal(spec.expectedSections.length, spec.expectedSectionCount);
+
+    let totalNotes = 0;
+    for (const sid of spec.expectedSections) {
+      const sec = pack.sections[sid];
+      assert.ok(sec, `missing section ${sid} in ${spec.category}`);
+      assert.ok(sec.skeleton, `missing skeleton for ${sid}`);
+      assert.equal(sec.skeleton.sectionId, sid);
+      assert.ok(sec.skeleton.mainIdea?.trim(), `empty mainIdea for ${sid}`);
+      assert.ok(sec.skeleton.authorAttitude?.trim(), `empty authorAttitude for ${sid}`);
+      assert.ok(sec.skeleton.logicArc?.trim(), `empty logicArc for ${sid}`);
+      assert.ok(Array.isArray(sec.skeleton.paraRoles) && sec.skeleton.paraRoles.length > 0, `empty paraRoles for ${sid}`);
+
+      const notes = Object.values(sec.notesBySentenceKey || {});
+      assert.ok(notes.length > 0, `empty notes for ${sid}`);
+      for (const note of notes) {
+        totalNotes++;
+        assert.ok(note.sentenceKey && note.sentence?.trim(), `missing sentence text in ${sid}`);
+        assert.ok(note.mainTrunk?.trim(), `empty mainTrunk in ${sid}/${note.sentenceKey}`);
+        assert.ok(note.translation?.trim(), `empty translation in ${sid}/${note.sentenceKey}`);
+        assert.ok(Array.isArray(note.clauses) && note.clauses.length > 0, `empty clauses in ${sid}/${note.sentenceKey}`);
+        for (const cl of note.clauses) {
+          assert.ok(cl.segment && validColors.has(cl.color), `invalid clause color ${cl.color} in ${sid}/${note.sentenceKey}`);
+        }
+      }
+    }
+    assert.equal(totalNotes, spec.expectedSentenceCount, `sentence count mismatch in ${spec.category}`);
+  }
 });

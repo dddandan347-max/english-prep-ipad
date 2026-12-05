@@ -35,6 +35,10 @@ import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
 import { findMatchingGrammarTopics } from '@/services/grammarNotes';
 import {
+  loadPrebuiltSection,
+  type PrebuiltSectionData,
+} from '@/services/prebuiltIntensiveService';
+import {
   analyzeSentenceXray,
   generateParagraphIntensiveNotes,
   generateFullPassageDeepBreakdown,
@@ -55,6 +59,7 @@ import {
   type InkHistoryAction,
 } from './InkAnchorOverlay';
 import { GrammarNoteModal } from './GrammarNoteModal';
+import { SentenceStructureDiagram } from './SentenceStructureDiagram';
 import type { ExamCategory, ExamSection } from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
 import type {
@@ -130,6 +135,17 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
 }) => {
   const intensiveCache = useLiveQuery(() => db.intensiveCache.get(section.id), [section.id]);
   const structureCache = useLiveQuery(() => db.structureCache.get(section.id), [section.id]);
+  const [prebuiltSection, setPrebuiltSection] = useState<PrebuiltSectionData | null>(null);
+  useEffect(() => {
+    let alive = true;
+    setPrebuiltSection(null);
+    void loadPrebuiltSection(category, section.id).then((sec) => {
+      if (alive) setPrebuiltSection(sec);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [category, section.id]);
   const sectionSynonyms = useLiveQuery(
     () => db.synonymCache.where('sectionId').equals(section.id).toArray(),
     [section.id],
@@ -364,7 +380,14 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     stopAllSpeech();
   };
 
-  const notesMap = intensiveCache?.notesBySentenceKey || {};
+  const notesMap = useMemo(
+    () => ({
+      ...(prebuiltSection?.notesBySentenceKey || {}),
+      ...(intensiveCache?.notesBySentenceKey || {}),
+    }),
+    [prebuiltSection?.notesBySentenceKey, intensiveCache?.notesBySentenceKey]
+  );
+  const activeSkeleton = structureCache || prebuiltSection?.skeleton || null;
 
   const handleGenerateParagraph = async (pIdx: number, sentences: string[]) => {
     setGeneratingPara(pIdx);
@@ -547,7 +570,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   const handleAnalyzeSingleSentence = async (sKey: string, sentence: string) => {
     setSingleAnalyzeLoadingKey(sKey);
     try {
-      const res = await analyzeSentenceXray(sentence, section.title, section.id);
+      const res = await analyzeSentenceXray(sentence, section.title, section.id, category);
       const existing = await db.intensiveCache.get(section.id);
       const prevMap = existing?.notesBySentenceKey || {};
       const prevNote = prevMap[sKey];
@@ -658,6 +681,11 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
       <div className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
+            {prebuiltSection && Object.keys(prebuiltSection.notesBySentenceKey || {}).length > 0 && (
+              <span className="rounded-lg bg-indigo-500/12 px-2 py-1 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                ⚡ 已预置离线精读
+              </span>
+            )}
             <button
               type="button"
               disabled={generatingPara !== null}
@@ -936,7 +964,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
       )}
 
       {/* Passage Logic Skeleton Card with Paragraph Jump */}
-      {structureCache && (
+      {activeSkeleton && (
         <div className="rounded-2xl border border-blue-500/30 bg-blue-500/[0.06] p-3.5 text-xs space-y-2.5">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -967,20 +995,20 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
               <div className="rounded-xl bg-[var(--bg-panel)] p-2.5 space-y-1">
                 <div>
                   <b className="text-blue-700 dark:text-blue-300">🎯 中心主旨：</b>
-                  {structureCache.mainIdea}
+                  {activeSkeleton.mainIdea}
                 </div>
                 <div>
                   <b className="text-rose-700 dark:text-rose-300">🎭 作者态度：</b>
-                  {structureCache.authorAttitude}
+                  {activeSkeleton.authorAttitude}
                 </div>
                 <div>
                   <b className="text-emerald-700 dark:text-emerald-300">🔗 行文脉络：</b>
-                  {structureCache.logicArc}
+                  {activeSkeleton.logicArc}
                 </div>
               </div>
 
               <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                {structureCache.paraRoles.map((pr) => (
+                {activeSkeleton.paraRoles.map((pr) => (
                   <button
                     key={pr.paraIndex}
                     type="button"
@@ -1412,62 +1440,17 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                     </div>
                   )}
 
-                  {/* AI Unified Structure + Translation + Clause Click-to-Speak */}
+                  {/* AI Unified Structure Diagram + Translation + Clause Click-to-Speak */}
                   {note && (
                     <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
                       <div className="rounded-xl bg-[var(--bg-panel)] p-2.5 space-y-2">
-                        <div>
-                          <span className="font-bold text-indigo-600 dark:text-indigo-300">🎯 主干：</span>
-                          <span className="font-semibold">{note.mainTrunk}</span>
-                        </div>
-
-                        {note.clauses && note.clauses.length > 0 && (
-                          <div className="space-y-1">
-                            {note.clauses.map((cl, cIdx) => {
-                              const cls = CLAUSE_COLOR_CLASSES[cl.color] || CLAUSE_COLOR_CLASSES.blue;
-                              const isMainTrunk = cl.color === 'blue' || /主干/.test(cl.role);
-                              const dimmed = trunkOnlyMode && !isMainTrunk;
-                              const clSpeakKey = `${sKey}-cl-${cIdx}`;
-                              return (
-                                <div
-                                  key={cIdx}
-                                  role="button"
-                                  tabIndex={0}
-                                  title="点击单独试听这一句法意群；点成分标签可打开语法笔记"
-                                  onClick={() => toggleSpeak(clSpeakKey, cl.segment, 0.9)}
-                                  onKeyDown={(e) => {
-                                    if (e.key === 'Enter' || e.key === ' ') {
-                                      e.preventDefault();
-                                      toggleSpeak(clSpeakKey, cl.segment, 0.9);
-                                    }
-                                  }}
-                                  className={`w-full cursor-pointer text-left rounded-lg border-l-4 px-2.5 py-1.5 transition-all hover:brightness-95 ${cls} ${
-                                    dimmed ? 'opacity-30 blur-[0.4px] hover:opacity-100 hover:blur-0' : ''
-                                  }`}
-                                >
-                                  <div className="flex flex-wrap items-baseline gap-1.5">
-                                    <button
-                                      type="button"
-                                      title={`点开查看「${cl.role}」语法笔记`}
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        setActiveGrammarRole({ role: cl.role, sentence });
-                                      }}
-                                      className="rounded bg-white/85 px-1.5 py-0.5 text-[10px] font-bold text-stone-900 underline decoration-indigo-500/60 decoration-dotted underline-offset-2 shadow-2xs hover:bg-indigo-50 dark:bg-black/45 dark:text-stone-100"
-                                    >
-                                      {cl.role}
-                                    </button>
-                                    <span className="font-semibold">{cl.segment}</span>
-                                    {cl.explanation && (
-                                      <span className="text-[11px] opacity-80">（{cl.explanation}）</span>
-                                    )}
-                                    <Volume2 className="ml-auto h-3 w-3 shrink-0 opacity-60" />
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        )}
+                        <SentenceStructureDiagram
+                          mainTrunk={note.mainTrunk}
+                          clauses={note.clauses || []}
+                          trunkOnlyMode={trunkOnlyMode}
+                          onClickRole={(role) => setActiveGrammarRole({ role, sentence })}
+                          onSpeakSegment={(seg, idx) => toggleSpeak(`${sKey}-cl-${idx}`, seg, 0.9)}
+                        />
 
                         {isRevealed ? (
                           <div className="rounded-lg bg-emerald-500/10 px-2.5 py-2 leading-relaxed text-[var(--text-primary)]">

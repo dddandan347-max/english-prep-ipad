@@ -3181,6 +3181,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           sentence={xraySentence}
           sourceLabel={sourceLabel}
           sectionId={currentSection?.id}
+          category={paper.category}
           onClose={() => setXraySentence(null)}
         />
       )}
