@@ -30,6 +30,11 @@ export type QuestionTypeId =
 
 export type QuestionModule = 'reading' | 'cloze' | 'match' | 'translation' | 'writing';
 
+export interface QuestionTypeExtraCard {
+  title: string;
+  items: string[];
+}
+
 export interface QuestionTypeMeta {
   id: QuestionTypeId;
   /** 四字以内，做 chip 用 */
@@ -47,9 +52,45 @@ export interface QuestionTypeMeta {
   trap: string;
   /** 考场一句话核心口诀 */
   mantra: string;
+  /** 扩展速查卡（如态度词库、因果信号词、考研大小作文实战模板） */
+  extraCards?: QuestionTypeExtraCard[];
   /** chip 配色（Tailwind 类名，深浅色模式都可读） */
   tone: string;
 }
+
+/** 阅读方法论总纲（提炼自「先题后文 → 文章三层逻辑 → 选项规律」全流程心法） */
+export const READING_METHODOLOGY_OVERVIEW = {
+  title: '阅读方法论总纲 · 先题后文 × 三层逻辑 × 选项规律',
+  mantra: '只看五题干串主旨，三层逻辑定态度，细节永远服从主旨！',
+  sections: [
+    {
+      heading: '① 先题后文 · 题干内容分析',
+      items: [
+        '只看 5 道题干，坚决不看 20 个选项：避免被 15 个干扰选项提前污染判断，只保留最少、最准确的题干信息。',
+        '利用定位词顺藤摸瓜：文章行文顺序与题干顺序大致一致（优先找大写/人名/地名/数字/年份，其次抓名词/形容词）。',
+        '串联五题干推中心：命题人专在重点处出题；题干里反复出现的核心词就是文章主题词。',
+        '特例：当某题问「Which of the following is true...」题干本身无有效定位词时，可扫一眼该题 4 个选项重复出现的共同主语名词作为中心锚。',
+      ],
+    },
+    {
+      heading: '② 文章三层逻辑分析 & 标点密码',
+      items: [
+        '三层逻辑：句内（主从/正反）→ 句间（仅「相同重复=中心」与「相反转折 but/yet/however」两种关系）→ 段间（总分/分总/例证/互文呼应）。',
+        '抓态度两把钥匙：① 形容词与副词（判断感情正负 / 趋势升降 / 肯定否定）；② 情态动词后（should / must / may 常直接表作者或对象观点）。',
+        '标点四法则：双逗号之间是非主干补充；冒号 = 等号（抽象 → 具体解释）；分号 = 并列关系；引号 = 引用、反语嘲讽或语义转移（切忌按字面直译！）。',
+      ],
+    },
+    {
+      heading: '③ 选项规律 · 正解 3 特征 vs 干扰 6 大坑',
+      items: [
+        '总铁律「细节服从主旨」；两遍刷题法：第一遍实战限时直做，第二遍对照笔记与逻辑结构重审复盘。',
+        '正解 3 特征：1）同义改写（换词不换意）；2）紧贴文章中心主旨；3）语气缓和（some / may / partly 往往比绝对词更安全，但近几年也需防机械套用）。',
+        '干扰 6 大坑：1）正反混淆；2）概念偷换（一半对一半错，最阴险！）；3）答非所问（选项对但没回答题干所问，先审题！）；4）不同内容嫁接（原文 `but` 关系改成 `or`）；5）非最佳/非主旨项；6）绝对化用词（`only / must / exclusively / never / all`，原文无对应即排）。',
+        '反常小线索：两选项含义互为相反时，正解常在其中；题干/原文出现 `should` 常隐含与现实相反的逻辑（现实往往没做到）。',
+      ],
+    },
+  ],
+};
 
 export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
   gist: {
@@ -63,10 +104,10 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       '通常放在第 5 题（压轴）或直接问某一段的 best summary',
     ],
     tactic: [
-      '串读各段首句 + 首段末句（注意转折词 but / however 后的中心句），先自己概括出「作者核心在说啥」。',
-      '寻找文中高频复现的核心名词（主题词），正确选项几乎必带主题词或其同义概括。',
-      '同时做双向排除：只覆盖某一段细节的（以偏概全）排除；概念过大无中生有的排除。',
-      '若四个选项都在说同一件事，选态度方向与末段/转折处一致的那个。',
+      '串线法（最通用）：串联各段首末句 + 首段转折处，尤其警惕第一段末尾常靠提问引出全文主旨（「开头提问的回答就是中心！」）以及「独句段」。',
+      '中心词法：统计全文或五道题干高频复现的词（含同义改写）；注意近几年真题常有两三个高频中心词共同构成主旨。',
+      '回头作文法（防「范围太大」杀手锏）：把 A/B/C/D 四个选项分别当作作文题目在脑海里快速构思提纲——写出来的东西跟原文没半毛钱关系的（范围过宽），直接砍掉！',
+      '同时砍掉只涵盖局部某一段的「范围太小/以偏概全」项；当某观点有正反两面时，选作者真正强调的那一面。',
     ],
     trap: '把高频细节词或例子里的名词拼成一个听着很像总括的选项，其实只覆盖了中间一段。',
     mantra: '首末转折串主干，以偏概全与过宽统统砍。',
@@ -88,7 +129,7 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       '若定位句上下出现 but / yet / however 或冒号/破折号解释，答案大概率藏在转折或解释后半句。',
       '补进去的部分必须在原文有明确依据，不能靠「常识觉得应该对」硬选。',
     ],
-    trap: '用定位段周围的原词拼凑，但暗改了主语、因果方向、时态或限定范围（some → all）。',
+    trap: '用定位段周围的原词拼凑，却制造「一半对、一半错（概念偷换）」「不同内容嫁接（原文 but 变 or）」「答非所问（话在文中有、但不答所问）」或偷换主语/时态/限定范围。',
     mantra: '定位一两句，紧盯同义改写，转折之后多真经。',
     tone: 'bg-blue-500/15 text-blue-700 dark:text-blue-300',
   },
@@ -103,10 +144,10 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       'It is stated / reported / we learn from the text that...',
     ],
     tactic: [
-      '先看清问 TRUE 还是 NOT TRUE / EXCEPT，圈出否定词防看反。',
-      '给每个选项挑 1 个最硬的「核查点」：数字、人名、因果关系、比较级或绝对词（only / must / all）。',
-      '依次回原文定点验证；选 TRUE 时找到 100% 实锤就停，选 NOT TRUE 时要把另外三项在原文坐实。',
-      '优先怀疑带绝对词或过度比较的选项，除非原文给了同样强度的表达。',
+      '先看清问 TRUE 还是 NOT TRUE / EXCEPT，圈出否定词防看反；先仔细审题干，注意力别被四个选项带偏造成「答非所问」。',
+      '给每个选项挑 1 个最硬的「核查点」：数字、人名、因果关系、比较级或绝对词（only / must / exclusively / never / all）。',
+      '依次回原文定点验证；若出现两个含义互为相反的选项，重点先核查这两个（正解常藏其中）。',
+      '选 TRUE 时找到 100% 原文同义改写即止；优先怀疑带绝对词或主被动/逻辑关系嫁接的选项。',
     ],
     trap: '张冠李戴（把 B 机构的话安给 A），或把「尚未证明/过去如此」写成「必然/现在依然如此」。',
     mantra: '逐项提炼核查点，不求读得顺，只求原文找得到。',
@@ -123,10 +164,10 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       '常指定某个具体段落（infer from Paragraph X）或隐含前提',
     ],
     tactic: [
-      '先精读题干指定的那一段（或定位句及紧邻上下句），搞清作者写这段想传达的真实意图。',
-      '牢记考研英一「只推半步」原则：往往就是原文关键句的同义改写、正话反说，或转折/让步后的必然结论。',
-      '选项出现原文零提及的新概念、主观建议（should/must）或强行外推两步的结论，直接排。',
-      '若问「从全文可推出」，优先看首尾段主旨呼应处。',
+      '牢记口诀「反复出现的是重点，重点就是考点」与总原则「细节服从主旨」。',
+      '精读定位段：若定位段里明确给出了对应依据，按同义改写直接当细节题秒选；若原文没直说，选与中心主旨一致且语气缓和（some / may / partly）的项。',
+      '紧盯转折处与 `should` 逻辑：推论题最爱考「转折处逻辑取反」，以及从 `should` 反推「现实恰恰相反」。',
+      '选项出现原文零提及的新概念或绝对化词（only / must / never）强行外推两步，直接排除。',
     ],
     trap: '把原句细节原封不动放进选项，或利用考生常识外推得太远（脱离文本逻辑链）。',
     mantra: '只推半步就是同义改写或反说，加戏推两步必错。',
@@ -143,10 +184,10 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       '题干用引号框出某个单词、短语或划线半句话',
     ],
     tactic: [
-      '先遮住四个选项！回到原句及上下两句，通过逻辑关系（并列、因果、转折、破折号/定语从句解释）自己先「盲猜」一个中文意思。',
-      '重点抓同义信号词（or / namely / that is / 破折号）与反义信号词（while / unlike / instead of）。',
-      '拿着你推出来的方向去选项里匹配，熟词僻义考题要刻意回避它最熟悉的日常意思。',
-      '代回原句复读一遍，确认指代对象和褒贬色彩完全吻合。',
+      '注意猜词对象既可能是单个熟词/生词，也可能是整句俗语或隐喻——解题逻辑完全一样：看定位句与上下句的正反逻辑（同义复现 vs 转折对比）。',
+      '实操生词替换技巧：遇到不认识的名词先用 `sb / sth` 占位，遇到不认识的动词先用 `do` 占位，靠并列、冒号解释或 `while/unlike` 推褒贬与方向。',
+      '遮住选项先自己定出方向再匹配，熟词僻义和加引号的词务必淘汰「最常见字面义」。',
+      '代回原句复读一遍，确保指代对象与感情色彩（正面/负面）完全吻合。',
     ],
     trap: '直接把该词最常见的初高中释义做成一个诱饵选项，或把代词指代偷换成邻近无关名词。',
     mantra: '遮选项、看上下文逻辑盲猜方向，避开熟词最常见义。',
@@ -170,6 +211,17 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
     ],
     trap: '把开头引入的反方观点当成作者态度，或把「客观分析后提出忧虑」误判成「漠不关心」。',
     mantra: '先分清是谁的态度，再看转折处形容词，陪跑漠不关心直接砍。',
+    extraCards: [
+      {
+        title: '📚 态度题高频选项词汇四大阵营（考前必背）',
+        items: [
+          '✅ 正面支持：positive / optimistic / approval / supportive / enthusiastic',
+          '❌ 负面批判：negative / pessimistic / disapproval / critical / doubtful / suspicious / skeptical / questionable',
+          '⚖️ 客观中立（慎选，有倾向不选）：neutral / objective / impartial / disinterested（公正无私≠不感兴趣）',
+          '🚫 高频陪跑错项（见了几乎直接排）：uninterested / unconcerned / indifferent / puzzled / subjective / confused / biased / prejudice / contemptuous',
+        ],
+      },
+    ],
     tone: 'bg-rose-500/15 text-rose-700 dark:text-rose-300',
   },
   view_holder: {
@@ -202,9 +254,9 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
       'Why does the author mention... / The example of... is used to...',
     ],
     tactic: [
-      '定位到例子出现的那一句，例子内部的人名、年份、趣闻只需扫一眼，不用纠结细节。',
-      '往前找最近的一句抽象概括句（通常是段首句或例子前一句）；若前面是现象引出，则看例子后面紧跟的结论句。',
-      '对比四个选项：凡是「精准复述例子自身故事情节」的选项 99% 是干扰项；选那个更抽象、能统领例子的观点句。',
+      '三步定界：先判例证题标志（example / case / illustrate / to show）→ 标出例子开始和结束位置 → 确定它支持的观点在前还是在后（优先找情态动词句和强感情 adj./adv. 评价句）。',
+      '利用 `this / that / such / these + n.` 排假观点：这些指代名词说明概念已在前文出现过，往往在承接例子，并非全新中心观点。',
+      '对比四个选项：凡是「就事论事复述例子具体细节」或玩「主被动偷换」的选项直接淘汰（例子自身内容只用来做排除，不当答案选）。',
     ],
     trap: '选项完美概括了例子的事实内容，考生一看原文全能对上就误选，忘了题目问的是「目的」。',
     mantra: '例子不看重情节，答案就在例子前一句抽象论点。',
@@ -227,6 +279,17 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
     ],
     trap: '因果倒置（把原文的结果写成原因），或把并列共存的两个现象硬凑成因果。',
     mantra: '认清 result in 与 result from，套「因为…所以…」反验方向。',
+    extraCards: [
+      {
+        title: '🔗 阅读四大因果识别密码',
+        items: [
+          '1）因果连词（后接完整谓语句子全译「因为」）：because / since（作介词=自从，作连词=因为）/ as（作介词=作为，作连词=因为）/ for（作介词=为了，作连词=因为）',
+          '2）表「源于……（后接原因）」：derive from / originate from / stem from / result from（+ lest 防备引发）',
+          '3）表「归因于 / 促成（to 后接原因或结果看动词）」：owing to / due to / attribute A to B / contribute to',
+          '4）隐性因果结构：定语从句与冒号常直接解释前句抽象结论的原因',
+        ],
+      },
+    ],
     tone: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
   },
   cloze: {
@@ -326,6 +389,17 @@ export const QUESTION_TYPE_META: Record<QuestionTypeId, QuestionTypeMeta> = {
     ],
     trap: '图画/图表理解跑偏，或硬套万能模板导致首段与第二段逻辑脱节、甚至出现拼写和主谓一致低级错误。',
     mantra: '立意准 + 格式齐 + 主体因果丰满 + 留 3 分钟专查三单复数。',
+    extraCards: [
+      {
+        title: '📝 考研大小作文 4 套考场万能结构骨架（已校对零拼写错误）',
+        items: [
+          '【① 正面品质/传统文化图画四段骨架】\n① 描图：This is a simple but enlightening and thought-provoking drawing. Inside this picture, ... Meanwhile, someone comments, "..."\n② 引出特征：Such a scene can apparently be associated with... / ..., characterized by its time-honored history and positive qualities...\n③ 意义+强调+比喻：This phenomenon deserves particular attention for the reason that ... can bring us ..., inspire our passion for ..., and help us ... A case in point is ... It is [this quality] that enables youngsters to ... Accordingly, ... can be likened to a bridge linking...\n④ 建议收尾：As a college student, I am convinced that society as a whole should foster a positive atmosphere to encourage... Everyone is supposed to bear in mind that...',
+          '【② 负面现象/反思警示图画四段骨架】\n① 对比描图：In the drawing, there are ... discussing whether ... On the contrary, ...\n② 揭示问题：However, admittedly, in reality, a host of young people tend to focus merely on ..., ignoring the significance of ...\n③ 危害剖析：Such superficial and short-sighted behavior has constituted an obstacle that hinders ... Everyone is supposed to bear in mind that ... can be likened to a ladder leading to progress.\n④ 自身行动：As a student preparing for the postgraduate examination, I will do my utmost to ..., which brings unique experience and helps me grow comprehensively.',
+          '【③ 图画+图表混合首段（如 2024 年公园数量增长）】\nIn the drawing, several youngsters are ... Meanwhile, a chart can be noticed, displaying that from [Year A] to [Year B], the number of ... increased sharply from ... to ... Undoubtedly, rapid economic progress has enabled ... to invest more in...',
+          '【④ 小作文（建议/邀请/介绍/招聘）万能三段骨架】\n① 首段亮身份与目的：As [identity], I am pleased to hear that ... and today I am writing for the purpose of making several suggestions / inviting you to ... / introducing ...\n② 主体分条展开（To begin with / In addition）：说明时间地点、对方优势（possess richer experience in...）、具体做法与积极意义（will bring ..., inspire passion for ..., and help ...）。\n③ 礼貌收尾：We are looking forward to your favorable reply at your earliest convenience. If you have any further questions or requirements, please feel free to inform me. / Yours sincerely, Li Ming.',
+        ],
+      },
+    ],
     tone: 'bg-fuchsia-500/15 text-fuchsia-700 dark:text-fuchsia-300',
   },
 };

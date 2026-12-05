@@ -139,9 +139,9 @@ export interface QuestionTypeOverride {
   updatedAt: number;
 }
 
-/** 题型个人攻略笔记（每种题型一条，随全量备份与跨端自动同步） */
+/** 题型个人攻略笔记（每种题型 + 阅读总纲一条，随全量备份与跨端自动同步） */
 export interface QuestionTypeNote {
-  typeId: QuestionTypeId;
+  typeId: QuestionTypeId | 'reading_general';
   content: string;
   updatedAt: number;
 }

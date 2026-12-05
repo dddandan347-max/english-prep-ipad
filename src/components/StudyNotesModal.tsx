@@ -13,6 +13,7 @@ import { db } from '@/db/database';
 import {
   getQuestionTypeMeta,
   QUESTION_TYPE_ORDER,
+  READING_METHODOLOGY_OVERVIEW,
   type QuestionTypeId,
 } from '@/services/questionTypes';
 import {
@@ -38,12 +39,13 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
   const [tab, setTab] = useState<'question_types' | 'grammar'>(initialTab);
   const [search, setSearch] = useState('');
   const [grammarCatFilter, setGrammarCatFilter] = useState<'all' | GrammarTopicCategory>('all');
-  const [selectedQType, setSelectedQType] = useState<QuestionTypeId>(
-    initialTab === 'question_types' &&
-      initialItemId &&
-      QUESTION_TYPE_ORDER.includes(initialItemId as QuestionTypeId)
-      ? (initialItemId as QuestionTypeId)
-      : 'detail_fill'
+  const [selectedQType, setSelectedQType] = useState<QuestionTypeId | 'reading_general'>(
+    initialTab === 'question_types' && initialItemId
+      ? initialItemId === 'reading_general' ||
+        QUESTION_TYPE_ORDER.includes(initialItemId as QuestionTypeId)
+        ? (initialItemId as QuestionTypeId | 'reading_general')
+        : 'reading_general'
+      : 'reading_general'
   );
   const [selectedGrammarId, setSelectedGrammarId] = useState<string>(
     initialTab === 'grammar' && initialItemId
@@ -107,7 +109,10 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
     };
   }, []);
 
-  const persistQTypeNote = async (typeId: QuestionTypeId, content: string) => {
+  const persistQTypeNote = async (
+    typeId: QuestionTypeId | 'reading_general',
+    content: string
+  ) => {
     setQSaveState('saving');
     try {
       await db.questionTypeNotes.put({ typeId, content, updatedAt: Date.now() });
@@ -236,7 +241,8 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
     );
   }, [qKeyword, customGrammarList]);
 
-  const activeQMeta = getQuestionTypeMeta(selectedQType);
+  const activeQMeta =
+    selectedQType === 'reading_general' ? null : getQuestionTypeMeta(selectedQType);
   const activeBuiltinGrammar = GRAMMAR_TOPIC_BY_ID[selectedGrammarId];
   const activeCustomGrammar = !activeBuiltinGrammar ? grammarNoteMap.get(selectedGrammarId) : undefined;
 
@@ -369,7 +375,41 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
 
             <div className="ipad-scroll flex max-h-44 flex-row gap-1.5 overflow-x-auto p-2.5 md:max-h-none md:flex-1 md:flex-col md:overflow-y-auto">
               {tab === 'question_types' ? (
-                filteredQTypes.map((id) => {
+                <>
+                  {(!qKeyword ||
+                    `${READING_METHODOLOGY_OVERVIEW.title} ${READING_METHODOLOGY_OVERVIEW.mantra} 先题后文 标点 逻辑 干扰项 ${
+                      qTypeNoteMap.get('reading_general') || ''
+                    }`
+                      .toLowerCase()
+                      .includes(qKeyword)) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        flushAll();
+                        setSelectedQType('reading_general');
+                      }}
+                      className={`flex shrink-0 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-left text-xs transition-all md:w-full ${
+                        selectedQType === 'reading_general'
+                          ? 'border-blue-500 bg-blue-500/12 font-bold'
+                          : 'border-indigo-500/20 bg-indigo-500/[0.06] hover:bg-indigo-500/12'
+                      }`}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="shrink-0 rounded-full bg-indigo-500/15 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                          总
+                        </span>
+                        <span className="truncate">阅读方法论总纲</span>
+                      </div>
+                      {Boolean(qTypeNoteMap.get('reading_general')?.trim()) && (
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full bg-emerald-500"
+                          title="已有个人笔记"
+                        />
+                      )}
+                    </button>
+                  )}
+
+                  {filteredQTypes.map((id) => {
                   const m = getQuestionTypeMeta(id);
                   const active = id === selectedQType;
                   const hasNote = Boolean(qTypeNoteMap.get(id)?.trim());
@@ -401,7 +441,8 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
                       )}
                     </button>
                   );
-                })
+                })}
+                </>
               ) : (
                 <>
                   {filteredCustomGrammar.map((cg) => {
@@ -472,6 +513,66 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
           {/* Right Detail & Editor */}
           <main className="ipad-scroll flex-1 space-y-3.5 overflow-y-auto p-4 sm:p-5 text-xs">
             {tab === 'question_types' ? (
+              selectedQType === 'reading_general' || !activeQMeta ? (
+                <>
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-indigo-500/15 px-2.5 py-0.5 text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                        阅读全流程总纲
+                      </span>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        适用考研英一 &amp; 六级阅读真题
+                      </span>
+                    </div>
+                    <h4 className="text-sm font-extrabold">{READING_METHODOLOGY_OVERVIEW.title}</h4>
+                  </div>
+
+                  <div className="rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-3 py-2 font-bold text-indigo-800 dark:text-indigo-200">
+                    💡 核心铁律：{READING_METHODOLOGY_OVERVIEW.mantra}
+                  </div>
+
+                  {READING_METHODOLOGY_OVERVIEW.sections.map((sec, sIdx) => (
+                    <div
+                      key={sIdx}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2"
+                    >
+                      <div className="font-extrabold text-[var(--text-primary)]">{sec.heading}</div>
+                      <ul className="space-y-1.5 leading-relaxed text-[var(--text-secondary)]">
+                        {sec.items.map((item, iIdx) => (
+                          <li key={iIdx} className="flex items-start gap-2">
+                            <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-blue-500" />
+                            <span className="text-[var(--text-primary)]">{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-1.5 font-extrabold">
+                        <StickyNote className="h-3.5 w-3.5 text-emerald-600" />
+                        <span>📝 我的「阅读方法论总纲」笔记</span>
+                      </div>
+                      <span className="text-[11px] text-[var(--text-secondary)]">
+                        {qSaveState === 'saving'
+                          ? '保存中…'
+                          : qSaveState === 'saved'
+                          ? '已自动保存 ✓'
+                          : '自动保存 · 同步电脑'}
+                      </span>
+                    </div>
+                    <textarea
+                      value={qDraft}
+                      onChange={(e) => handleQDraftChange(e.target.value)}
+                      onBlur={flushAll}
+                      rows={5}
+                      placeholder="写下你的阅读做题顺序、时间分配（如每篇 ≤18 分钟）和总体复盘心得…"
+                      className="w-full resize-y rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed focus:border-blue-500 focus:outline-none select-text"
+                    />
+                  </div>
+                </>
+              ) : (
               <>
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
@@ -525,6 +626,25 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
                   <p className="mt-1 text-amber-900/90 dark:text-amber-100/90">{activeQMeta.trap}</p>
                 </div>
 
+                {activeQMeta.extraCards?.map((card, cIdx) => (
+                  <div
+                    key={cIdx}
+                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2"
+                  >
+                    <div className="font-extrabold">{card.title}</div>
+                    <div className="space-y-1.5">
+                      {card.items.map((item, iIdx) => (
+                        <div
+                          key={iIdx}
+                          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 leading-relaxed whitespace-pre-wrap text-[11px] select-text"
+                        >
+                          {item}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+
                 <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3.5 space-y-2">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 font-extrabold">
@@ -549,6 +669,7 @@ export const StudyNotesModal: React.FC<StudyNotesModalProps> = ({
                   />
                 </div>
               </>
+              )
             ) : activeBuiltinGrammar ? (
               <>
                 <div className="space-y-1">

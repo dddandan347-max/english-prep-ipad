@@ -12,7 +12,8 @@ export type GrammarTopicCategory =
   | '三大从句'
   | '非谓语与修饰'
   | '特殊句式'
-  | '语义逻辑与陷阱';
+  | '语义逻辑与陷阱'
+  | '长难句拆解心法';
 
 export const GRAMMAR_CATEGORIES: GrammarTopicCategory[] = [
   '句法基础',
@@ -20,6 +21,7 @@ export const GRAMMAR_CATEGORIES: GrammarTopicCategory[] = [
   '非谓语与修饰',
   '特殊句式',
   '语义逻辑与陷阱',
+  '长难句拆解心法',
 ];
 
 export interface GrammarSubtypeItem {
@@ -109,7 +111,8 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
       { name: '过去将来', pattern: 'would / was to + do', note: '常出现在过去引语里表「后来将会……」（非虚拟！）' },
     ],
     howToSplit: [
-      '做细节判断题时，先圈出选项和原文里的谓语时态：过去式 vs 现在完成 vs 将来时。',
+      '「先时间后状态」两步定性法：先确定动作在过去/现在/将来哪一段，再看是已完成的结果还是正在进行的动作。',
+      '完成体本质：强调动作「做完或部分完成留下的当下结果」，所以现在完成常暗示趋势延续至今；过去完成则是「站在过去看之前」。',
       '分清 would + do 的两种身份：在过去语境的宾语从句里多是「过去将来时」，不是虚拟语气。',
     ],
     pitfalls: [
@@ -148,8 +151,9 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
       { name: '无灵主语拟人句', pattern: 'Year/Study/Policy + sees/forces/allows + sb. to do', note: '英译汉时常把无灵主语转成时间/条件/原因状语' },
     ],
     howToSplit: [
-      '看到 be 动词后隔了一堆副词再出现过去分词，立刻把它们连成一套完整被动谓语。',
-      '见到「A study found / The decade witnessed / High costs forced...」，把无生命主语转化成「一项研究显示」「这十年见证了」「由于成本高昂，迫使……」。',
+      '被动时态变化只改 `be` 不改 `done`：看到 `has been / had been / would be / can hardly be + 副词 + done`，把它们连成一套完整被动谓语。',
+      '阅读同义改写高频坑：原文主动句在选项常写成被动句（反之亦然），务必核对施事方与承受方别反了。',
+      '见到「A study found / The decade witnessed / High costs forced...」，把无灵主语转化成「一项研究显示」「这十年见证了」「由于成本高昂，迫使……」。',
     ],
     pitfalls: [
       '误把「be + 过去分词 + to do」翻成「去做什么」，其实常见于「be designed to / be expected to（旨在/有望）」。',
@@ -187,8 +191,9 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
       { name: '责备与后悔', pattern: 'should (not) have done', note: '译作「本应/本不该做某事（却做了/没做）」' },
     ],
     howToSplit: [
+      '情态动词三大铁律：后面必跟动词原形；不能直接接 `am/is/are`；本身只有现在与过去两态，不随主语单复数变。',
       '在态度题中看到 should / ought to / must not，意味着作者亮明了明确的规范或批评立场，绝不是「中立」。',
-      '遇到「may well」，记住它不是「可能好」，而是「极有可能/完全有理由」。',
+      '所有情态动词都能表推测（+ do 推测当前，+ have done 推测过去）；遇到「may well」，记作「极有可能/完全有理由」。',
     ],
     pitfalls: [
       '把「A may look attractive, but...」里的 may 误读成作者支持 A，其实是先抑后扬的让步转折钩子！',
@@ -208,6 +213,44 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
       },
     ],
     matchRegex: /情态动词|推测/,
+  },
+  {
+    id: 'determiners_adj_adv',
+    title: '简单句扩展：限定词、形容词与副词（态度锚点词）',
+    shortTag: '限定词/形副',
+    category: '句法基础',
+    coreFormula: '名词前加限定词与形容词；名词以外（动词/形容词/整句）全部由副词修饰',
+    signals: [
+      '名词短语前堆叠「冠词/数词/所有格/限定名词」（e.g. `the roughly 20 million inhabitants`、`an asset allocation strategy`）',
+      '阅读态度题中感情色彩最浓、决定「正面/负面/上升/下降」的正是形容词与副词（常插在情态动词和实义动词之间）',
+    ],
+    subtypes: [
+      { name: '名词前四大限定词', pattern: 'a/the + 数词(占比) + 所有格(’s) + 名词定语 + 中心名词', note: '注意名词可以直接限定名词（如 `asset allocation strategy` 资产配置策略）' },
+      { name: '形容词双位置', pattern: 'n. 贴身前后定语 / 系动词后的表语（seem promising）', note: '系动词后面跟着的形容词修饰的是主语，不是动词' },
+      { name: '副词修饰范围', pattern: 'modal + adv. + V（如 can significantly improve）/ 句首副词', note: '副词管动词、形容词与整句，直接体现程度与评价方向' },
+    ],
+    howToSplit: [
+      '看到一长串名词短语，先删掉前面的冠词/数词/形容词/限定名词，直接定位最右边的核心名词。',
+      '读阅读理解抓态度时，重点圈出形容词和副词（例如 `sharply dispute`、`seem promising`、`traditional superstitious`），直接判定褒贬方向！',
+    ],
+    pitfalls: [
+      '把「名词 + 名词」短语误拆成两个独立成分，其实前面名词只起到限定后面核心名词的作用。',
+      '忽略插在情态动词与动词中间的程度副词（hardly / barely / sharply），导致句意方向完全看反。',
+    ],
+    translationRule: '多层限定词+形容词从左往右自然组合（「这大约两千万……的居民」）；副词修饰程度或态度务必准确译出（「强烈质疑」「显著提升」）。',
+    examples: [
+      {
+        en: 'The right mental workouts can significantly improve our basic cognitive functions.',
+        breakdown: '限定+形：The right mental 修饰 workouts；副词 significantly 插在情态 can 与 improve 之间',
+        zh: '正确的脑力训练能够显著改善我们的基本认知功能。',
+      },
+      {
+        en: 'Most scientists sharply dispute the view, though the proposal still seems promising to local officials.',
+        breakdown: '副词 sharply（否定强烈程度） vs 表语形容词 promising（正向评价）',
+        zh: '大多数科学家强烈质疑这一观点，不过这项提议在当地官员看来仍颇具前景。',
+      },
+    ],
+    matchRegex: /限定词|形容词|副词/,
   },
 
   // ==================== 二、三大从句（7） ====================
@@ -856,7 +899,8 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
       { name: '比较后省略谓语助动词', pattern: '...faster than anyone expected (them to do)', note: '遇到 `as expected` / `if necessary` / `than before` 自然补全' },
     ],
     howToSplit: [
-      '「右看左找对齐法」是拆长并列句的唯一诀窍：例如看到 `...and to retrain staff`，向右一看是 `to do`，回左边就专找前面的 `to do`，不要错挂到中间的名词上！',
+      '【平行结构三步法】① 找并列连词（and/or/but/not only...but also）；② **先往右看第一项**确定词性（名词词组 / 动词 / 介词短语 / 完整从句）；③ 再回左边找「语法词性完全一致」的兄弟对齐！',
+      '支持四类平行：多个名词并列主宾、多个动词并列谓语、多个介词短语并列修饰、多个句子（或 `that` 从句）并列；注意「无并列连词、直接靠逗号连排」的平行结构。',
       '见到 `When asked why...`、`Unless properly funded...`，立刻心理还原成 `When [主句主语] was/were asked...`。',
     ],
     pitfalls: [
@@ -997,6 +1041,202 @@ export const BUILTIN_GRAMMAR_TOPICS: BuiltinGrammarTopic[] = [
     ],
     matchRegex: /主谓一致|就近|就远|指代|former|latter/,
   },
+
+  // ==================== 六、长难句拆解心法（5） ====================
+  {
+    id: 'split_by_punctuation',
+    title: '断开长难句①：标点断句法（逗号 / 冒号 / 分号 / 引号）',
+    shortTag: '断开①：标点',
+    category: '长难句拆解心法',
+    coreFormula: '标点断开前提：标点前后必须接入独立分句或完整修饰块，不能在单纯列举短语处乱断',
+    signals: [
+      '「逗号 + 连词」（`, but / , and / , while / , which`）是全句最清晰的第一刀断点',
+      '冒号 `:` = 等号（抽象 → 具体解释）；分号 `;` = 并列分句；双逗号/双破折号 = 补充插注（非主干）；引号 `""` = 引用、反语或语义转移',
+    ],
+    subtypes: [
+      { name: '逗号 + 连词（一刀切断）', pattern: 'Clause A, but/yet/so/which Clause B', note: '先以标点断开成两件事，再往每个分句内部继续找从句连接词' },
+      { name: '冒号 = 等号（解题密钥）', pattern: '抽象结论 : 具体解释细节', note: '阅读题遇到不认识的抽象句，直接读冒号后面的具体解释，意思完全等价！' },
+      { name: '分号（平等并列）', pattern: '句子 A ; 句子 B', note: '等价于 `.` 加上 `and`，前后地位平等、逻辑紧密呼应' },
+      { name: '引号（反语与语义转移）', pattern: '“normal word”', note: '考研阅读里加引号的常见词往往在讽刺、反着说或有专指语义，绝对别按字面直译！' },
+    ],
+    howToSplit: [
+      '拿到长难句第一眼别急着从左往右翻译，先扫全句的「分号、冒号、破折号、逗号+连词」，一刀切成几段独立短句。',
+      '记住例外：如果逗号只是用来代替 `and` 并列列举几个名词短语（如 `A, B, and C`），这里不是句间断开点，要先把它们捆成一个大主语或大宾语！',
+    ],
+    pitfalls: [
+      '见到单个逗号就以为前面全是一句、后面全是一句，忘了双逗号之间往往是中间插进来的同位语或非谓语。',
+      '阅读定位到带引号的词，直接选字面最常用意思，中了引号反语设错圈套。',
+    ],
+    translationRule: '冒号与分号在中文译文里可直接沿用冒号/分号或补成「也就是说」「同时/另一方面」；带引号的词保留引号或翻出反讽意味。',
+    examples: [
+      {
+        en: 'The idea is intuitively compelling, but it fails to explain how rumors actually spread.',
+        breakdown: '一刀切在 `, but`：前半主句 + 后半转折主句（内部再用 `how` 切出宾语从句）',
+        zh: '这个想法凭直觉看颇具说服力，但它未能解释谣言究竟是如何传播的。',
+      },
+      {
+        en: 'The court drew a sharp line: platforms may rank content, yet they cannot shield algorithmic pricing from antitrust review.',
+        breakdown: '冒号后整段具体解释前面抽象主旨 drew a sharp line；分句内部再用 `, yet` 断开',
+        zh: '法院划下了一条清晰界线：平台可以对内容进行排序，但不能让算法定价逃脱反垄断审查。',
+      },
+    ],
+    matchRegex: /标点|冒号|分号|逗号断句|引号反语/,
+  },
+  {
+    id: 'split_by_conjunctions',
+    title: '断开长难句②：连接词断句法（从哪起、到哪止）',
+    shortTag: '断开②：连接词',
+    category: '长难句拆解心法',
+    coreFormula: '从连接词开始 → 一直到「标点 / 下一个连接词 / 第二个谓语动词前」为止，就是完整从句！',
+    signals: [
+      '句中没有标点时，从属连词 / 关系词（that / which / who / when / although / if / because）就是天然剪刀',
+      '同一个长句里接连出现多个连接词且没有标点隔开，靠找「第二个谓语」精准收尾',
+    ],
+    subtypes: [
+      { name: '止于「标点」', pattern: '...that/when 从句 , 主句...', note: '从连接词起，撞到逗号/分号/句号立刻收口' },
+      { name: '止于「下一个连接词」', pattern: '...[连接词1 + 谓1] [连接词2 + 谓2]', note: '撞到下一个从句或并列连词前立刻收口' },
+      { name: '止于「第二个谓语前」', pattern: '[主语 + 连接词 + 谓1 + ...] 谓2...', note: '主语后插了无逗号从句！从连接词开始数，在主句谓语 `谓2` 之前全部括起来！' },
+    ],
+    howToSplit: [
+      '在长句中圈出所有从句引导词（that / which / who / where / when / although / because 等），每个圈都是一个从句起点。',
+      '从每个起点往右找「三种终点」（标点 / 下个连接词 / 第二个谓语前），立刻把整个从句用括号框死，剩下的部分就是主句！',
+      '遇到 `-ed` 结尾词犹豫它算不算谓语时，问一句：**前面名词能主动做出这个动作吗？** 论文（papers）自己不能“发表（published）”或“提出（proposed）”→ 那 `-ed` 是非谓语被动定语，不算谓语动词！',
+    ],
+    pitfalls: [
+      '把非谓语 `-ed` 当成有限谓语动词，结果提前收口，导致真正的主句谓语落单。',
+      '遇到主语后紧跟长定语从句且没有结尾逗号时，一路读晕找不到主句谓语从哪里冒出来。',
+    ],
+    translationRule: '用连接词收口括号把每个小分句切干净后再翻译，括号内先译或后拆，主句主谓永远不会串台。',
+    examples: [
+      {
+        en: 'Concerns that witnesses might exaggerate claims to secure verdicts were eventually raised by the panel.',
+        breakdown: '连接词 that 起 → 直到第二个有限谓语 were raised 之前收口 → 括号内全是同位语从句修饰 Concerns',
+        zh: '关于证人可能会为确保胜诉而夸大陈述的担忧，最终由专家组提了出来。',
+      },
+      {
+        en: 'Ever since strict audits were introduced five years ago, municipal borrowing has slowed noticeably.',
+        breakdown: 'Ever since 起 → 止于逗号 `,` 处收口 → 后面就是主句 municipal borrowing has slowed...',
+        zh: '自从五年前引入严格审计以来，市政举债速度明显放缓。',
+      },
+    ],
+    matchRegex: /连接词断句|第二.*谓语|收口/,
+  },
+  {
+    id: 'split_by_subject_verb',
+    title: '断开长难句③：无连接词怎么办？「主谓模型」断句法',
+    shortTag: '断开③：主谓模型',
+    category: '长难句拆解心法',
+    coreFormula: '「主谓-主谓」模型（中间省略了 that）；「主-[主谓]-谓」模型（名词+主谓 = 省略关系词定从）；找时先找从句，看时先看主句',
+    signals: [
+      '一个句子里明显有两套「主语 + 谓语」，中间却一个标点、一个连接词都没有！（引导词 that/which 被省略了）',
+      '句首或动词后直接出现「名词 + 另一个名词/代词 + 谓语动词」（e.g. `The rule firms follow harms...`）',
+    ],
+    subtypes: [
+      { name: '模型一：主谓 + 主谓（宾从省 that）', pattern: 'S1 + V1 + (that) S2 + V2', note: 'e.g. `It hoped they would learn...` 在第二个主语前切一刀' },
+      { name: '模型二：主 + [主谓] + 谓（定从省 which/that）', pattern: 'S1 + [S2 + V2] + V1', note: '**铁律：遇到「名词 + 主谓」，就是省略关系词的定语从句！往前翻「……样的 + 名词」**' },
+      { name: '主谓双层套娃', pattern: 'S1 + V1 + N + [S2 + V2]', note: '如 `This is the solution policymakers proposed`，N 后面 [policymakers proposed] 修饰 N' },
+    ],
+    howToSplit: [
+      '【考场三大攻略】① 断开长难句**只数有限谓语动词**，坚决不数非谓语动词（doing/done/to do）！',
+      '② 剖析结构时「**找时先找从句，看时先看主句**」：先把 [主谓] 括号标出，然后跨过括号直接读外面的大主句。',
+      '③ 一旦见到「`名词 + 名词/代词 + 动词`」，无需思考直接翻作「`（后者动词）……的 + 前面那个名词`」！',
+    ],
+    pitfalls: [
+      '因为句子里没看见 `which / that`，卡在 `The books students read shape...` 上以为是语法错句，其实 `[students read]` 修饰 `books`，主谓是 `books shape`！',
+      '把非谓语也当谓语去套「主谓-主谓」模型，白白切碎了简单句。',
+    ],
+    translationRule: '「名词 + 主谓」结构百分百前置译作「……的+名词」；外大主句内小从句先把内括号译成定语再连外面谓语。',
+    examples: [
+      {
+        en: 'The concessions unions won last autumn may prove harder to preserve as automation spreads.',
+        breakdown: '主-[主谓]-谓模型：The concessions [unions won last autumn]（定从省 that） + may prove（大主句谓语）',
+        zh: '去年秋天工会争取到的让步条款，随着自动化的普及，可能会越来越难以保住。',
+      },
+      {
+        en: 'Researchers hoped the trials would clarify how dietary shifts reshape gut immunity.',
+        breakdown: '主谓-主谓模型：Researchers hoped + [that 省略] the trials would clarify + [how...]（宾从套宾从）',
+        zh: '研究人员此前希望这些试验能够阐明饮食结构变化如何重塑肠道免疫力。',
+      },
+    ],
+    matchRegex: /主谓模型|主主谓谓|省略关系词|接触从句/,
+  },
+  {
+    id: 'simplify_long_sentence',
+    title: '简化长难句：「两步分析法」去修饰抓主干',
+    shortTag: '简化与两步法',
+    category: '长难句拆解心法',
+    coreFormula: '长难句 —(一、断开成多个简单句)→ 简单句 —(二、划掉修饰抓核心主干)→ 读懂一件事的核心',
+    signals: [
+      '已经用标点、连接词把句子拆成好几小段了，但某一段简单句自身还是长达二三十个词、死活抓不住中心',
+      '核心名词语周围层层包裹着「限定词 / 形容词 / 副词 / 介词短语 / 非谓语 / 插入同位语」',
+    ],
+    subtypes: [
+      { name: '第一步：全句断开', pattern: '标点（，：；） + 连接词（that/which/...） + 主谓模型', note: '把「多件事」拆成一个个独立简单小句' },
+      { name: '第二步：剔除六大修饰壳', pattern: '去限定词/形副 → 去介词链 → 去非谓语 → 去插入同位语', note: '只保留「名词(主语) + 核心动词(谓语) + 名词/形容词(宾/表)」' },
+      { name: '回贴翻译法', pattern: '主干译稳 → 定语/状语按中文习惯挂回主干', note: '核心主干没翻歪，整道翻译/阅读定位题就已经保住 80% 分数' },
+    ],
+    howToSplit: [
+      '「两步分析法」流程：① 先用标点/连词/主谓切出每条小分句；② 对最难的主句逐项划掉介词短语、形容词副词、分词和插入语，露出一句极简「主+谓+宾」。',
+      '验证主干是否抓对：划剩下来的核心词拿出来能独立成一句完整白话文，且时态语态和原文完全一致。',
+    ],
+    pitfalls: [
+      '第一步没断开就直接逐词往后硬简化，结果把从句里的宾语简化进主句了。',
+      '简化时顺手把否定副词（never / hardly / rarely / fail to）也给删掉了——核心否定开关永远保留在主干上！',
+    ],
+    translationRule: '主干骨架直白翻清后，再将划掉的修饰小块按照「时间/条件在前，定语挂名词前或拆成后置分句」逐步贴回。',
+    examples: [
+      {
+        en: 'The interaction between shared and competing beliefs about emerging science ultimately transforms an individual claim into a credible discovery.',
+        breakdown: '去修饰后核心主干：The interaction transforms a claim into a discovery.（中间介词链 between... / about... 全作定语修饰 interaction）',
+        zh: '关于新兴科学的共识性观点与竞争性观点之间的碰撞交锋，最终会将个人提出的论断转化为可信的科学发现。',
+      },
+      {
+        en: 'The coming of age of the postwar baby boom and an entry of women into the labor market have severely limited job prospects for teenagers.',
+        breakdown: '并列主语核心：[The coming of age] and [an entry] + 核心谓宾：have limited prospects.',
+        zh: '战后婴儿潮一代的成年以及女性进入劳动力市场，严重压缩了青少年的就业前景。',
+      },
+    ],
+    matchRegex: /简化长.*句|两步分析法|去修饰/,
+  },
+  {
+    id: 'nested_split_structures',
+    title: '特殊长难句：分裂结构与多层嵌套结构',
+    shortTag: '分裂与嵌套',
+    category: '长难句拆解心法',
+    coreFormula: '分裂结构 = 把插进去或甩到后面的成分「抽离还原成连贯句」；嵌套结构 = 从外向内逐层剥洋葱',
+    signals: [
+      '主语和谓语中间被硬生生插入「同位语 / 双标点插入语 / 修饰从句」（插入式分裂）',
+      '为避免头重脚轻，把超长的同位语从句/定语从句直接甩到主句谓语动词后面（后移式分裂，e.g. `no systematic evidence [that...] was found`）',
+      '主句里嵌着从句 A，从句 A 的末尾名词又带着从句 B，甚至再嵌套从句 C（嵌套结构，常达 3–4 层）',
+    ],
+    subtypes: [
+      { name: '① 插入式分裂结构', pattern: 'S, [同位语/插入语/从句], V+O', note: '先抽掉中间插入块，让「主 + 谓」无缝接头' },
+      { name: '② 从句后移式分裂', pattern: '抽象名词 + 谓语(不及物/被动) + [被后移的 that 从句]', note: '如 `Evidence emerged that...` / `Concerns were raised that...`，还原回名词后理解' },
+      { name: '③ 多层嵌套结构', pattern: '主句 → (连词1 从句1 → (连词2 从句2 → (连词3 从句3)))', note: '**口诀：从外往内一层一层剥，绝对不要从最里面倒着看**' },
+    ],
+    howToSplit: [
+      '处理「分裂结构」：看到主谓之间隔开太远，拿括号把插入部分提出来放一边，先把前半段+后半段拼接成一条顺滑主句。',
+      '处理「多层嵌套」：先读透最外层主干，确定大致话题；再看第一层连接词谁修饰谁，依次剥进第二层、第三层。',
+    ],
+    pitfalls: [
+      '遇上三层嵌套句直接放弃，或只看懂最末尾一个定语从句、却以为那是全句中心思想（阅读细节题最爱拿深层从句干扰外层主干）。',
+      '看到 `no evidence that... was found` 找不到 `was found` 的主语，其实前面那一串 `that...` 全被包在 `evidence` 里了。',
+    ],
+    translationRule: '分裂插注短可放句中、长则切出；三层以上嵌套务必「顺拆短句」，每一层连接词处换用「这 / 该 / 其中 / 而这……」接龙顺译。',
+    examples: [
+      {
+        en: 'Contrary to early records, no systematic evidence that variations in lighting drove productivity was ever uncovered.',
+        breakdown: '主谓分裂：no systematic evidence ... was ever uncovered（中间插入长同位语从句 [that variations... drove productivity]）',
+        zh: '与早期记载相反，人们从未发现任何系统性证据表明照明变化推动了生产率提升。',
+      },
+      {
+        en: 'The breakthrough was led by Chomsky, who argued that children inherit a capacity that dictates how grammar evolves.',
+        breakdown: '三层嵌套：主句(led by Chomsky) → ①定从(who argued) → ②宾从(that children inherit...) → ③定从(that dictates) → ④宾从(how grammar evolves)',
+        zh: '这一突破由乔姆斯基引领，他认为儿童天生具备一种能力，而这种能力决定了语法如何演变。',
+      },
+    ],
+    matchRegex: /分裂结构|嵌套|后移|套娃/,
+  },
 ];
 
 export const GRAMMAR_TOPIC_BY_ID: Record<string, BuiltinGrammarTopic> = Object.fromEntries(
@@ -1011,7 +1251,7 @@ export const LEGACY_GRAMMAR_ID_ALIAS: Record<string, string> = {
 };
 
 /**
- * 将 AI 拆句生成的任意成分名、#标签、或旧版 ID 精确映射到 24 个核心语法专题之一。
+ * 将 AI 拆句生成的任意成分名、#标签、或旧版 ID 精确映射到 30 个核心语法专题之一。
  * 若是「核心主干 / 主谓宾」返回 null（弹窗中展示「抓主干通用法」并可独立记笔记）。
  */
 export function resolveGrammarTopic(roleOrTag: string): BuiltinGrammarTopic | null {
@@ -1038,6 +1278,13 @@ export function resolveGrammarTopic(roleOrTag: string): BuiltinGrammarTopic | nu
   if (/原因状语|结果状语|目的状语|因果/.test(s))
     return GRAMMAR_TOPIC_BY_ID.adverbial_cause_result_purpose;
   if (/状语/.test(s)) return GRAMMAR_TOPIC_BY_ID.adverbial_concession_contrast;
+  if (/嵌套|分裂结构|后移/.test(s)) return GRAMMAR_TOPIC_BY_ID.nested_split_structures;
+  if (/主谓模型|主主谓谓|省略关系词|接触从句/.test(s))
+    return GRAMMAR_TOPIC_BY_ID.split_by_subject_verb;
+  if (/标点|冒号|分号/.test(s)) return GRAMMAR_TOPIC_BY_ID.split_by_punctuation;
+  if (/连接词断句|第二.*谓语/.test(s)) return GRAMMAR_TOPIC_BY_ID.split_by_conjunctions;
+  if (/简化|两步分析法/.test(s)) return GRAMMAR_TOPIC_BY_ID.simplify_long_sentence;
+  if (/限定词|形容词|副词/.test(s)) return GRAMMAR_TOPIC_BY_ID.determiners_adj_adv;
   if (/插入|分隔|破折号/.test(s)) return GRAMMAR_TOPIC_BY_ID.parenthesis_split;
   if (/形式主语|形式宾语/.test(s)) return GRAMMAR_TOPIC_BY_ID.dummy_it;
   if (/倒装/.test(s)) return GRAMMAR_TOPIC_BY_ID.inversion;

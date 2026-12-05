@@ -235,6 +235,26 @@ export const QuestionTypeChip: React.FC<QuestionTypeChipProps> = ({
                 <p className="mt-1 text-amber-900/90 dark:text-amber-100/90">{meta.trap}</p>
               </div>
 
+              {/* 扩展速查卡（态度词库 / 因果信号 / 作文万能结构骨架等） */}
+              {meta.extraCards?.map((card, cIdx) => (
+                <div
+                  key={cIdx}
+                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2"
+                >
+                  <div className="font-extrabold text-[var(--text-primary)]">{card.title}</div>
+                  <div className="space-y-1.5">
+                    {card.items.map((item, iIdx) => (
+                      <div
+                        key={iIdx}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-2 leading-relaxed whitespace-pre-wrap text-[11px] select-text"
+                      >
+                        {item}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ))}
+
               {/* 个人笔记 */}
               <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-3 space-y-2">
                 <div className="flex items-center justify-between">

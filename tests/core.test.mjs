@@ -13,9 +13,11 @@ import {
   detectQuestionType,
   QUESTION_TYPE_META,
   QUESTION_TYPE_ORDER,
+  READING_METHODOLOGY_OVERVIEW,
 } from '../src/services/questionTypes.ts';
 import {
   BUILTIN_GRAMMAR_TOPICS,
+  GRAMMAR_CATEGORIES,
   findMatchingGrammarTopics,
   resolveGrammarTopic,
 } from '../src/services/grammarNotes.ts';
@@ -267,7 +269,7 @@ test('exam target: legacy default date migrates, a hand-set date does not', () =
   assert.equal(migrateLegacyExamTarget(fresh), false);
 });
 
-test('question types: all 14 types provide complete signals, tactic, trap, and mantra', () => {
+test('question types: all 14 types, reading overview, and rich extraCards are complete', () => {
   assert.equal(QUESTION_TYPE_ORDER.length, 14);
   for (const id of QUESTION_TYPE_ORDER) {
     const meta = QUESTION_TYPE_META[id];
@@ -277,10 +279,15 @@ test('question types: all 14 types provide complete signals, tactic, trap, and m
     assert.ok(meta.trap.trim().length > 0, `empty trap for ${id}`);
     assert.ok(meta.mantra.trim().length > 0, `empty mantra for ${id}`);
   }
+  assert.ok(READING_METHODOLOGY_OVERVIEW.sections.length >= 3);
+  assert.ok((QUESTION_TYPE_META.attitude.extraCards?.length || 0) > 0);
+  assert.ok((QUESTION_TYPE_META.cause.extraCards?.length || 0) > 0);
+  assert.ok((QUESTION_TYPE_META.writing.extraCards?.length || 0) > 0);
 });
 
-test('grammar notes: 24 builtin topics provide complete handbook sections and accurate mapping', () => {
-  assert.equal(BUILTIN_GRAMMAR_TOPICS.length, 24);
+test('grammar notes: 30 builtin topics across 6 categories provide complete sections and routing', () => {
+  assert.equal(GRAMMAR_CATEGORIES.length, 6);
+  assert.equal(BUILTIN_GRAMMAR_TOPICS.length, 30);
   for (const t of BUILTIN_GRAMMAR_TOPICS) {
     assert.ok(t.coreFormula.trim().length > 0, `empty coreFormula for ${t.id}`);
     assert.ok(t.signals.length > 0, `empty signals for ${t.id}`);
@@ -307,6 +314,12 @@ test('grammar notes: 24 builtin topics provide complete handbook sections and ac
   assert.equal(resolveGrammarTopic('独立主格结构')?.id, 'absolute_construction');
   assert.equal(resolveGrammarTopic('形式主语')?.id, 'dummy_it');
   assert.equal(resolveGrammarTopic('被动语态')?.id, 'passive_voice');
+  assert.equal(resolveGrammarTopic('标点断句')?.id, 'split_by_punctuation');
+  assert.equal(resolveGrammarTopic('连接词断句')?.id, 'split_by_conjunctions');
+  assert.equal(resolveGrammarTopic('主谓模型')?.id, 'split_by_subject_verb');
+  assert.equal(resolveGrammarTopic('两步分析法')?.id, 'simplify_long_sentence');
+  assert.equal(resolveGrammarTopic('多层嵌套结构')?.id, 'nested_split_structures');
+  assert.equal(resolveGrammarTopic('限定词与形容词')?.id, 'determiners_adj_adv');
   // Legacy ID compatibility
   assert.equal(resolveGrammarTopic('noun_clause')?.id, 'subject_object_clause');
   assert.equal(resolveGrammarTopic('核心主干'), null);
