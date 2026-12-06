@@ -1,13 +1,23 @@
-import React, { useRef, useState } from 'react';
+import React, { memo, useMemo, useRef, useState } from 'react';
 import { Microscope, Volume2, Star } from 'lucide-react';
 import { cleanWordToken, splitParagraphIntoSentences } from '@/services/lemmatizer';
 import { lookupLocalVocab } from '@/services/vocabIndexService';
 import { detectSignalWordKind, SIGNAL_WORD_CLASSES } from '@/services/signalWordDetector';
+import { resolveReadingFontCss, type ReadingFontKey } from '@/config/readingFonts';
 import { isStylusClickBlocked } from './InkAnchorOverlay';
 
 interface InteractiveParagraphProps {
   text: string;
   paraIndex: number;
+  /**
+   * 是否显示段首的 ¶N 徽标。正文段落要留（方便回原文定位），
+   * 但题干、备选词库这类「不是段落」的文本必须关掉——
+   * 它们传的 paraIndex 只是占位值（题干 0、词库 99），
+   * 不关就会渲染出 `¶1`、`¶100` 这种没有意义的编号。
+   */
+  showParaBadge?: boolean;
+  /** 内联排版：去掉段落内边距、用 span 而不是 p。用于词库卡片这类「词 + 词」的单行场景 */
+  inline?: boolean;
   blindMarkedLemmas: Set<string>;
   collectedLemmas?: Set<string>;
   matchKeywords?: Set<string>;
@@ -17,7 +27,7 @@ interface InteractiveParagraphProps {
   showSentenceXrayButton?: boolean;
   highlightSignals?: boolean;
   fontSizePx: number;
-  fontFamily?: 'serif' | 'sans';
+  fontFamily?: ReadingFontKey;
   lineHeight?: number;
   onTapWord: (payload: {
     word: string;
@@ -31,9 +41,11 @@ interface InteractiveParagraphProps {
   onQuickMarkSentenceHard?: (paraIndex: number, sentIdx: number) => void;
 }
 
-export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
+export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = memo(({
   text,
   paraIndex,
+  showParaBadge = true,
+  inline = false,
   blindMarkedLemmas,
   collectedLemmas,
   matchKeywords,
@@ -62,10 +74,38 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
   };
   // Pure Chinese text (e.g. CET-6 Translation prompt or Chinese instructions)
   const hasEnglish = /[A-Za-z]{2,}/.test(text);
+  const readingFontCss = resolveReadingFontCss(fontFamily);
+
+  const parsedSentences = useMemo(() => {
+    if (!hasEnglish) return [];
+    return splitParagraphIntoSentences(text).map((sentence) => {
+      const tokens = sentence.split(/(\s+)/);
+      let wordCount = 0;
+      const parsedTokens = tokens.map((tok) => {
+        if (/^\s+$/.test(tok)) return { kind: 'space' as const, tok };
+        wordCount++;
+        const trimmed = tok.trim();
+        const blankMatch = trimmed.match(/^\[(\d+)\]$|^\((\d+)\)$/);
+        if (/^(\[\d+\]|\(\d+\)|\[[A-O]\])$/.test(trimmed)) {
+          const qNum = blankMatch ? Number(blankMatch[1] || blankMatch[2]) : NaN;
+          return { kind: 'blank' as const, tok, qNum };
+        }
+        const cleaned = cleanWordToken(tok);
+        if (!cleaned || cleaned.length < 2) {
+          return { kind: 'plain' as const, tok };
+        }
+        const { lemma } = lookupLocalVocab(cleaned);
+        const signalKind = detectSignalWordKind(cleaned);
+        return { kind: 'word' as const, tok, cleaned, lemma, signalKind };
+      });
+      return { sentence, wordCount, parsedTokens };
+    });
+  }, [text, hasEnglish]);
+
   if (!hasEnglish) {
     return (
       <p
-        style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.8 }}
+        style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.8, fontFamily: readingFontCss }}
         className={`rounded-lg px-2 py-1 transition-colors ${
           isHighlightedEvidence ? 'bg-amber-200/50 ring-2 ring-amber-400' : ''
         }`}
@@ -75,27 +115,31 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
     );
   }
 
-  const sentences = splitParagraphIntoSentences(text);
+  // inline 模式：用于备选词库这类「一个卡片里放一个词」的场景。
+  // 默认的 <p> 是块级元素，塞进卡片会把 [A] 顶到上一行、单词掉到下一行；
+  // 换成 <span> 并去掉段落内边距，才能保持「[A] 单词」单行紧凑。
+  const Wrapper = (inline ? 'span' : 'p') as React.ElementType;
 
   return (
-    <p
-      style={{ fontSize: `${fontSizePx}px`, lineHeight }}
-      className={`rounded-xl px-2.5 py-1.5 transition-all duration-300 ${
-        fontFamily === 'sans' ? 'font-sans' : 'font-serif'
-      } ${
-        isHighlightedEvidence
-          ? 'bg-amber-300/35 ring-2 ring-amber-500/70 shadow-sm'
-          : ''
-      }`}
+    <Wrapper
+      style={{ fontSize: `${fontSizePx}px`, lineHeight, fontFamily: readingFontCss }}
+      className={
+        inline
+          ? 'align-middle'
+          : `rounded-xl px-2.5 py-1.5 transition-all duration-300 ${
+              isHighlightedEvidence
+                ? 'bg-amber-300/35 ring-2 ring-amber-500/70 shadow-sm'
+                : ''
+            }`
+      }
     >
-      <span className="mr-2 inline-flex h-5 w-5 items-center justify-center rounded bg-stone-500/15 text-[11px] font-bold text-stone-500 align-middle select-none">
-        ¶{paraIndex + 1}
-      </span>
+      {showParaBadge && (
+        <span className="mr-2 inline-flex h-5 min-w-5 items-center justify-center rounded bg-stone-500/15 px-1 text-[11px] font-bold text-stone-500 align-middle select-none">
+          ¶{paraIndex + 1}
+        </span>
+      )}
 
-      {sentences.map((sentence, sIdx) => {
-        // Split into tokens while keeping punctuation and markers like [1], (46)
-        const tokens = sentence.split(/(\s+)/);
-        const wordCount = sentence.split(/\s+/).length;
+      {parsedSentences.map(({ sentence, wordCount, parsedTokens }, sIdx) => {
 
         return (
           <span
@@ -168,15 +212,13 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                 </button>
               </span>
             )}
-            {tokens.map((tok, tIdx) => {
-              if (/^\s+$/.test(tok)) {
-                return <span key={tIdx}>{tok}</span>;
+            {parsedTokens.map((item, tIdx) => {
+              if (item.kind === 'space' || item.kind === 'plain') {
+                return <span key={tIdx}>{item.tok}</span>;
               }
 
-              // #76 Cloze / Translation markers like [1], [20], (46), [A] with inline word preview
-              const blankMatch = tok.trim().match(/^\[(\d+)\]$|^\((\d+)\)$/);
-              if (/^(\[\d+\]|\(\d+\)|\[[A-O]\])$/.test(tok.trim())) {
-                const qNum = blankMatch ? Number(blankMatch[1] || blankMatch[2]) : NaN;
+              if (item.kind === 'blank') {
+                const { tok, qNum } = item;
                 const preview = !Number.isNaN(qNum) ? inlineBlankPreview?.[qNum] : undefined;
                 return (
                   <span
@@ -207,16 +249,11 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                 );
               }
 
-              const cleaned = cleanWordToken(tok);
-              if (!cleaned || cleaned.length < 2) {
-                return <span key={tIdx}>{tok}</span>;
-              }
-
-              const { lemma } = lookupLocalVocab(cleaned);
+              const { tok, cleaned, lemma, signalKind: rawSignal } = item;
               const isBlindMarked = blindMarkedLemmas.has(lemma);
               const isCollectedAnki = Boolean(collectedLemmas?.has(lemma) || collectedLemmas?.has(cleaned));
               const isMatchKeyword = Boolean(matchKeywords?.has(cleaned) || matchKeywords?.has(lemma));
-              const signalKind = highlightSignals ? detectSignalWordKind(cleaned) : null;
+              const signalKind = highlightSignals ? rawSignal : null;
 
               return (
                 <span
@@ -265,10 +302,10 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = ({
                 <span>拆句</span>
               </button>
             )}
-            {sIdx < sentences.length - 1 ? ' ' : ''}
+            {sIdx < parsedSentences.length - 1 ? ' ' : ''}
           </span>
         );
       })}
-    </p>
+    </Wrapper>
   );
-};
+});

@@ -62,6 +62,7 @@ import { GrammarNoteModal } from './GrammarNoteModal';
 import { SentenceStructureDiagram } from './SentenceStructureDiagram';
 import type { ExamCategory, ExamSection } from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
+import { resolveReadingFontCss, type ReadingFontKey } from '@/config/readingFonts';
 import type {
   IntensiveSentenceNote,
   SentenceImitationResult,
@@ -80,6 +81,7 @@ interface IntensiveReadingViewProps {
   blindMarkedLemmas: Set<string>;
   highlightSignals: boolean;
   fontSizePx: number;
+  fontFamily?: ReadingFontKey;
   evidenceParaIndices: Set<number>;
   onTapWord: (payload: {
     word: string;
@@ -129,6 +131,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   blindMarkedLemmas,
   highlightSignals,
   fontSizePx,
+  fontFamily = 'serif',
   evidenceParaIndices,
   onTapWord,
   onToast,
@@ -1323,7 +1326,14 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                   ) : (
                   <>
                   {/* Clickable English Sentence */}
-                  <div style={{ fontSize: `${fontSizePx}px`, lineHeight: 1.75 }} className="font-medium">
+                  <div
+                    style={{
+                      fontSize: `${fontSizePx}px`,
+                      lineHeight: 1.75,
+                      fontFamily: resolveReadingFontCss(fontFamily),
+                    }}
+                    className="font-medium"
+                  >
                     {tokens.map((tok, tIdx) => {
                       if (/^\s+$/.test(tok)) return <span key={tIdx}>{tok}</span>;
                       const cleaned = cleanWordToken(tok);

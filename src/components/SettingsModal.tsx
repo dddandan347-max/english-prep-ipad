@@ -8,6 +8,7 @@ import {
   exportIntensiveCachePack,
   importIntensiveCachePack,
 } from '@/db/database';
+import { READING_FONT_OPTIONS, resolveReadingFontCss } from '@/config/readingFonts';
 import { callDeepSeekChat } from '@/services/deepseekService';
 import { EDGE_TTS_VOICES } from '@/services/speechService';
 import { readSyncStatus, syncNow, type SyncStatus } from '@/services/autoSyncService';
@@ -444,30 +445,32 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                     </button>
                   ))}
                 </div>
-                <div className="mt-1.5 flex gap-1.5">
-                  {[
-                    { k: 'serif' as const, label: '衬线考卷体' },
-                    { k: 'sans' as const, label: '现代无衬线' },
-                  ].map((ff) => (
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                  {READING_FONT_OPTIONS.map((ff) => (
                     <button
-                      key={ff.k}
+                      key={ff.key}
                       type="button"
-                      onClick={() => setForm({ ...form, readingFontFamily: ff.k })}
-                      className={`flex-1 rounded-lg py-1 font-semibold ${
-                        (form.readingFontFamily || 'serif') === ff.k
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-[var(--bg-panel)]'
+                      title={ff.desc}
+                      onClick={() => setForm({ ...form, readingFontFamily: ff.key })}
+                      style={{ fontFamily: ff.cssFamily }}
+                      className={`rounded-lg px-2 py-1.5 text-center text-[11px] font-semibold transition-colors ${
+                        (form.readingFontFamily || 'serif') === ff.key
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'bg-[var(--bg-panel)] hover:bg-stone-500/10'
                       }`}
                     >
                       {ff.label}
                     </button>
                   ))}
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className="shrink-0 text-[11px] text-[var(--text-secondary)]">行距</span>
                   {[1.65, 1.82, 2.0].map((lh) => (
                     <button
                       key={lh}
                       type="button"
                       onClick={() => setForm({ ...form, readingLineHeight: lh })}
-                      className={`rounded-lg px-2 py-1 font-mono font-semibold ${
+                      className={`flex-1 rounded-lg px-2 py-1 font-mono font-semibold ${
                         (form.readingLineHeight || 1.82) === lh
                           ? 'bg-indigo-600 text-white'
                           : 'bg-[var(--bg-panel)]'
@@ -476,6 +479,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                       {lh}x
                     </button>
                   ))}
+                </div>
+                <div
+                  style={{
+                    fontFamily: resolveReadingFontCss(form.readingFontFamily || 'serif'),
+                    lineHeight: form.readingLineHeight || 1.82,
+                  }}
+                  className="mt-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 text-[12px] text-[var(--text-primary)]"
+                >
+                  The quick brown fox jumps over the lazy dog. 考研与六级真题阅读排版预览。
                 </div>
               </div>
 

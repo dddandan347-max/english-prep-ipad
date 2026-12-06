@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo, useRef } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
@@ -65,12 +65,24 @@ import {
 import { exportAnnotatedPaperPdf } from '@/services/pdfExportService';
 import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
 import { InteractiveParagraph } from './InteractiveParagraph';
-import { WordDetailPopover } from './WordDetailPopover';
-import { SentenceXrayModal } from './SentenceXrayModal';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
-import { IntensiveReadingView } from './IntensiveReadingView';
-import { IntensiveListeningView } from './IntensiveListeningView';
-import { ReviewNotesPane } from './ReviewNotesPane';
+import { READING_FONT_OPTIONS } from '@/config/readingFonts';
+
+const WordDetailPopover = lazy(() =>
+  import('./WordDetailPopover').then((m) => ({ default: m.WordDetailPopover }))
+);
+const SentenceXrayModal = lazy(() =>
+  import('./SentenceXrayModal').then((m) => ({ default: m.SentenceXrayModal }))
+);
+const IntensiveReadingView = lazy(() =>
+  import('./IntensiveReadingView').then((m) => ({ default: m.IntensiveReadingView }))
+);
+const IntensiveListeningView = lazy(() =>
+  import('./IntensiveListeningView').then((m) => ({ default: m.IntensiveListeningView }))
+);
+const ReviewNotesPane = lazy(() =>
+  import('./ReviewNotesPane').then((m) => ({ default: m.ReviewNotesPane }))
+);
 import { captureAndRecognizeHandwriting, enhanceHandwritingImage } from '@/services/ocrService';
 import {
   gradeSubjectiveQuestion,
@@ -272,9 +284,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     return map;
   }, [sectionStrokes]);
 
-  // Timer starts paused for manual launch; ticks purely in memory & flushes every 15s + submit/unmount
+  // Timer starts paused for manual launch; <ExamTimerButton /> isolates 1s ticks so ExamWorkspace never re-renders every second
   const [timerPaused, setTimerPaused] = useState(true);
-  const [liveElapsedSec, setLiveElapsedSec] = useState<number>(0);
   const liveElapsedRef = useRef<number>(0);
   const activeAttemptRef = useRef<{ id: string; status: string } | null>(null);
 
@@ -291,36 +302,8 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       setTimerPaused(true);
     }
     activeAttemptRef.current = { id: currentAttempt.id, status: currentAttempt.status };
-    const initialSec = currentAttempt.elapsedSeconds || 0;
-    liveElapsedRef.current = initialSec;
-    setLiveElapsedSec(initialSec);
+    liveElapsedRef.current = currentAttempt.elapsedSeconds || 0;
   }, [currentAttempt?.id, currentAttempt?.status]);
-
-  useEffect(() => {
-    if (!currentAttempt || currentAttempt.status !== 'in_progress' || timerPaused) return;
-    if (!persistedIdsRef.current.has(currentAttempt.id)) return;
-    const attemptId = currentAttempt.id;
-    let ticksSinceFlush = 0;
-
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
-      const next = liveElapsedRef.current + 1;
-      liveElapsedRef.current = next;
-      setLiveElapsedSec(next);
-      ticksSinceFlush++;
-      if (ticksSinceFlush >= 15) {
-        ticksSinceFlush = 0;
-        void db.attempts.update(attemptId, { elapsedSeconds: next });
-      }
-    }, 1000);
-
-    return () => {
-      window.clearInterval(id);
-      if (ticksSinceFlush > 0 && persistedIdsRef.current.has(attemptId)) {
-        void db.attempts.update(attemptId, { elapsedSeconds: liveElapsedRef.current });
-      }
-    };
-  }, [currentAttempt?.id, currentAttempt?.status, timerPaused, isCurrentPersisted]);
 
   // Split Pane Resize
   const [splitRatio, setSplitRatio] = useState<number>(settings.splitRatio || 56);
@@ -678,15 +661,15 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [currentSection?.questions, focusedQuestionId, isReviewMode, inkUndoStack, inkRedoStack]);
 
-  // #48 Gentle overtime alert once per session when countdown reaches 0
-  useEffect(() => {
-    if (!currentAttempt || !currentSection || isReviewMode) return;
-    const targetSec = (isSingleSectionMode ? currentSection.suggestedMinutes : paper.durationMinutes) * 60;
-    if (liveElapsedSec > targetSec && overtimeNotifiedRef.current !== currentAttempt.id) {
-      overtimeNotifiedRef.current = currentAttempt.id;
-      showToast('⏱️ 已达本卷建议用时，保持节奏继续作答即可');
-    }
-  }, [liveElapsedSec, currentAttempt, isReviewMode, isSingleSectionMode, currentSection?.suggestedMinutes, paper.durationMinutes]);
+  const blindMarkedSet = useMemo(
+    () => new Set((currentAttempt?.blindMarkedWords || []).map((b) => b.lemma.toLowerCase())),
+    [currentAttempt?.blindMarkedWords]
+  );
+
+  const usedMatchKeys = useMemo(
+    () => new Set((currentSection?.questions || []).map((q) => currentAttempt?.userAnswers[q.id]).filter(Boolean)),
+    [currentSection?.questions, currentAttempt?.userAnswers]
+  );
 
   if (!currentSection || !currentAttempt) {
     return (
@@ -697,10 +680,6 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   }
 
   const sourceLabel = `${paper.year} ${paper.category === 'kaoyan1' ? '考研英一' : '六级'} · ${currentSection.title}`;
-
-  const blindMarkedSet = new Set(
-    (currentAttempt.blindMarkedWords || []).map((b) => b.lemma.toLowerCase())
-  );
 
   const handleTapWord = async (payload: {
     word: string;
@@ -963,19 +942,12 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const targetMinutes = isSingleSectionMode
     ? currentSection.suggestedMinutes
     : paper.durationMinutes;
-  const remainingSec = targetMinutes * 60 - liveElapsedSec;
   const fmtClock = (sec: number) => {
     const abs = Math.abs(sec);
     const m = Math.floor(abs / 60);
     const s = abs % 60;
     return `${sec < 0 ? '+' : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
-
-  const usedMatchKeys = new Set(
-    currentSection.questions
-      .map((q) => currentAttempt.userAnswers[q.id])
-      .filter(Boolean)
-  );
 
   const fontSizePx = Math.round(17 * (settings.fontSizeScale || 1));
 
@@ -1045,43 +1017,31 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
         {/* Center / Right Controls */}
         <div className="flex shrink-0 items-center gap-1.5">
-          {/* Timer */}
-          <button
-            type="button"
-            disabled={isReviewMode}
-            onClick={() => {
+          {/* Isolated 1s Timer */}
+          <ExamTimerButton
+            attemptId={currentAttempt.id}
+            attemptStatus={currentAttempt.status}
+            initialElapsedSeconds={currentAttempt.elapsedSeconds || 0}
+            targetMinutes={targetMinutes}
+            timerPaused={timerPaused}
+            isReviewMode={isReviewMode}
+            isCurrentPersisted={isCurrentPersisted}
+            persistedIdsRef={persistedIdsRef}
+            liveElapsedRef={liveElapsedRef}
+            onTogglePause={() => {
               const nextPaused = !timerPaused;
               setTimerPaused(nextPaused);
               if (!nextPaused) {
                 void persistAttemptPatch({ elapsedSeconds: liveElapsedRef.current });
               }
             }}
-            title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时并生成做题记录' : '点击暂停计时'}
-            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
-              isReviewMode
-                ? 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-                : remainingSec < 0
-                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                : timerPaused
-                ? 'bg-blue-600/12 text-blue-700 ring-1 ring-blue-500/35 hover:bg-blue-600/20 dark:text-blue-300'
-                : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-            }`}
-          >
-            {isReviewMode ? (
-              <Clock className="h-3.5 w-3.5" />
-            ) : timerPaused ? (
-              <Play className="h-3 w-3" />
-            ) : (
-              <Pause className="h-3 w-3" />
-            )}
-            <span>
-              {isReviewMode
-                ? fmtClock(currentAttempt.elapsedSeconds)
-                : timerPaused
-                ? `${liveElapsedSec === 0 && !isCurrentPersisted ? '开始 ' : '继续 '}${fmtClock(liveElapsedSec)}`
-                : `${fmtClock(liveElapsedSec)} / ${targetMinutes}m`}
-            </span>
-          </button>
+            onOvertime={() => {
+              if (overtimeNotifiedRef.current !== currentAttempt.id) {
+                overtimeNotifiedRef.current = currentAttempt.id;
+                showToast('⏱️ 已达本卷建议用时，保持节奏继续作答即可');
+              }
+            }}
+          />
 
           {!isReviewMode ? (
             <>
@@ -1256,6 +1216,23 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   </span>
                   <span className="text-[11px] text-[var(--text-secondary)]">
                     {ambientPreset === 'off' ? '关' : ambientPreset === 'rain' ? '细雨' : ambientPreset === 'cafe' ? '咖啡厅' : '自习室'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cur = settings.readingFontFamily || 'serif';
+                    const idx = READING_FONT_OPTIONS.findIndex((o) => o.key === cur);
+                    const next = READING_FONT_OPTIONS[(idx + 1) % READING_FONT_OPTIONS.length];
+                    onUpdateSettings({ readingFontFamily: next.key });
+                    showToast(`🔤 已切换字体：${next.label}`);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                >
+                  <span className="font-medium">🔤 阅读字体</span>
+                  <span className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-300">
+                    {(READING_FONT_OPTIONS.find((o) => o.key === (settings.readingFontFamily || 'serif')) || READING_FONT_OPTIONS[0]).label}
                   </span>
                 </button>
 
@@ -1730,61 +1707,66 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
             {/* Unified Full-Sheet Passage + Pure-Handwriting Margin Pad (drawable between & across paragraphs!) */}
             {intensiveMode && currentSection.type === 'listening' ? (
-              <IntensiveListeningView
-                section={currentSection}
-                paperId={paper.id}
-                round={currentRound}
-                inkConfig={inkConfig}
-                strokesByAnchor={strokesByAnchor}
-                onInkHistoryPush={pushInkHistory}
-                onPencilToggleTool={() =>
-                  setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                }
-                userAnswers={currentAttempt.userAnswers}
-                isReviewMode={isReviewMode}
-                blindMarkedLemmas={blindMarkedSet}
-                currentTimeSec={listeningTimeSec}
-                subOffsetSec={listeningSubOffset}
-                focusedSegId={focusedListeningSegId}
-                questionJumpRequest={listeningQJump}
-                fontSizePx={fontSizePx}
-                onJumpAudio={(seg, loop) => {
-                  setFocusedListeningSegId(seg.id);
-                  setListeningJumpReq({
-                    startSec: Math.max(0, seg.startSec + listeningSubOffset),
-                    endSec: seg.endSec + listeningSubOffset,
-                    loopSegId: loop ? seg.id : null,
-                    autoPlay: true,
-                    nonce: Date.now() + Math.random(),
-                  });
-                }}
-                onSubOffsetChange={setListeningSubOffset}
-                onTapWord={(p) => void handleTapWord(p)}
-                onJumpToQuestion={(qNum) => {
-                  const targetQ = currentSection.questions.find((qq) => qq.number === qNum);
-                  if (targetQ) {
-                    setFocusedQuestionId(targetQ.id);
-                    questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              <Suspense fallback={<div className="p-6 text-center text-xs text-[var(--text-secondary)]">正在加载精听视图…</div>}>
+                <IntensiveListeningView
+                  section={currentSection}
+                  paperId={paper.id}
+                  round={currentRound}
+                  inkConfig={inkConfig}
+                  strokesByAnchor={strokesByAnchor}
+                  onInkHistoryPush={pushInkHistory}
+                  onPencilToggleTool={() =>
+                    setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
                   }
-                }}
-                onToast={showToast}
-              />
+                  userAnswers={currentAttempt.userAnswers}
+                  isReviewMode={isReviewMode}
+                  blindMarkedLemmas={blindMarkedSet}
+                  currentTimeSec={listeningTimeSec}
+                  subOffsetSec={listeningSubOffset}
+                  focusedSegId={focusedListeningSegId}
+                  questionJumpRequest={listeningQJump}
+                  fontSizePx={fontSizePx}
+                  onJumpAudio={(seg, loop) => {
+                    setFocusedListeningSegId(seg.id);
+                    setListeningJumpReq({
+                      startSec: Math.max(0, seg.startSec + listeningSubOffset),
+                      endSec: seg.endSec + listeningSubOffset,
+                      loopSegId: loop ? seg.id : null,
+                      autoPlay: true,
+                      nonce: Date.now() + Math.random(),
+                    });
+                  }}
+                  onSubOffsetChange={setListeningSubOffset}
+                  onTapWord={(p) => void handleTapWord(p)}
+                  onJumpToQuestion={(qNum) => {
+                    const targetQ = currentSection.questions.find((qq) => qq.number === qNum);
+                    if (targetQ) {
+                      setFocusedQuestionId(targetQ.id);
+                      questionCardRefs.current[targetQ.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    }
+                  }}
+                  onToast={showToast}
+                />
+              </Suspense>
             ) : intensiveMode ? (
-              <IntensiveReadingView
-                section={currentSection}
-                category={paper.category}
-                paperId={paper.id}
-                round={currentRound}
-                inkConfig={inkConfig}
-                intensiveStrokes={strokesByAnchor['intensive-sheet'] || []}
-                onInkHistoryPush={pushInkHistory}
-                blindMarkedLemmas={blindMarkedSet}
-                highlightSignals={highlightSignals}
-                fontSizePx={fontSizePx}
-                evidenceParaIndices={evidenceParaIndices}
-                onTapWord={(p) => void handleTapWord(p)}
-                onToast={showToast}
-              />
+              <Suspense fallback={<div className="p-6 text-center text-xs text-[var(--text-secondary)]">正在加载精读视图…</div>}>
+                <IntensiveReadingView
+                  section={currentSection}
+                  category={paper.category}
+                  paperId={paper.id}
+                  round={currentRound}
+                  inkConfig={inkConfig}
+                  intensiveStrokes={strokesByAnchor['intensive-sheet'] || []}
+                  onInkHistoryPush={pushInkHistory}
+                  blindMarkedLemmas={blindMarkedSet}
+                  highlightSignals={highlightSignals}
+                  fontSizePx={fontSizePx}
+                  fontFamily={settings.readingFontFamily || 'serif'}
+                  evidenceParaIndices={evidenceParaIndices}
+                  onTapWord={(p) => void handleTapWord(p)}
+                  onToast={showToast}
+                />
+              </Suspense>
             ) : currentSection.type === 'listening' ? (
               <div className="space-y-4">
                 {currentSection.paragraphs.length > 0 && (
@@ -2017,27 +1999,29 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
           }`}
         >
           {isReviewMode && reviewRightMode === 'notes' ? (
-            <ReviewNotesPane
-              paper={paper}
-              section={currentSection}
-              attempt={currentAttempt}
-              allAttempts={allMatchingAttempts || []}
-              strokes={sectionStrokes || []}
-              synonymRecords={sectionSynonyms || []}
-              objectiveStats={objectiveStats}
-              onSwitchLeftToPaperInk={() => setIntensiveMode(false)}
-              onSwitchLeftToIntensive={() => setIntensiveMode(true)}
-              onJumpToPara={(paraIdx) => jumpToEvidenceParagraph(paraIdx)}
-              onUpdateQuestionNote={(questionId, note) => {
-                void db.attempts.update(currentAttempt.id, {
-                  questionNotes: { ...(currentAttempt.questionNotes || {}), [questionId]: note },
-                });
-                showToast('✍️ 题目反思笔记已保存');
-              }}
-              onInspectWord={(word, lemma, sentence) =>
-                setSelectedWordPopup({ word, lemma, sentence })
-              }
-            />
+            <Suspense fallback={<div className="p-6 text-center text-xs text-[var(--text-secondary)]">正在加载笔记总览…</div>}>
+              <ReviewNotesPane
+                paper={paper}
+                section={currentSection}
+                attempt={currentAttempt}
+                allAttempts={allMatchingAttempts || []}
+                strokes={sectionStrokes || []}
+                synonymRecords={sectionSynonyms || []}
+                objectiveStats={objectiveStats}
+                onSwitchLeftToPaperInk={() => setIntensiveMode(false)}
+                onSwitchLeftToIntensive={() => setIntensiveMode(true)}
+                onJumpToPara={(paraIdx) => jumpToEvidenceParagraph(paraIdx)}
+                onUpdateQuestionNote={(questionId, note) => {
+                  void db.attempts.update(currentAttempt.id, {
+                    questionNotes: { ...(currentAttempt.questionNotes || {}), [questionId]: note },
+                  });
+                  showToast('✍️ 题目反思笔记已保存');
+                }}
+                onInspectWord={(word, lemma, sentence) =>
+                  setSelectedWordPopup({ word, lemma, sentence })
+                }
+              />
+            </Suspense>
           ) : (
           <InkAnchorOverlay
             paperId={paper.id}
@@ -2975,7 +2959,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     <b>
                       {answeredCount} / {allQs.length}
                     </b>{' '}
-                    题 · 用时 {fmtClock(liveElapsedSec)}
+                    题 · 用时 {fmtClock(liveElapsedRef.current)}
                   </p>
                 </div>
               </div>
@@ -3178,29 +3162,129 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       )}
 
       {/* Word Detail Popover */}
-      {selectedWordPopup && (
-        <WordDetailPopover
-          word={selectedWordPopup.word}
-          lemma={selectedWordPopup.lemma}
-          sentence={selectedWordPopup.sentence}
-          category={paper.category}
-          sourceLabel={sourceLabel}
-          paperId={paper.id}
-          sectionId={currentSection?.id}
-          onClose={() => setSelectedWordPopup(null)}
-        />
-      )}
+      <Suspense fallback={null}>
+        {selectedWordPopup && (
+          <WordDetailPopover
+            word={selectedWordPopup.word}
+            lemma={selectedWordPopup.lemma}
+            sentence={selectedWordPopup.sentence}
+            category={paper.category}
+            sourceLabel={sourceLabel}
+            paperId={paper.id}
+            sectionId={currentSection?.id}
+            onClose={() => setSelectedWordPopup(null)}
+          />
+        )}
 
-      {/* Sentence X-Ray Modal */}
-      {xraySentence && (
-        <SentenceXrayModal
-          sentence={xraySentence}
-          sourceLabel={sourceLabel}
-          sectionId={currentSection?.id}
-          category={paper.category}
-          onClose={() => setXraySentence(null)}
-        />
-      )}
+        {/* Sentence X-Ray Modal */}
+        {xraySentence && (
+          <SentenceXrayModal
+            sentence={xraySentence}
+            sourceLabel={sourceLabel}
+            sectionId={currentSection?.id}
+            category={paper.category}
+            onClose={() => setXraySentence(null)}
+          />
+        )}
+      </Suspense>
     </div>
+  );
+};
+
+interface ExamTimerButtonProps {
+  attemptId: string;
+  attemptStatus: string;
+  initialElapsedSeconds: number;
+  targetMinutes: number;
+  timerPaused: boolean;
+  isReviewMode: boolean;
+  isCurrentPersisted: boolean;
+  persistedIdsRef: React.MutableRefObject<Set<string>>;
+  liveElapsedRef: React.MutableRefObject<number>;
+  onTogglePause: () => void;
+  onOvertime: () => void;
+}
+
+const ExamTimerButton: React.FC<ExamTimerButtonProps> = ({
+  attemptId,
+  attemptStatus,
+  initialElapsedSeconds,
+  targetMinutes,
+  timerPaused,
+  isReviewMode,
+  isCurrentPersisted,
+  persistedIdsRef,
+  liveElapsedRef,
+  onTogglePause,
+  onOvertime,
+}) => {
+  const [displaySec, setDisplaySec] = useState<number>(initialElapsedSeconds);
+
+  useEffect(() => {
+    setDisplaySec(initialElapsedSeconds);
+  }, [attemptId, initialElapsedSeconds]);
+
+  useEffect(() => {
+    if (attemptStatus !== 'in_progress' || timerPaused || !isCurrentPersisted) return;
+    let ticksSinceFlush = 0;
+    const targetSec = targetMinutes * 60;
+
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      const next = liveElapsedRef.current + 1;
+      liveElapsedRef.current = next;
+      setDisplaySec(next);
+      if (next > targetSec) {
+        onOvertime();
+      }
+      ticksSinceFlush++;
+      if (ticksSinceFlush >= 15) {
+        ticksSinceFlush = 0;
+        void db.attempts.update(attemptId, { elapsedSeconds: next });
+      }
+    }, 1000);
+
+    return () => {
+      window.clearInterval(id);
+      if (ticksSinceFlush > 0 && persistedIdsRef.current.has(attemptId)) {
+        void db.attempts.update(attemptId, { elapsedSeconds: liveElapsedRef.current });
+      }
+    };
+  }, [attemptId, attemptStatus, timerPaused, isCurrentPersisted, targetMinutes]);
+
+  const remainingSec = targetMinutes * 60 - displaySec;
+  const elapsedClock = `${String(Math.floor(displaySec / 60)).padStart(2, '0')}:${String(displaySec % 60).padStart(2, '0')}`;
+
+  return (
+    <button
+      type="button"
+      disabled={isReviewMode}
+      onClick={onTogglePause}
+      title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时并生成做题记录' : '点击暂停计时'}
+      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
+        isReviewMode
+          ? 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+          : remainingSec < 0
+          ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+          : timerPaused
+          ? 'bg-blue-600/12 text-blue-700 ring-1 ring-blue-500/35 hover:bg-blue-600/20 dark:text-blue-300'
+          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+      }`}
+    >
+      {isReviewMode ? (
+        <Clock className="h-3.5 w-3.5" />
+      ) : timerPaused ? (
+        <Play className="h-3 w-3" />
+      ) : (
+        <Pause className="h-3 w-3" />
+      )}
+      <span>
+        {isReviewMode
+          ? elapsedClock
+          : timerPaused
+          ? `${displaySec === 0 && !isCurrentPersisted ? '开始 ' : '继续 '}${elapsedClock}`
+          : `${elapsedClock} / ${targetMinutes}m`}
+      </span>
+    </button>
   );
 };

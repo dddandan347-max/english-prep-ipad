@@ -1,3 +1,5 @@
+import type { ReadingFontKey } from '@/config/readingFonts';
+
 export type AnkiCardKind = 'vocab_context' | 'sentence_xray' | 'synonym_pair' | 'cloze_sentence';
 
 export interface AnkiQueueItem {
@@ -43,14 +45,16 @@ export interface AnkiQueueItem {
 export interface AppSettings {
   id: 'singleton';
   deepseekApiKey: string;
+  /** 上次由内置常量写入的 Key 值，用于区分「内置给的」与「用户手填的」（见 config/builtinApiKey.ts） */
+  builtinKeyApplied?: string;
   deepseekBaseUrl: string;
   fastModel: string;         // default: 'deepseek-chat' (V3)
   reasoningModel: string;    // default: 'deepseek-reasoner' (R1)
   paperTheme: 'auto' | 'warm' | 'pure' | 'dark';
   fontSizeScale: number;     // 0.9 | 1.0 | 1.15 | 1.3
-  readingFontFamily?: 'serif' | 'sans'; // #93 font toggle
+  readingFontFamily?: ReadingFontKey;   // #93 6-font reading switcher
   readingLineHeight?: number;           // #93 1.65 | 1.82 | 2.0
-  targetExamDate?: string;              // #91 e.g. '2026-12-20'
+  targetExamDate?: string;              // #91 e.g. '2027-12-18'
   targetExamName?: string;              // #91 e.g. '考研初试'
   dailyGoalMinutes?: number;            // #91 default 45
   splitRatio: number;        // Left pane percentage e.g. 56
@@ -68,4 +72,5 @@ export interface AppSettings {
   inkThinning?: number;      // 0..0.85 Apple Pencil pressure thinning
   inkBaseSize?: number;      // 1.5..6.0 base pen size
   leftHandedMode?: boolean;  // Mirror margin pad & panes for left-handed writing
+  autoSyncEnabled?: boolean; // iPad 联网时自动把全量快照推回电脑（默认 true）
 }

@@ -24,6 +24,10 @@ import {
   resolveGrammarTopic,
 } from '../src/services/grammarNotes.ts';
 import {
+  READING_FONT_OPTIONS,
+  resolveReadingFontCss,
+} from '../src/config/readingFonts.ts';
+import {
   redactSettingsForBackup,
   mergeSettingsKeepingLocalKey,
 } from '../src/services/backupRedaction.ts';
@@ -429,4 +433,15 @@ test('prebuilt intensive packs (kaoyan1 & cet6) provide complete skeletons, sent
     }
     assert.equal(totalNotes, spec.expectedSentenceCount, `sentence count mismatch in ${spec.category}`);
   }
+});
+
+test('readingFonts provides 6 distinct font presets and falls back cleanly', () => {
+  assert.equal(READING_FONT_OPTIONS.length, 6);
+  const keys = new Set(READING_FONT_OPTIONS.map((f) => f.key));
+  assert.equal(keys.size, 6);
+  for (const opt of READING_FONT_OPTIONS) {
+    assert.ok(opt.label && opt.desc && opt.cssFamily);
+    assert.equal(resolveReadingFontCss(opt.key), opt.cssFamily);
+  }
+  assert.equal(resolveReadingFontCss('unknown-font'), READING_FONT_OPTIONS[0].cssFamily);
 });
