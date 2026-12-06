@@ -34,6 +34,7 @@ const ttsMemoryCache = new Map<string, Buffer>();
 const ttsInflight = new Map<string, Promise<Buffer>>();
 const audioDownloads = new Map<string, Promise<string>>();
 const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; segments: Array<{ startSec: number; endSec: number; en: string; episode?: string }> }>>();
+const videoExtractJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; rawText: string; segments: Array<{ startSec: number; endSec: number; text: string }> }>>();
 
 function resolveVoice(accent: string, requestedVoice?: string | null): string {
   if (requestedVoice && ALLOWED_VOICES.has(requestedVoice)) {
@@ -793,6 +794,159 @@ function attachMediaMiddlewares(
           res.statusCode = 502;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '知识库未连接' }));
+        });
+      return;
+    }
+
+    // Bilibili video / anthology metadata importer
+    if (parsed.pathname === '/api/video/import' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024)
+        .then(async (body) => {
+          const { urlOrBvid } = JSON.parse(body) as { urlOrBvid?: string };
+          const match = String(urlOrBvid || '').match(/BV[0-9A-Za-z]+/);
+          if (!match) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '未识别到有效的 B 站 BV 号' }));
+            return;
+          }
+          const bvid = match[0];
+          const apiRes = await fetch(`https://api.bilibili.com/x/web-interface/view?bvid=${bvid}`, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
+              Referer: 'https://www.bilibili.com/',
+            },
+          });
+          if (!apiRes.ok) throw new Error(`Bilibili API HTTP ${apiRes.status}`);
+          const json = (await apiRes.json()) as {
+            code: number;
+            message?: string;
+            data?: {
+              bvid: string;
+              title: string;
+              pic?: string;
+              owner?: { name?: string };
+              pages?: Array<{ page: number; part: string; duration: number }>;
+            };
+          };
+          if (json.code !== 0 || !json.data) {
+            throw new Error(json.message || `Bilibili API code=${json.code}`);
+          }
+          const d = json.data;
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              ok: true,
+              bvid: d.bvid,
+              title: d.title,
+              author: d.owner?.name || '',
+              cover: d.pic || '',
+              episodes: (d.pages || []).map((p) => ({
+                page: p.page,
+                title: p.part || `P${p.page}`,
+                durationSec: p.duration || 0,
+              })),
+            })
+          );
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '导入失败' }));
+        });
+      return;
+    }
+
+    // Bilibili episode audio download (yt-dlp) + Whisper transcription (/api/video/extract)
+    if (parsed.pathname === '/api/video/extract' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024)
+        .then(async (body) => {
+          const { bvid, page = 1 } = JSON.parse(body) as { bvid?: string; page?: number };
+          const cleanBv = String(bvid || '').match(/BV[0-9A-Za-z]+/)?.[0];
+          const pNum = Math.max(1, Number(page) || 1);
+          if (!cleanBv) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+            return;
+          }
+
+          const transcriptDir = path.resolve(process.cwd(), '.cache/video-transcripts');
+          const audioDir = path.resolve(process.cwd(), '.cache/video-audio');
+          await fsp.mkdir(transcriptDir, { recursive: true });
+          await fsp.mkdir(audioDir, { recursive: true });
+
+          const jobKey = `${cleanBv}_p${pNum}`;
+          const outJson = path.join(transcriptDir, `${jobKey}.json`);
+          if (fs.existsSync(outJson)) {
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(await fsp.readFile(outJson, 'utf8'));
+            return;
+          }
+
+          let job = videoExtractJobs.get(jobKey);
+          if (!job) {
+            job = (async () => {
+              const envWithTools = {
+                ...process.env,
+                PATH: `G:\\anaconda\\Scripts;G:\\anaconda\\Library\\bin;${process.env.PATH || ''}`,
+              };
+              const audioOut = path.join(audioDir, `${jobKey}.mp3`);
+              if (!fs.existsSync(audioOut)) {
+                const ytDlpBin = fs.existsSync('G:\\anaconda\\Scripts\\yt-dlp.exe')
+                  ? 'G:\\anaconda\\Scripts\\yt-dlp.exe'
+                  : 'yt-dlp';
+                await execFileAsync(
+                  ytDlpBin,
+                  [
+                    '-f',
+                    'ba/b',
+                    '-x',
+                    '--audio-format',
+                    'mp3',
+                    '--audio-quality',
+                    '5',
+                    '--no-playlist',
+                    '-o',
+                    audioOut,
+                    `https://www.bilibili.com/video/${cleanBv}?p=${pNum}`,
+                  ],
+                  { env: envWithTools, timeout: 180000, windowsHide: true }
+                );
+              }
+              const venvPy = path.resolve(process.cwd(), '.venv/Scripts/python.exe');
+              const pyBin = fs.existsSync(venvPy) ? venvPy : 'python';
+              const scriptPath = path.resolve(process.cwd(), 'scripts/transcribe-video.py');
+              await execFileAsync(pyBin, [scriptPath, '--audio', audioOut, '--out', outJson], {
+                env: envWithTools,
+                timeout: 300000,
+                windowsHide: true,
+              });
+              return JSON.parse(await fsp.readFile(outJson, 'utf8'));
+            })();
+            videoExtractJobs.set(jobKey, job);
+          }
+
+          try {
+            const payload = await job;
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify(payload));
+          } finally {
+            videoExtractJobs.delete(jobKey);
+          }
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: err instanceof Error ? err.message : '视频转写提取失败',
+            })
+          );
         });
       return;
     }

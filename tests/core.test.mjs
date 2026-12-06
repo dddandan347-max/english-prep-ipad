@@ -495,3 +495,16 @@ test('KAOYAN2_PAPERS provides complete 2010-2025 papers, sections, and questions
   assert.equal(totalSecs, 128);
   assert.equal(totalQs, 768);
 });
+
+test('prebuilt BV1xV4y1N7hZ video course provides 28 episodes with intensive reading breakdowns', () => {
+  const coursePath = path.join(process.cwd(), 'public', 'video-courses', 'BV1xV4y1N7hZ.json');
+  assert.ok(fs.existsSync(coursePath), 'missing public/video-courses/BV1xV4y1N7hZ.json');
+  const course = JSON.parse(fs.readFileSync(coursePath, 'utf8'));
+  assert.equal(course.bvid, 'BV1xV4y1N7hZ');
+  assert.equal(course.episodes.length, 28);
+  for (const ep of course.episodes.slice(1)) {
+    assert.ok(Array.isArray(ep.paragraphs) && ep.paragraphs.length > 0, `empty paragraphs in p${ep.page}`);
+    assert.ok(ep.notesBySentenceKey && Object.keys(ep.notesBySentenceKey).length > 0, `empty notesBySentenceKey in p${ep.page}`);
+    assert.ok(ep.skeleton && ep.skeleton.mainIdea?.trim(), `empty skeleton.mainIdea in p${ep.page}`);
+  }
+});

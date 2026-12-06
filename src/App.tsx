@@ -55,6 +55,11 @@ const StudyNotesModal = lazy(() =>
 const WritingNotesModal = lazy(() =>
   import('./components/WritingNotesModal').then((m) => ({ default: m.WritingNotesModal }))
 );
+const VideoIntensiveWorkspace = lazy(() =>
+  import('./components/VideoIntensiveWorkspace').then((m) => ({
+    default: m.VideoIntensiveWorkspace,
+  }))
+);
 const KbBridgeModal = lazy(() =>
   import('./components/KbBridgeModal').then((m) => ({ default: m.KbBridgeModal }))
 );
@@ -115,6 +120,7 @@ export const App: React.FC = () => {
   const [dossierInitialQuery, setDossierInitialQuery] = useState('');
   const [showStudyNotes, setShowStudyNotes] = useState(false);
   const [showWritingNotes, setShowWritingNotes] = useState(false);
+  const [showVideoStudio, setShowVideoStudio] = useState(false);
   const [showKbBridge, setShowKbBridge] = useState(false);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
@@ -518,6 +524,15 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
+                onClick={() => setShowVideoStudio(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+              >
+                <span className="text-sm leading-none">📺</span>
+                <span>外刊视频</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowKbBridge(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 active:scale-95 dark:text-emerald-300"
               >
@@ -896,6 +911,13 @@ export const App: React.FC = () => {
         )}
         {showWritingNotes && (
           <WritingNotesModal onClose={() => setShowWritingNotes(false)} />
+        )}
+        {showVideoStudio && (
+          <VideoIntensiveWorkspace
+            fontSizePx={Math.round(17 * (settings.fontSizeScale || 1))}
+            fontFamily={settings.readingFontFamily || 'serif'}
+            onBack={() => setShowVideoStudio(false)}
+          />
         )}
         {showKbBridge && (
           <KbBridgeModal onClose={() => setShowKbBridge(false)} />
