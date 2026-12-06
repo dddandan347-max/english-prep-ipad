@@ -66,6 +66,9 @@ import { exportAnnotatedPaperPdf } from '@/services/pdfExportService';
 import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
 import { InteractiveParagraph } from './InteractiveParagraph';
 import { ListeningPlayerBar } from './ListeningPlayerBar';
+import { ExamTimerButton } from './ExamTimerButton';
+import { FloatingInkDock } from './FloatingInkDock';
+import { SubmitConfirmModal } from './SubmitConfirmModal';
 import { READING_FONT_OPTIONS } from '@/config/readingFonts';
 
 const WordDetailPopover = lazy(() =>
@@ -624,6 +627,29 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       }
 
       const qs = currentSection?.questions || [];
+      if (e.key === ' ' && !isReviewMode) {
+        e.preventDefault();
+        const nextPaused = !timerPaused;
+        setTimerPaused(nextPaused);
+        if (!nextPaused) {
+          void persistAttemptPatch({ elapsedSeconds: liveElapsedRef.current });
+        }
+        return;
+      }
+      if (e.key === 'Enter' && currentSection && currentSection.type !== 'writing') {
+        e.preventDefault();
+        if (!isReviewMode && currentAttempt?.mode === 'strict') {
+          if (persistedIdsRef.current.has(currentAttempt.id)) {
+            void db.attempts.update(currentAttempt.id, { mode: 'practice' });
+          } else {
+            setDraftAttempt((prev) => ({ ...prev, mode: 'practice' }));
+          }
+          setIntensiveMode(true);
+        } else {
+          setIntensiveMode((v) => !v);
+        }
+        return;
+      }
       if (qs.length === 0) return;
 
       if (e.key === 'j' || e.key === 'J' || e.key === 'ArrowDown') {
@@ -659,7 +685,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [currentSection?.questions, focusedQuestionId, isReviewMode, inkUndoStack, inkRedoStack]);
+  }, [currentSection, currentAttempt, focusedQuestionId, isReviewMode, timerPaused, inkUndoStack, inkRedoStack]);
 
   const blindMarkedSet = useMemo(
     () => new Set((currentAttempt?.blindMarkedWords || []).map((b) => b.lemma.toLowerCase())),
@@ -936,6 +962,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
     } finally {
       setGradingQid(null);
     }
+  };
+
+  const scrollToPassageBlank = (qNumber: number) => {
+    const el = document.querySelector<HTMLElement>(`[data-blank-num="${qNumber}"]`);
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.classList.add('ring-2', 'ring-amber-500', 'bg-amber-400/35');
+    window.setTimeout(() => {
+      el.classList.remove('ring-2', 'ring-amber-500', 'bg-amber-400/35');
+    }, 1500);
   };
 
   // Suggested target seconds
@@ -2096,6 +2132,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         onClick={() => {
                           setFocusedQuestionId(q.id);
                           questionCardRefs.current[q.id]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                          scrollToPassageBlank(q.number);
                         }}
                         className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-semibold ${
                           chosen
@@ -2127,7 +2164,16 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   ref={(el) => {
                     questionCardRefs.current[q.id] = el;
                   }}
-                  onClick={() => setFocusedQuestionId(q.id)}
+                  onClick={() => {
+                    setFocusedQuestionId(q.id);
+                    if (
+                      currentSection.type === 'cloze' ||
+                      currentSection.type === 'banked_cloze' ||
+                      currentSection.type === 'translation_sentences'
+                    ) {
+                      scrollToPassageBlank(q.number);
+                    }
+                  }}
                   className={`rounded-2xl border bg-[var(--bg-panel)] p-4 shadow-2xs ${
                     focusedQuestionId === q.id
                       ? 'border-blue-500/60 ring-1 ring-blue-500/25'
@@ -2944,76 +2990,18 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             Boolean(currentAttempt.userAnswers[q.id]?.trim()) ||
             Boolean(photoPreviews[q.id])
         ).length;
-        const unanswered = allQs.length - answeredCount;
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
-            <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xl space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-600/15 text-blue-600">
-                  <AlertTriangle className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-extrabold">确认交卷并进入批改精读？</h3>
-                  <p className="mt-1 text-xs text-[var(--text-secondary)]">
-                    当前为 <b>第 {currentRound} 刷</b> · 已作答{' '}
-                    <b>
-                      {answeredCount} / {allQs.length}
-                    </b>{' '}
-                    题 · 用时 {fmtClock(liveElapsedRef.current)}
-                  </p>
-                </div>
-              </div>
-
-              {/* #45 Per-section answered breakdown for multi-section papers */}
-              {activeSections.length > 1 && (
-                <div className="max-h-36 space-y-1 overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2.5 text-xs">
-                  {activeSections.map((sec) => {
-                    const secDone = sec.questions.filter(
-                      (q) =>
-                        Boolean(currentAttempt.userAnswers[q.id]?.trim()) ||
-                        Boolean(photoPreviews[q.id])
-                    ).length;
-                    const secComplete = secDone === sec.questions.length;
-                    return (
-                      <div key={sec.id} className="flex items-center justify-between">
-                        <span className="truncate pr-2 font-medium">{sec.title}</span>
-                        <span
-                          className={`shrink-0 font-mono font-bold ${
-                            secComplete ? 'text-emerald-600' : 'text-amber-600'
-                          }`}
-                        >
-                          {secDone}/{sec.questions.length}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {unanswered > 0 && (
-                <div className="rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs font-medium text-amber-800 dark:text-amber-200">
-                  ⚠️ 检测到还有 <b>{unanswered}</b> 题尚未填写答案。如果是误触交卷，可点下方「继续做题」；若已写完手写纸上也可随时撤回重改。
-                </div>
-              )}
-
-              <div className="flex justify-end gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setShowSubmitConfirm(false)}
-                  className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-4 py-2 text-xs font-semibold"
-                >
-                  继续做题
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleSubmitExam()}
-                  className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-xs hover:bg-blue-700"
-                >
-                  确认交卷批改
-                </button>
-              </div>
-            </div>
-          </div>
+          <SubmitConfirmModal
+            currentRound={currentRound}
+            answeredCount={answeredCount}
+            totalCount={allQs.length}
+            elapsedClock={fmtClock(liveElapsedRef.current)}
+            activeSections={activeSections}
+            currentAttempt={currentAttempt}
+            photoPreviews={photoPreviews}
+            onCancel={() => setShowSubmitConfirm(false)}
+            onConfirm={() => void handleSubmitExam()}
+          />
         );
       })()}
 
@@ -3154,6 +3142,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         </div>
       )}
 
+      {/* Floating Pencil Brush Dock */}
+      <FloatingInkDock
+        inkConfig={inkConfig}
+        canUndo={inkUndoStack.length > 0}
+        onChangeInk={setInkConfig}
+        onUndo={() => void handleUndoLastStroke()}
+      />
+
       {/* Toast Notification */}
       {toastMsg && (
         <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-stone-900/92 px-4 py-2 text-xs font-semibold text-white shadow-lg">
@@ -3188,103 +3184,5 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
         )}
       </Suspense>
     </div>
-  );
-};
-
-interface ExamTimerButtonProps {
-  attemptId: string;
-  attemptStatus: string;
-  initialElapsedSeconds: number;
-  targetMinutes: number;
-  timerPaused: boolean;
-  isReviewMode: boolean;
-  isCurrentPersisted: boolean;
-  persistedIdsRef: React.MutableRefObject<Set<string>>;
-  liveElapsedRef: React.MutableRefObject<number>;
-  onTogglePause: () => void;
-  onOvertime: () => void;
-}
-
-const ExamTimerButton: React.FC<ExamTimerButtonProps> = ({
-  attemptId,
-  attemptStatus,
-  initialElapsedSeconds,
-  targetMinutes,
-  timerPaused,
-  isReviewMode,
-  isCurrentPersisted,
-  persistedIdsRef,
-  liveElapsedRef,
-  onTogglePause,
-  onOvertime,
-}) => {
-  const [displaySec, setDisplaySec] = useState<number>(initialElapsedSeconds);
-
-  useEffect(() => {
-    setDisplaySec(initialElapsedSeconds);
-  }, [attemptId, initialElapsedSeconds]);
-
-  useEffect(() => {
-    if (attemptStatus !== 'in_progress' || timerPaused || !isCurrentPersisted) return;
-    let ticksSinceFlush = 0;
-    const targetSec = targetMinutes * 60;
-
-    const id = window.setInterval(() => {
-      if (document.hidden) return;
-      const next = liveElapsedRef.current + 1;
-      liveElapsedRef.current = next;
-      setDisplaySec(next);
-      if (next > targetSec) {
-        onOvertime();
-      }
-      ticksSinceFlush++;
-      if (ticksSinceFlush >= 15) {
-        ticksSinceFlush = 0;
-        void db.attempts.update(attemptId, { elapsedSeconds: next });
-      }
-    }, 1000);
-
-    return () => {
-      window.clearInterval(id);
-      if (ticksSinceFlush > 0 && persistedIdsRef.current.has(attemptId)) {
-        void db.attempts.update(attemptId, { elapsedSeconds: liveElapsedRef.current });
-      }
-    };
-  }, [attemptId, attemptStatus, timerPaused, isCurrentPersisted, targetMinutes]);
-
-  const remainingSec = targetMinutes * 60 - displaySec;
-  const elapsedClock = `${String(Math.floor(displaySec / 60)).padStart(2, '0')}:${String(displaySec % 60).padStart(2, '0')}`;
-
-  return (
-    <button
-      type="button"
-      disabled={isReviewMode}
-      onClick={onTogglePause}
-      title={isReviewMode ? '本轮用时' : timerPaused ? '点击开始计时并生成做题记录' : '点击暂停计时'}
-      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-mono text-xs font-semibold transition-colors ${
-        isReviewMode
-          ? 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
-          : remainingSec < 0
-          ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-          : timerPaused
-          ? 'bg-blue-600/12 text-blue-700 ring-1 ring-blue-500/35 hover:bg-blue-600/20 dark:text-blue-300'
-          : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-      }`}
-    >
-      {isReviewMode ? (
-        <Clock className="h-3.5 w-3.5" />
-      ) : timerPaused ? (
-        <Play className="h-3 w-3" />
-      ) : (
-        <Pause className="h-3 w-3" />
-      )}
-      <span>
-        {isReviewMode
-          ? elapsedClock
-          : timerPaused
-          ? `${displaySec === 0 && !isCurrentPersisted ? '开始 ' : '继续 '}${elapsedClock}`
-          : `${elapsedClock} / ${targetMinutes}m`}
-      </span>
-    </button>
   );
 };

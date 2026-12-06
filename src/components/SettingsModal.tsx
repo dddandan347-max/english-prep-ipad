@@ -11,7 +11,12 @@ import {
 import { READING_FONT_OPTIONS, resolveReadingFontCss } from '@/config/readingFonts';
 import { callDeepSeekChat } from '@/services/deepseekService';
 import { EDGE_TTS_VOICES } from '@/services/speechService';
-import { readSyncStatus, syncNow, type SyncStatus } from '@/services/autoSyncService';
+import {
+  pullAndMergeFromServer,
+  readSyncStatus,
+  syncNow,
+  type SyncStatus,
+} from '@/services/autoSyncService';
 import { EXAM_TARGET } from '@/config/examTarget';
 
 interface SettingsModalProps {
@@ -167,6 +172,22 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
       setStatusMsg(`✅ 已推送到电脑 ${mb}，并留了一份时间戳快照`);
     } else {
       setStatusMsg(`❌ ${result.error || '推送失败'}（电脑服务未启动或不在同一网络）`);
+    }
+  };
+
+  const handlePullMerge = async () => {
+    setStatusMsg('⏳ 正在从电脑拉取快照并按时间戳合并…');
+    const res = await pullAndMergeFromServer();
+    if (res.ok) {
+      const conflictNote =
+        (res.conflicts || 0) > 0
+          ? `（检测到 ${res.conflicts} 处记录差异，已保留本机较新的 ${res.newerLocalSkipped || 0} 条）`
+          : '';
+      setStatusMsg(
+        `✅ 双向合并完成：合入 ${res.attemptsCount ?? 0} 条记录 / ${res.strokesCount ?? 0} 笔迹 / ${res.ankiCount ?? 0} 张卡${conflictNote}`
+      );
+    } else {
+      setStatusMsg(`❌ ${res.error || '拉取合并失败'}`);
     }
   };
 
@@ -843,7 +864,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                   onClick={handleSyncNow}
                   className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 font-semibold text-emerald-700 dark:text-emerald-300"
                 >
-                  立即同步
+                  立即推送
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePullMerge}
+                  className="rounded-xl border border-blue-500/35 bg-blue-500/10 px-2.5 py-1.5 font-semibold text-blue-700 dark:text-blue-300"
+                >
+                  拉取合并
                 </button>
                 <label className="flex cursor-pointer select-none items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 font-semibold">
                   <input

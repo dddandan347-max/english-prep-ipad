@@ -1,6 +1,7 @@
 import React, { memo, useMemo, useState } from 'react';
-import { GitBranch, List, Volume2 } from 'lucide-react';
+import { Camera, GitBranch, List, Volume2 } from 'lucide-react';
 import type { SentenceClausePart } from '@/types/vocab';
+import { exportSentenceDiagramPng } from '../services/diagramExportService';
 
 const CLAUSE_COLOR_CLASSES: Record<string, string> = {
   blue: 'border-blue-600 bg-blue-500/12 text-blue-950 dark:border-blue-400 dark:bg-blue-500/20 dark:text-blue-100',
@@ -32,12 +33,47 @@ export function splitClausesForDiagram(clauses: SentenceClausePart[]): {
   return { trunks, branches };
 }
 
+/**
+ * #7 根据句法分支的中文说明与角色，在整句中文译文中定位重合度最高的中文子句区间，
+ * 用于鼠标悬停或点击结构图分支时高亮对照中文意群。
+ */
+export function matchChineseClauseSpan(
+  translation: string,
+  clause: SentenceClausePart | null | undefined
+): { start: number; end: number } | null {
+  if (!translation || !clause) return null;
+  const cleanExp = (clause.explanation || '')
+    .replace(/(核心主干|主干|主语|谓语|宾语|定语|状语|补语|同位语|从句|引导|修饰|连接|非谓语|分词|不定式|介词短语|插入语)/g, '');
+  const expChars = new Set(Array.from(cleanExp).filter((c) => /[\u4e00-\u9fa5]/.test(c)));
+  if (expChars.size === 0) return null;
+
+  const segRegex = /[^，。；：！？]+/g;
+  let best: { start: number; end: number; score: number } | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = segRegex.exec(translation)) !== null) {
+    const chunk = m[0];
+    if (chunk.trim().length < 2) continue;
+    let score = 0;
+    for (const ch of chunk) {
+      if (expChars.has(ch)) score++;
+    }
+    if (score >= 2 && (!best || score > best.score)) {
+      best = { start: m.index, end: m.index + chunk.length, score };
+    }
+  }
+  return best ? { start: best.start, end: best.end } : null;
+}
+
 interface SentenceStructureDiagramProps {
+  sentence?: string;
+  translation?: string;
+  sourceLabel?: string;
   mainTrunk: string;
   clauses: SentenceClausePart[];
   trunkOnlyMode?: boolean;
   onClickRole: (role: string) => void;
   onSpeakSegment?: (segment: string, idx: number) => void;
+  onHoverClause?: (clause: SentenceClausePart | null) => void;
   defaultView?: 'diagram' | 'list';
 }
 
@@ -47,11 +83,15 @@ interface SentenceStructureDiagramProps {
  * 点击任意 [成分标签] 直接打开对应语法笔记；点击片段可单独朗读；支持一键切换树形结构图 / 紧凑列表。
  */
 export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> = memo(({
+  sentence,
+  translation,
+  sourceLabel,
   mainTrunk,
   clauses,
   trunkOnlyMode = false,
   onClickRole,
   onSpeakSegment,
+  onHoverClause,
   defaultView = 'diagram',
 }) => {
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>(defaultView);
@@ -71,7 +111,27 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
         </div>
 
         {clauses.length > 0 && (
-          <div className="inline-flex shrink-0 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[10px] font-bold">
+          <div className="inline-flex shrink-0 items-center gap-1">
+            {sentence && (
+              <button
+                type="button"
+                title="导出句型结构图高清 PNG 卡片"
+                onClick={() =>
+                  exportSentenceDiagramPng({
+                    sentence,
+                    mainTrunk,
+                    clauses,
+                    translation,
+                    sourceLabel,
+                  })
+                }
+                className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-bold text-[var(--text-secondary)] hover:border-indigo-500 hover:text-indigo-600 dark:hover:text-indigo-300"
+              >
+                <Camera className="h-3 w-3" />
+                <span>存图</span>
+              </button>
+            )}
+            <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[10px] font-bold">
             <button
               type="button"
               onClick={() => setViewMode('diagram')}
@@ -96,6 +156,7 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
               <List className="h-3 w-3" />
               <span>列表</span>
             </button>
+            </div>
           </div>
         )}
       </div>
@@ -123,7 +184,12 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
                             ? '点击朗读该主干片段；点击标签看语法笔记'
                             : '点击标签看语法笔记'
                         }
-                        onClick={() => handleSegmentClick(clause.segment, origIdx)}
+                        onClick={() => {
+                          onHoverClause?.(clause);
+                          handleSegmentClick(clause.segment, origIdx);
+                        }}
+                        onMouseEnter={() => onHoverClause?.(clause)}
+                        onMouseLeave={() => onHoverClause?.(null)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();
@@ -189,7 +255,12 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
                             ? '点击朗读该修饰分支；点击标签看语法笔记'
                             : '点击标签看语法笔记'
                         }
-                        onClick={() => handleSegmentClick(clause.segment, origIdx)}
+                        onClick={() => {
+                          onHoverClause?.(clause);
+                          handleSegmentClick(clause.segment, origIdx);
+                        }}
+                        onMouseEnter={() => onHoverClause?.(clause)}
+                        onMouseLeave={() => onHoverClause?.(null)}
                         onKeyDown={(e) => {
                           if (e.key === 'Enter' || e.key === ' ') {
                             e.preventDefault();

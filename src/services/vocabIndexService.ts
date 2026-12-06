@@ -1,5 +1,5 @@
 import { CORE_VOCAB_LIST } from '@/data/vocab/coreVocab';
-import { BUILTIN_PAPERS } from '@/data';
+import { loadBuiltinPapersByCategory } from '@/data';
 import { cleanWordToken, lemmatizeWord, splitParagraphIntoSentences } from './lemmatizer';
 import type { CoreVocabEntry } from '@/types/vocab';
 import type { ExamCategory, ExamPaper } from '@/types/exam';
@@ -15,6 +15,8 @@ export interface PastExamOccurrence {
 let vocabMap: Map<string, CoreVocabEntry> | null = null;
 let knownWordSet: Set<string> | null = null;
 let examSentenceIndex: Map<string, PastExamOccurrence[]> | null = null;
+let preloadPromise: Promise<void> | null = null;
+let loadedBuiltinPapers: ExamPaper[] = [];
 
 function ensureVocabMap(): {
   map: Map<string, CoreVocabEntry>;
@@ -44,6 +46,24 @@ export function lookupLocalVocab(rawWord: string): {
   return { cleaned, lemma: entry ? entry.word.toLowerCase() : lemma, entry };
 }
 
+export async function preloadExamSentenceIndex(): Promise<void> {
+  if (examSentenceIndex) return;
+  if (!preloadPromise) {
+    preloadPromise = Promise.all([
+      loadBuiltinPapersByCategory('kaoyan1'),
+      loadBuiltinPapersByCategory('cet6'),
+    ])
+      .then(([k1, c6]) => {
+        loadedBuiltinPapers = [...k1, ...c6];
+        ensureExamSentenceIndex();
+      })
+      .catch(() => {
+        /* ignore offline chunk load failure */
+      });
+  }
+  await preloadPromise;
+}
+
 function ensureExamSentenceIndex(extraPapers: ExamPaper[] = []): Map<string, PastExamOccurrence[]> {
   if (examSentenceIndex && extraPapers.length === 0) {
     return examSentenceIndex;
@@ -51,7 +71,7 @@ function ensureExamSentenceIndex(extraPapers: ExamPaper[] = []): Map<string, Pas
 
   const { set } = ensureVocabMap();
   const index = new Map<string, PastExamOccurrence[]>();
-  const allPapers = [...BUILTIN_PAPERS, ...extraPapers];
+  const allPapers = [...loadedBuiltinPapers, ...extraPapers];
 
   for (const paper of allPapers) {
     const shortPaper =
@@ -92,7 +112,7 @@ function ensureExamSentenceIndex(extraPapers: ExamPaper[] = []): Map<string, Pas
     }
   }
 
-  if (extraPapers.length === 0) {
+  if (extraPapers.length === 0 && loadedBuiltinPapers.length > 0) {
     examSentenceIndex = index;
   }
   return index;
@@ -106,6 +126,9 @@ export function searchPastExamOccurrences(
   cet6Count: number;
   examples: PastExamOccurrence[];
 } {
+  if (!examSentenceIndex) {
+    void preloadExamSentenceIndex();
+  }
   const index = ensureExamSentenceIndex();
   const all = index.get(lemma.toLowerCase()) || [];
   let kaoyanCount = 0;

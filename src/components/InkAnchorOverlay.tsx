@@ -562,9 +562,13 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         clearHoldTimer();
         if (liveStraightRef.current && next.length >= 2) {
           const first = next[0];
+          const dxPx = Math.abs(nx - first.x) * boxSize.w;
+          const dyPx = Math.abs(ny - first.y) * boxSize.h;
           const snapEnd =
-            Math.abs(ny - first.y) * boxSize.h < 14
+            dyPx < 14
               ? { x: nx, y: first.y, pressure: 0.5 }
+              : dxPx < 14
+              ? { x: first.x, y: ny, pressure: 0.5 }
               : { x: nx, y: ny, pressure: 0.5 };
           const snapped = [first, snapEnd];
           livePointsRef.current = snapped;
@@ -574,22 +578,33 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         if (next.length >= 5) {
           const first = next[0];
           const distPx = Math.hypot((nx - first.x) * boxSize.w, (ny - first.y) * boxSize.h);
-          if (distPx >= 28) {
+          if (distPx >= 24) {
             holdTimerRef.current = window.setTimeout(() => {
               const cur = livePointsRef.current;
               if (!cur || cur.length < 2) return;
               const start = cur[0];
               const end = cur[cur.length - 1];
+              const directPx = Math.hypot((end.x - start.x) * boxSize.w, (end.y - start.y) * boxSize.h);
+              let pathPx = 0;
+              for (let i = 1; i < cur.length; i++) {
+                pathPx += Math.hypot((cur[i].x - cur[i - 1].x) * boxSize.w, (cur[i].y - cur[i - 1].y) * boxSize.h);
+              }
+              if (directPx < 24 || pathPx / directPx > 1.4) return;
+              const dxPx = Math.abs(end.x - start.x) * boxSize.w;
               const dyPx = Math.abs(end.y - start.y) * boxSize.h;
               const straight = [
                 { ...start, pressure: 0.5 },
-                { x: end.x, y: dyPx < 14 ? start.y : end.y, pressure: 0.5 },
+                {
+                  x: dxPx < 14 ? start.x : end.x,
+                  y: dyPx < 14 ? start.y : end.y,
+                  pressure: 0.5,
+                },
               ];
               liveStraightRef.current = true;
               setLiveStraight(true);
               livePointsRef.current = straight;
               setLivePoints(straight);
-            }, 420);
+            }, 300);
           }
         }
       }

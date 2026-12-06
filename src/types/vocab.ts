@@ -81,7 +81,8 @@ export interface PassageIntensiveCache {
 export interface SentenceMasteryRecord {
   id: string;                // `${sectionId}::${paraIndex}-${sentIndex}`
   sectionId: string;
-  status: 'mastered' | 'vocab_hard' | 'syntax_hard';
+  status: 'mastered' | 'vocab_hard' | 'syntax_hard' | 'note_only';
+  userNote?: string;
   updatedAt: number;
 }
 

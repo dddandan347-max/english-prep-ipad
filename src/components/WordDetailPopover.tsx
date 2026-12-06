@@ -15,7 +15,11 @@ import {
   BookMarked,
   Trash2,
 } from 'lucide-react';
-import { lookupLocalVocab, searchPastExamOccurrences } from '@/services/vocabIndexService';
+import {
+  lookupLocalVocab,
+  preloadExamSentenceIndex,
+  searchPastExamOccurrences,
+} from '@/services/vocabIndexService';
 import { analyzeWordMorphology } from '@/services/lemmatizer';
 import { analyzeWordInContext } from '@/services/deepseekService';
 import { playWordPronunciation } from '@/services/speechService';
@@ -38,6 +42,7 @@ import {
   upsertVocabAnkiCard,
 } from '@/services/ankiService';
 import { db, getAppSettings } from '@/db/database';
+import { sendToKbInbox } from '@/services/kbBridgeService';
 import type { ContextAiWordAnalysis, WordOccurrence, WordPainPoint } from '@/types/vocab';
 import type { ExamCategory } from '@/types/exam';
 import type { AnkiQueueItem } from '@/types/anki';
@@ -76,9 +81,20 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
   const lemma = localInfo.lemma || initialLemma;
   const entry = localInfo.entry;
 
+  const [examIndexRev, setExamIndexRev] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void preloadExamSentenceIndex().then(() => {
+      if (!cancelled) setExamIndexRev((r) => r + 1);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const pastOccurrences = React.useMemo(
     () => searchPastExamOccurrences(lemma, sentence),
-    [lemma, sentence]
+    [lemma, sentence, examIndexRev]
   );
 
   const [aiData, setAiData] = useState<ContextAiWordAnalysis | null>(null);
@@ -86,6 +102,7 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
   const [aiError, setAiError] = useState<string | null>(null);
   const [addedToBasket, setAddedToBasket] = useState<boolean>(false);
   const [mergedHint, setMergedHint] = useState(false);
+  const [kbSaved, setKbSaved] = useState<'idle' | 'saving' | 'ok' | 'err'>('idle');
 
   const [tab, setTab] = useState<TabKey>('dict');
   const [noteDraft, setNoteDraft] = useState('');
@@ -804,6 +821,33 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-card)] px-5 py-3">
           <span className="text-xs text-[var(--text-secondary)]">来源：{sourceLabel}</span>
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={kbSaved === 'saving' || kbSaved === 'ok'}
+              onClick={() => {
+                setKbSaved('saving');
+                const meaning = aiData?.contextMeaning || (entry?.meanings || []).map((m) => `${m.pos} ${m.def}`).join('；') || '';
+                const text = [
+                  `英语生词【${lemma}${word && word !== lemma ? ` (${word})` : ''}】`,
+                  meaning ? `释义：${meaning}` : '',
+                  noteDraft?.trim() ? `笔记：${noteDraft.trim()}` : '',
+                  sentence ? `例句：${sentence.trim()}` : '',
+                  `来源：${sourceLabel}`,
+                ].filter(Boolean).join('\n');
+                void sendToKbInbox(text, '短短英语·词档')
+                  .then(() => setKbSaved('ok'))
+                  .catch(() => {
+                    setKbSaved('err');
+                    window.setTimeout(() => setKbSaved('idle'), 2400);
+                  });
+              }}
+              className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-500/20 active:scale-95 disabled:opacity-70 dark:text-emerald-300"
+            >
+              <span>
+                {kbSaved === 'ok' ? '✓ 已存知识库' : kbSaved === 'saving' ? '发送中…' : kbSaved === 'err' ? '知识库未连' : '📥 存知识库'}
+              </span>
+            </button>
+
             <button
               type="button"
               disabled={addedToBasket}

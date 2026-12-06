@@ -14,7 +14,7 @@
  *   - 不静默吞错：失败状态写进 localStorage，设置面板可查
  */
 
-import { db, exportFullBackupJson, getAppSettings } from '@/db/database';
+import { db, exportFullBackupJson, getAppSettings, importFullBackupJson } from '@/db/database';
 
 export interface SyncStatus {
   at: number;
@@ -219,6 +219,84 @@ export async function syncNow(options: { force?: boolean } = {}): Promise<SyncSt
   })();
 
   return inFlight;
+}
+
+export interface PullMergeResult {
+  ok: boolean;
+  attemptsCount?: number;
+  strokesCount?: number;
+  ankiCount?: number;
+  conflicts?: number;
+  newerLocalSkipped?: number;
+  error?: string;
+}
+
+/**
+ * 双向增量同步（电脑 → 当前设备）：
+ * 从电脑本地服务的 sync-state.json 拉取最新快照，按时间戳检测冲突并安全合并到本地 IndexedDB。
+ */
+export async function pullAndMergeFromServer(): Promise<PullMergeResult> {
+  const reachable = await probeServer();
+  if (!reachable) {
+    return { ok: false, error: '电脑不在线或未连接在同一网络' };
+  }
+  try {
+    const res = await fetch('./api/sync', { cache: 'no-store' });
+    if (!res.ok) return { ok: false, error: `HTTP ${res.status}` };
+    const raw = await res.text();
+    const parsed = JSON.parse(raw) as {
+      empty?: boolean;
+      data?: { attempts?: Array<{ id: string; elapsedSeconds?: number; submittedAt?: number; startedAt?: number }> };
+    };
+    if (parsed.empty || !parsed.data) {
+      return { ok: false, error: '电脑端暂无可拉取的同步快照' };
+    }
+
+    const localAttempts = await db.attempts.toArray();
+    const localMap = new Map(localAttempts.map((a) => [a.id, a]));
+    let conflicts = 0;
+    let newerLocalSkipped = 0;
+    const incomingAttempts = Array.isArray(parsed.data.attempts) ? parsed.data.attempts : [];
+    const filteredIncoming = incomingAttempts.filter((inc) => {
+      const loc = localMap.get(inc.id);
+      if (!loc) return true;
+      const locStamp = loc.submittedAt || loc.startedAt || 0;
+      const incStamp = inc.submittedAt || inc.startedAt || 0;
+      const locElapsed = loc.elapsedSeconds || 0;
+      const incElapsed = inc.elapsedSeconds || 0;
+      if (locStamp > incStamp || (locStamp === incStamp && locElapsed > incElapsed)) {
+        conflicts++;
+        newerLocalSkipped++;
+        return false;
+      }
+      if (locElapsed !== incElapsed || locStamp !== incStamp) {
+        conflicts++;
+      }
+      return true;
+    });
+
+    const sanitizedPayload = JSON.stringify({
+      ...parsed,
+      data: {
+        ...parsed.data,
+        attempts: filteredIncoming,
+      },
+    });
+    const merged = await importFullBackupJson(sanitizedPayload, 'merge');
+    return {
+      ok: true,
+      attemptsCount: merged.attemptsCount,
+      strokesCount: merged.strokesCount,
+      ankiCount: merged.ankiCount,
+      conflicts,
+      newerLocalSkipped,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : '拉取合并失败',
+    };
+  }
 }
 
 /**

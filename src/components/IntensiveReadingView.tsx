@@ -59,12 +59,16 @@ import {
   type InkHistoryAction,
 } from './InkAnchorOverlay';
 import { GrammarNoteModal } from './GrammarNoteModal';
-import { SentenceStructureDiagram } from './SentenceStructureDiagram';
+import {
+  matchChineseClauseSpan,
+  SentenceStructureDiagram,
+} from './SentenceStructureDiagram';
 import type { ExamCategory, ExamSection } from '@/types/exam';
 import type { InkStroke } from '@/types/ink';
 import { resolveReadingFontCss, type ReadingFontKey } from '@/config/readingFonts';
 import type {
   IntensiveSentenceNote,
+  SentenceClausePart,
   SentenceImitationResult,
   SentenceMasteryRecord,
   SynonymPairExtraction,
@@ -212,6 +216,19 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     }
     return m;
   }, [masteryRecords]);
+
+  const userNoteMap = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const r of masteryRecords || []) {
+      if (r.userNote) m.set(r.id, r.userNote);
+    }
+    return m;
+  }, [masteryRecords]);
+
+  const [hoveredClauseByKey, setHoveredClauseByKey] = useState<
+    Record<string, SentenceClausePart | null>
+  >({});
+  const [userNoteDrafts, setUserNoteDrafts] = useState<Record<string, string>>({});
 
   // Self-test mask & filters
   const [maskMode, setMaskMode] = useState<'open' | 'hard_only' | 'all'>('open');
@@ -527,16 +544,55 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
   ) => {
     const id = `${section.id}::${sKey}`;
     const current = masteryMap.get(id);
+    const existingNote = userNoteMap.get(id);
     if (current === status) {
-      await db.sentenceMastery.delete(id);
+      if (existingNote) {
+        await db.sentenceMastery.put({
+          id,
+          sectionId: section.id,
+          status: 'note_only',
+          userNote: existingNote,
+          updatedAt: Date.now(),
+        });
+      } else {
+        await db.sentenceMastery.delete(id);
+      }
     } else {
       await db.sentenceMastery.put({
         id,
         sectionId: section.id,
         status,
+        userNote: existingNote,
         updatedAt: Date.now(),
       });
     }
+  };
+
+  const saveSentenceUserNote = async (sKey: string, rawText: string) => {
+    const id = `${section.id}::${sKey}`;
+    const trimmed = rawText.trim();
+    const existingStatus = masteryMap.get(id);
+    if (!trimmed) {
+      if (!existingStatus || existingStatus === 'note_only') {
+        await db.sentenceMastery.delete(id);
+      } else {
+        await db.sentenceMastery.put({
+          id,
+          sectionId: section.id,
+          status: existingStatus,
+          updatedAt: Date.now(),
+        });
+      }
+      return;
+    }
+    await db.sentenceMastery.put({
+      id,
+      sectionId: section.id,
+      status: existingStatus || 'note_only',
+      userNote: trimmed,
+      updatedAt: Date.now(),
+    });
+    onToast('📝 句子心得已保存');
   };
 
   const toggleSpeak = (sKey: string, sentence: string, rate = 0.92) => {
@@ -1485,11 +1541,19 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                     <div className="mt-2.5 space-y-2 border-t border-[var(--border-subtle)] pt-2.5 text-xs">
                       <div className="rounded-xl bg-[var(--bg-panel)] p-2.5 space-y-2">
                         <SentenceStructureDiagram
+                          sentence={sentence}
+                          translation={note.translation}
+                          sourceLabel={`${section.title} (${sKey})`}
                           mainTrunk={note.mainTrunk}
                           clauses={note.clauses || []}
                           trunkOnlyMode={trunkOnlyMode}
                           onClickRole={(role) => setActiveGrammarRole({ role, sentence })}
                           onSpeakSegment={(seg, idx) => toggleSpeak(`${sKey}-cl-${idx}`, seg, 0.9)}
+                          onHoverClause={(cl) =>
+                            setHoveredClauseByKey((prev) =>
+                              prev[sKey] === cl ? prev : { ...prev, [sKey]: cl }
+                            )
+                          }
                         />
 
                         {isRevealed ? (
@@ -1497,7 +1561,22 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                             <span className="font-bold text-emerald-700 dark:text-emerald-300">
                               ✅ 译文：
                             </span>
-                            <span>{note.translation}</span>
+                            {(() => {
+                              const span = matchChineseClauseSpan(
+                                note.translation,
+                                hoveredClauseByKey[sKey]
+                              );
+                              if (!span) return <span>{note.translation}</span>;
+                              return (
+                                <span>
+                                  {note.translation.slice(0, span.start)}
+                                  <mark className="rounded bg-amber-300/65 px-0.5 font-semibold text-stone-950 dark:bg-amber-400/35 dark:text-amber-100">
+                                    {note.translation.slice(span.start, span.end)}
+                                  </mark>
+                                  {note.translation.slice(span.end)}
+                                </span>
+                              );
+                            })()}
                           </div>
                         ) : (
                           <button
@@ -1529,6 +1608,37 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
                             <BookmarkPlus className="h-3 w-3" />
                             <span>{addedAnkiKeys[sKey] ? '已入 Anki 篮 ✓' : '加入长难句 Anki'}</span>
                           </button>
+                        </div>
+
+                        {/* #8 Per-sentence personal takeaway note */}
+                        <div className="flex items-center gap-1.5 pt-0.5">
+                          <span className="shrink-0 text-[11px] font-semibold text-[var(--text-secondary)]">
+                            📝 心得
+                          </span>
+                          <input
+                            type="text"
+                            value={
+                              userNoteDrafts[sKey] ??
+                              userNoteMap.get(`${section.id}::${sKey}`) ??
+                              ''
+                            }
+                            onChange={(e) =>
+                              setUserNoteDrafts((prev) => ({ ...prev, [sKey]: e.target.value }))
+                            }
+                            onBlur={(e) => {
+                              const saved = userNoteMap.get(`${section.id}::${sKey}`) || '';
+                              if (e.target.value.trim() !== saved) {
+                                void saveSentenceUserNote(sKey, e.target.value);
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') {
+                                e.currentTarget.blur();
+                              }
+                            }}
+                            placeholder="记一句自己的理解或易错提醒（回车/失焦自动保存）…"
+                            className="flex-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-2.5 py-1 text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-secondary)]/60 focus:border-indigo-500 focus:outline-none"
+                          />
                         </div>
                       </div>
                     </div>

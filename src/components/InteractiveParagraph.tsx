@@ -223,6 +223,7 @@ export const InteractiveParagraph: React.FC<InteractiveParagraphProps> = memo(({
                 return (
                   <span
                     key={tIdx}
+                    data-blank-num={!Number.isNaN(qNum) ? qNum : undefined}
                     onClick={(e) => {
                       if (!Number.isNaN(qNum) && onTapBlankNumber) {
                         e.stopPropagation();

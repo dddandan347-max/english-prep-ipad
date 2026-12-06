@@ -33,7 +33,10 @@ import {
 } from '../src/services/backupRedaction.ts';
 import { shouldApplyBuiltinKey } from '../src/config/builtinApiKey.ts';
 import { migrateLegacyExamTarget, EXAM_TARGET, LEGACY_EXAM_DATES } from '../src/config/examTarget.ts';
-import { splitClausesForDiagram } from '../src/components/SentenceStructureDiagram.tsx';
+import {
+  matchChineseClauseSpan,
+  splitClausesForDiagram,
+} from '../src/components/SentenceStructureDiagram.tsx';
 import { KAOYAN1_PAPERS } from '../src/data/papers/kaoyan1.ts';
 import { CET6_PAPERS } from '../src/data/papers/cet6.ts';
 
@@ -444,4 +447,17 @@ test('readingFonts provides 6 distinct font presets and falls back cleanly', () 
     assert.equal(resolveReadingFontCss(opt.key), opt.cssFamily);
   }
   assert.equal(resolveReadingFontCss('unknown-font'), READING_FONT_OPTIONS[0].cssFamily);
+});
+
+test('matchChineseClauseSpan locates matching Chinese clause for diagram hover sync', () => {
+  const translation = '虽然人工智能大幅提升了效率，但它依然无法替代人类的深度共情。';
+  const span = matchChineseClauseSpan(translation, {
+    segment: 'Although AI greatly improves efficiency,',
+    role: '让步状语从句',
+    color: 'amber',
+    explanation: '让步状语从句：虽然人工智能提升效率',
+  });
+  assert.ok(span);
+  assert.equal(translation.slice(span.start, span.end), '虽然人工智能大幅提升了效率');
+  assert.equal(matchChineseClauseSpan(translation, null), null);
 });
