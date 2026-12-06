@@ -22,6 +22,10 @@ export default defineConfig({
     outDir: 'dist',
     target: 'es2020',
     chunkSizeWarningLimit: 6000,
+    modulePreload: {
+      resolveDependencies: (_filename, deps) =>
+        deps.filter((d) => !d.includes('data-cet6') && !d.includes('data-kaoyan1')),
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
