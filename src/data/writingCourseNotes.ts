@@ -8114,4 +8114,1394 @@ Universities might also offer evening activities
 
 > **照着这五步，限时 30 分钟，自己写一篇。**`,
   },
+  // ══════════════════════════════════════════════════════════════
+  // 第 6 讲 · 英语二大作文（6.1 篇幅分配与五道真题 · 6.2 六步成稿）
+  // ══════════════════════════════════════════════════════════════
+  {
+    id: 'c61-two-tasks-three-paras',
+    category: 'course_method',
+    title: '6.1 · 英二两项任务写成三段：describe and interpret 拆两段，comments 单独一段',
+    tag: '第6讲 · 段落结构',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      'The first task, [[describe and interpret the chart]], is written as [[two paragraphs]]: one to describe and one to interpret. The second task, [[give your comments]], becomes the third paragraph.',
+    zhMeaning:
+      '第一项任务「描述并解释这张图」写成两段：一段描述，一段解释。第二项任务「给出你的评论」写成第三段。',
+    usageTip:
+      '不把描述和解释合成一段，是因为两段做的事不同 —— 分成两段写，读的人看到第二段的开头就知道你从这里开始解释了。',
+    detail: `### 题目长什么样（2026 英二）
+
+> Write an essay based on the chart below. In your essay, you should
+> 1. **describe and interpret the chart**, and
+> 2. **give your comments**.
+> Write your answer in **about 150 words**. 15 points.
+
+### 第一项任务里有两个动词
+
+| 动词 | 要做什么 |
+|---|---|
+| **Describe**（描述） | 把图上**最主要的信息**写出来，让没看过这张图的人也知道图上有什么 |
+| **Interpret**（解释） | 写出这些数据**说明了什么**，以及图上的情况**可能是什么原因**造成的 |
+
+### 第二项任务
+
+> \`Give your comments\` —— 写你**怎么看**图上反映的情况，以及**谁应该做些什么**。
+
+### 为什么写成三段
+
+> **第一项任务有两个动词，我们就把它分成两段**：第一段描述，第二段解释。
+> 第二项任务是评论，单独写成第三段。
+
+**不把描述和解释合成一段的理由**：两段做的事不同 —— 描述写**图上有什么**，解释写**这些数据说明什么、为什么会这样**。分成两段写，读的人**看到第二段的开头就知道你从这里开始解释了**。
+
+### 写成三段的两个提醒
+
+1. 首先看的是**两项任务有没有都写到** —— 描述、解释、评论各在一段里，阅卷老师一段一段往下看，就能找到每一项。
+2. **写成三段是为了让初学的同学不漏掉任何一项任务，它不是考试的规定。** 写熟了以后，描述和解释也可以写在同一段里，中间用一个过渡句告诉读的人下面开始解释。
+
+### ⚠️ 2016–2023 年的题目只写了 interpret
+
+> 2016 年到 2023 年的题目，第一项任务**只写了 \`interpret the chart\`，没有写 \`describe\`**。
+> **题目只写了 interpret，那第一段还要不要描述图上的数据？**
+> **要。** 你要解释一张图，**先得让读的人知道图上有什么数据**，不然他不知道你在解释什么。
+> 2024 年起题目把 \`describe\` 也写了出来 —— **我们的分法不变，还是写成三段。**`,
+  },
+  {
+    id: 'c61-word-budget',
+    category: 'course_method',
+    title: '6.1 · 起笔预算 45 / 55 / 45 词：150 词约等于 9 句话，每段 3 句',
+    tag: '第6讲 · 词数分配',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      'A 150-word essay is [[about nine sentences]], so each paragraph takes [[roughly three sentences]]: three to describe, three to interpret and two or three to comment. The budget is [[45, 55 and 45 words]].',
+    zhMeaning:
+      '150 个词的作文大约是九句话，所以每一段写三句左右：描述三句、解释三句、评论两到三句。预算是 45、55、45 个词。',
+    usageTip:
+      '解释这一段最长，因为每一条原因都要写出具体的人和事 —— 哪些人、他们需要什么、什么条件发生了变化，一条原因常常就要 20 个词左右。',
+    detail: `### 预算从「一句话多少词」算出来
+
+> 英文作文里，**一个句子大约 15 到 18 个词**，150 个词大约就是**九个句子**。
+> 九个句子分给三段，**每一段写三句左右**。
+
+| 段落 | 写几句 | 每句写什么 | 计划词数 |
+|---|---|---|---|
+| **描述段** | 3 句 | ① 一句说这是一项**什么调查**；②③ 两句写**图上最主要的信息**和从图上**挑出来的两三个数字** | **约 45 词** |
+| **解释段** | 3 句 | ① 第一句**从第一段写出的主要信息说起**，说出这些数据说明了什么；②③ 后面两句**各写一条原因** | **约 55 词** |
+| **评论段** | 2–3 句 | ① 一句说图上的**哪一项值得注意、为什么值得注意，并写出图上的数字**；② 再写建议，**谁去做什么、做了以后能改善图上的哪一种情况** | **约 45 词** |
+| 合计 | 约 9 句 | | **约 145 词**（在 150 上下） |
+
+### 挑哪几个数字
+
+> 前面讲描述段的时候已经练过：**先写一句主旨句，说出图上最主要的信息，再挑出能证明这句主旨句的数字**，不把每一项的数字都写一遍。
+
+### 为什么解释段最长
+
+> 每一条原因都要写出**具体的人和事** —— 是哪些人、他们需要什么、什么条件发生了变化。
+> 这样写，**一条原因常常就要 20 个词左右**。
+
+### 不先算一算的常见后果
+
+| 现象 | 后果 |
+|---|---|
+| 拿到图就从第一段写起，把图上的**每个数字都写一遍** | 第一段就写到了 **60 到 70 个词** |
+| 第二段写原因又写了 **50 到 60 个词** | 前两段加起来**早就超过了 100 个词** |
+| 到了第三段 | **评论只剩一两句总结** |
+
+> 这一两句如果只是**把前面写过的数据再说一遍**，就没有写出你的看法和建议 —— **第二项任务就等于没有完成。**
+
+### 这三个数字叫什么
+
+> 45、55、45 这三个数字，是**动笔之前给每一段定的计划词数**，我们叫它**起笔预算**。
+> **它不是阅卷老师评分的比例。** 图上要写的数字多，描述段就多写几个词，评论段相应少写几个词。
+
+### 练习时的目标词数
+
+| 区间 | 怎么办 |
+|---|---|
+| **140 – 160 词** | ✅ 目标区间 |
+| **超过 165 词** | ⚠️ 回头看一看，是**哪一段写得比计划长了** |`,
+  },
+  {
+    id: 'c61-first-sentences',
+    category: 'course_method',
+    title: '6.1 · 每段第一句的三个句式：The bar chart shows / These figures suggest that / In my view',
+    tag: '第6讲 · 句式',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[The bar chart shows what people think children gain from outdoor activities.]] [[These figures suggest that people value outdoor time mainly as a way for children to learn about the world.]] [[In my view, the last benefit deserves more attention.]]',
+    zhMeaning:
+      '柱状图显示人们认为孩子能从户外活动中得到什么。这些数字表明，人们看重户外时间，主要是把它当作孩子认识世界的一种方式。在我看来，最后一项好处值得更多关注。',
+    usageTip:
+      '第二段用 These figures 开头 —— figures 指的就是第一段写的那几个数字，所以读的人立刻知道你要开始解释第一段写的东西了。',
+    detail: `### 三个固定句式
+
+| 段 | 句式 | 作用 |
+|---|---|---|
+| **描述段** | \`The bar chart shows what …\` | 说清**这是一项什么调查** |
+| **解释段** | \`These figures suggest that …\` | 从第一段的数字说起，说出**这些数据说明了什么** |
+| **评论段** | \`In my view, …\` | 表明这是**你的看法** |
+
+> 黑板上给了这三个英文句式 —— **每一段的第一句先把这一段要写什么说出来，后面的句子就照着计划往下写。**
+
+### 三个句式的价值
+
+**① \`The bar chart shows what …\`**
+
+\`\`\`
+The bar chart shows what people think children gain from outdoor activities.
+\`\`\`
+
+一句就说清了**调查的对象和内容** —— 读的人不用看图也知道图上是什么。
+
+**② \`These figures suggest that …\`**
+
+\`\`\`
+These figures suggest that people value outdoor time
+  mainly as a way for children to learn about the world.
+\`\`\`
+
+- \`These figures\` 指的就是**第一段写的那几个数字** —— 读的人立刻知道你要开始解释了
+- \`suggest\` 表示这是**从数字推断出来的**，图上并没有直接写
+
+**③ \`In my view, …\`**
+
+\`\`\`
+In my view, the last benefit deserves more attention.
+\`\`\`
+
+> 评论段写的本来就是你的看法 —— 所以第一句直接给**评价**，不要绕。
+
+### 第三段的第一句还可以怎么写（先说为什么重要）
+
+2018 英二（餐厅关注因素）的第三段第一句：
+
+\`\`\`
+Teamwork matters in almost every job, yet only about a third of the students
+  say the course improved it.
+\`\`\`
+
+> 这一句**没有一开头就说「合作能力的比例低」**：
+> **前半句先说合作为什么重要**（几乎每份工作都需要），**后半句才写出只有大约三分之一的学生说这门课提高了合作能力。**
+> 先说了合作为什么重要，读的人才知道这个比例低**为什么值得评论**。
+
+### 第四种写法：把变化本身当主语
+
+2023 英二（健康素养折线）的第二段第一句：
+
+\`\`\`
+The steady rise, especially the faster growth after 2016,
+  suggests that health knowledge has become much easier to reach.
+\`\`\`
+
+> 主语不是「这些数字」，而是**「稳步上升，尤其是 2016 年以后更快的增长」** —— 直接把第一段写的主要特点接过来。`,
+  },
+  {
+    id: 'c61-multi-choice',
+    category: 'course_method',
+    title: '6.1 · 多选调查：百分比加起来超过 100%，每个数字要写 of the respondents',
+    tag: '第6讲 · 读图',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      'The four percentages add up to more than 100%, so this is [[a multiple-choice survey]] in which one person may pick several items. Each figure therefore means [[the share of all respondents who mentioned that benefit]], not a share of the whole.',
+    zhMeaning:
+      '四个百分数加起来超过了 100%，所以这是一项多选调查，一个人可以选好几项。因此每个数字表示的是「全体受访者里有多少人选了这一项」，而不是各占一部分的份额。',
+    usageTip:
+      '多选调查里的四个百分比不能加在一起当成份额 —— 写的时候要交代分母是「全体受访者」。',
+    detail: `### 怎么认出多选调查
+
+> **四个百分数加起来超过了 100%** → 说明这是**多选调查**，一个人可以选好几项。
+
+### 多选调查里的百分比表示什么
+
+> 每个百分比说的是：**在全体受访者里，有百分之多少的人提到了这一项。**
+
+**所以要写成 \`of the respondents\`** —— 交代清楚这些百分比的分母是全体受访者。
+
+**⚠️ 这四个百分比不能加在一起**，当成各占一部分的份额。
+
+### 例：2026 英二（儿童户外活动看法）
+
+| 项目 | 比例 |
+|---|---|
+| 满足好奇心 | 54.60% |
+| 促进观察力 | 54.50% |
+| 强身健体 | 37.20% |
+| 增强亲子互动 | 33.20% |
+| **合计** | **179.5%** > 100% → **多选** |
+
+### 反过来：单选调查 / 饼图
+
+| 题型 | 特征 | 怎么写 |
+|---|---|---|
+| **多选调查**（条形图） | 各项加起来 **> 100%** | \`… mentioned by X% of the respondents\` |
+| **单选调查 / 饼图** | 各项加起来 **= 100%** | \`its share was X%\`（**份额**，可以相加） |
+
+### 2023 英二（健康素养）里的 3 in 4
+
+> 第三段第一句里的 \`3 in 4\` 是**我们自己算出来的**：
+> 100% − 25.4% = **74.6%**，大约是**每 4 个人里有 3 个人**。
+>
+> 图上给了 25.4% 的人具备基本健康素养，**剩下的人没有** —— 74.6% 就是这么来的。
+
+### 2019 英二里的 \`doubled, though only to 2.6%\`
+
+> 创业从 1.3% 增加到 2.6% —— **「增加了一倍」是事实**，可是它**只有 2.6%**，所以后半句用 \`though only to\` 把这两个信息都交代清楚。`,
+  },
+  {
+    id: 'c61-comment-choice',
+    category: 'course_method',
+    title: '6.1 · 评论段选哪一项来评论：不是选比例最低的，而是「说得清为什么值得注意」的那一项',
+    tag: '第6讲 · 评论段',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[In my view, the last benefit deserves more attention.]] [[Exploring a park together gives parents and children plenty to talk about, yet only about a third of the respondents mention it.]] [[Parents could therefore join their children outdoors more often, so that play also becomes family time.]]',
+    zhMeaning:
+      '在我看来，最后一项好处值得更多关注。一起在公园里探索，给了父母和孩子很多可以聊的话题，可是只有大约三分之一的受访者提到它。所以父母可以更经常地陪孩子去户外，这样玩耍也就成了家庭时光。',
+    usageTip:
+      '选它不是因为它的比例最低 —— 比例最低的一项，也可能只是因为大家本来就不太在意，不一定需要改变。你说得清这一项为什么值得注意，才选它来评论。',
+    detail: `### 选哪一项来评论
+
+> **比例最低的一项，不一定是最值得评论的一项。**
+
+- 比例最低，**也可能只是因为大家本来就不太在意** → 不一定需要改变
+- 选它的理由必须是：**你说得清这一项为什么值得注意**
+
+### 例：2026 英二（儿童户外活动）
+
+图上四项：满足好奇心 54.6%、促进观察力 54.5%、强身健体 37.2%、**增强亲子互动 33.2%**。
+
+**我们选最后一项「增强亲子互动」来评论：**
+
+\`\`\`
+In my view, the last benefit deserves more attention.
+Exploring a park together gives parents and children plenty to talk about,
+  yet only about a third of the respondents mention it.
+Parents could therefore join their children outdoors more often,
+  so that play also becomes family time.
+\`\`\`
+
+| 句子 | 作用 |
+|---|---|
+| \`In my view, the last benefit deserves more attention.\` | **评价**：最后一项值得更多注意 |
+| \`Exploring a park together gives parents and children plenty to talk about, yet only about a third of the respondents mention it.\` | **为什么值得注意 + 写出图上的数字**（父母和孩子一起在公园里找虫子、看树叶，就有很多话可以聊；可是只有大约三分之一的人提到它） |
+| \`Parents could therefore join their children outdoors more often, so that play also becomes family time.\` | **建议**：谁做什么；\`so that\` 后面写出这样做的结果，**回答的正是图上亲子互动这一项** |
+
+### 评论段的三步（英二版）
+
+1. **一句说图上的哪一项值得注意**
+2. **为什么值得注意，并写出图上的数字**
+3. **建议：谁去做什么，做了以后能改善图上的哪一种情况**
+
+### 第三段的最后一问
+
+> 写完以后检查一下第三段：**它是在写你的评论，还是只是把前面的数据和原因又说了一遍？**
+> 如果只是把前面又说了一遍，就把它换成**一句你对图上情况的评价**，再加**一条具体的建议，谁去做什么**。`,
+  },
+  {
+    id: 'c61-essay-2026',
+    category: 'kaoyan2_chart',
+    title: '6.1 · 完整范文：2026 英二「儿童户外活动看法」（多选条形图，149 词）',
+    tag: '第6讲 · 英二范文',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[Satisfying children\'s curiosity and sharpening their powers of observation top the list, each mentioned by just over half of the respondents.]] [[These figures suggest that people value outdoor time mainly as a way for children to learn about the world.]] [[Fitness ranks lower, perhaps because many families count on school PE classes for exercise.]] [[Parents could therefore join their children outdoors more often, so that play also becomes family time.]]',
+    zhMeaning:
+      '满足孩子的好奇心和锻炼他们的观察力排在最前面，各有略多于一半的受访者提到。强身健体和增强亲子互动紧随其后，分别是 37.2% 和 33.2%。这些数字表明，人们看重户外时间，主要是把它当作孩子认识世界的一种方式。强身健体排在后面，可能是因为很多家庭把锻炼身体这件事指望在学校的体育课上。所以父母可以更经常地陪孩子去户外。',
+    usageTip:
+      '前两项的比例几乎一样（54.6% 和 54.5%），都比一半多一点 —— 所以用 just over half 把这两项放在一起写，四个数字分成两组，每组写一句。',
+    detail: `### 题目（2026 英二，15 分）
+
+> Write an essay based on the chart below. In your essay, you should 1. describe and interpret the chart, and 2. give your comments. Write your answer in about 150 words.
+
+**图**：一项关于儿童户外活动看法的调查（多选）
+
+| 项目 | 比例 |
+|---|---|
+| 满足好奇心 | 54.60% |
+| 促进观察力 | 54.50% |
+| 强身健体 | 37.20% |
+| 增强亲子互动 | 33.20% |
+
+> 四个百分数加起来超过 100% → **多选调查**，一个人可以选好几项。
+
+### 三段计划
+
+| 段 | 写什么 | 数字 / 理由 | 计划 |
+|---|---|---|---|
+| ① 描述（3 句） | ① 一句说这是什么调查；② 前两项合一句；③ 后两项合一句 | 前两项只差 0.1 个百分点，放同一句；后两项放同一句 | 45 词 |
+| ② 解释（3 句） | ① 这些数字说明了什么；② 解释排在前面的两项；③ 解释排在后面的强身健体 | 户外能看到真的虫子、植物和天气变化，屏幕上看不全；很多家庭觉得锻炼靠学校体育课就够 | 55 词 |
+| ③ 评论（3 句） | ① 选「增强亲子互动」；② 为什么值得注意 + 数字；③ 建议 | 只有约三分之一的受访者提到这一项 | 45 词 |
+
+### 全文
+
+**第一段 · 描述（46 词）**
+
+\`\`\`
+The bar chart shows what people think children gain from outdoor activities.
+Satisfying children's curiosity and sharpening their powers of observation top the list,
+  each mentioned by just over half of the respondents.
+Keeping children physically fit and strengthening parent-child interaction
+  follow at 37.2% and 33.2%.
+\`\`\`
+
+**第二段 · 解释（56 词）**
+
+\`\`\`
+These figures suggest that people value outdoor time
+  mainly as a way for children to learn about the world.
+Outdoors, children come across insects, plants, and changing weather
+  that no screen can fully show, so new questions and close observation come naturally.
+Fitness ranks lower, perhaps because many families count on school PE classes for exercise.
+\`\`\`
+
+**第三段 · 评论（47 词）**
+
+\`\`\`
+In my view, the last benefit deserves more attention.
+Exploring a park together gives parents and children plenty to talk about,
+  yet only about a third of the respondents mention it.
+Parents could therefore join their children outdoors more often,
+  so that play also becomes family time.
+\`\`\`
+
+**合计 149 词**（46 + 56 + 47），在 140–160 之间。
+
+### 四处值得学的地方
+
+**① \`just over half\` 把两个几乎一样的数字合在一起**
+
+> 前两项的比例**几乎一样，都比一半多一点** → 用 \`just over half\` 把这两项放在一起写。
+> 四个数字**分成两组，每组写一句**，加上第一句，一共三句约 45 词。
+
+**② \`These figures\` 开头接第一段的数字**
+
+> \`figures\` 指的就是**第一段写的那几个数字**。
+
+**③ 第二段后面两句：一句解释高的，一句解释低的**
+
+> 一句解释**比例高的两项**（户外能看到真的虫子、植物和天气变化，屏幕上看不全）；
+> 一句解释**比例低的强身健体**（很多家庭觉得锻炼靠学校体育课就够了）。
+
+**④ \`count on\` 表示「指望、依靠」**
+
+> \`many families count on school PE classes for exercise\` —— 很多家庭把锻炼身体这件事**指望在**学校的体育课上。`,
+  },
+  {
+    id: 'c61-plan-2024',
+    category: 'course_method',
+    title: '6.1 · 2024 英二「劳动实践课收获」：原图没按大小排 → 描述前先自己分组',
+    tag: '第6讲 · 真题计划',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[The bar chart shows what students at a university gained from a labor practice course.]] [[These figures suggest that students value the course mainly for what they learn by doing.]] [[Teamwork matters in almost every job, yet only about a third of the students say the course improved it.]]',
+    zhMeaning:
+      '柱状图显示某高校学生从劳动实践课中得到了什么。这些数字表明，学生看重这门课，主要是因为他们在动手做的过程中学到了东西。团队合作在几乎每一份工作中都很重要，可是只有大约三分之一的学生说这门课提高了他们的合作能力。',
+    usageTip:
+      '这一道课程不写全文，只写出三段各自的第一句 —— 每一段的第一句说出这一段要写什么，后面的句子就照着计划往下写。',
+    detail: `### 图：某高校劳动实践课学生主要收获调查（多选）
+
+| 原图顺序 | 比例 |
+|---|---|
+| 提升了动手能力 | 84.8% |
+| 学习了相关知识 | 91.3% |
+| 增强了合作能力 | 32.6% |
+| 感觉到心情舒畅 | 54.4% |
+
+### ⚠️ 原图没有按比例从高到低排列
+
+> 所以**描述之前，我们先自己排一下顺序**：
+
+| 分组 | 项目 | 比例 |
+|---|---|---|
+| **比例高的两项**（都在 80% 以上） | 学习了相关知识、提升动手能力 | 91.3% / 84.8% |
+| **一半多一点** | 感觉到心情舒畅 | 54.4% |
+| **只有 30% 多** | 增强了合作能力 | 32.6% |
+
+### 三段计划
+
+| 段 | 写什么 |
+|---|---|
+| ① 描述 | 一句说这是什么调查；一句写**比例高的两项**；一句写**心情舒畅和合作能力**这两项 |
+| ② 解释 | 学生看中这门课，**主要是因为他们在动手做的过程中学到了东西**；合作能力这一项低，**可能是因为课上很多任务一个人就能完成**，不需要和别人配合 |
+| ③ 评论 | 评论**合作能力**这一项 —— 几乎每一份工作都要和别人配合，劳动实践课本来是练习合作的好机会 → 建议老师多安排一些**要几个人一起才能完成**的任务 |
+
+### 三段各自的第一句
+
+\`\`\`
+The bar chart shows what students at a university gained from a labor practice course.
+
+These figures suggest that students value the course mainly for what they learn by doing.
+
+Teamwork matters in almost every job,
+  yet only about a third of the students say the course improved it.
+\`\`\`
+
+### 第三段第一句的写法值得记
+
+> 这一句**没有一开头就说「合作能力的比例低」**：
+> **前半句先说合作为什么重要**（几乎每份工作都需要），**后半句才写出只有大约三分之一的学生说这门课提高了合作能力。**
+>
+> 先说了合作为什么重要，读的人才知道**这个比例低为什么值得评论**。`,
+  },
+  {
+    id: 'c61-plan-2018',
+    category: 'course_method',
+    title: '6.1 · 2018 英二「选餐厅的关注因素」：五项不用写五句，挑数字时要想到后两段',
+    tag: '第6讲 · 真题计划',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[The pie chart shows what consumers in a city cared about most when choosing a restaurant in 2017.]] [[These figures suggest that most diners care more about the experience of eating out than about the price.]] [[In my view, restaurants that compete only on price may be missing what most diners want.]]',
+    zhMeaning:
+      '饼图显示 2017 年某市消费者选餐厅时最看重什么。这些数字表明，大多数外出就餐的人更看重吃饭的体验，而不是价格。在我看来，只靠价格竞争的餐厅，可能没有抓住大多数就餐者想要的东西。',
+    usageTip:
+      '第一段挑数字的时候，就要想好后面两段会用到哪些数字 —— 这道题第一段写了价格，第二段才能解释价格为什么排得靠后，第三段才能评论只靠降价的做法。',
+    detail: `### 图：2017 年某市消费者选择餐厅时的关注因素（饼图，单选）
+
+| 项目 | 比例 |
+|---|---|
+| 特色 | 36.30% |
+| 服务 | 26.80% |
+| 环境 | 23.80% |
+| 价格 | 8.40% |
+| 其他 | 4.70% |
+| **合计** | **100%** → 单选，各项是份额 |
+
+### 第一段要写五句吗？不用
+
+| 项目 | 怎么处理 | 为什么 |
+|---|---|---|
+| **其他 4.7%** | ❌ **不写** | 只有 4.7%，也看不出具体是哪些因素 |
+| **特色 36.3%** | ✅ 单独写一句 | 比例最高，**可是它也只有 36.3%，不到一半** |
+| **服务 26.8% + 环境 23.8%** | ✅ 放在**同一句**里写 | 只差三个百分点 |
+| **价格 8.4%** | ✅ **单独写一句** | **第二段和第三段都要用到价格这个数字** |
+
+### 三段计划
+
+| 段 | 写什么 |
+|---|---|
+| ① 描述 | 一句说这是什么调查；特色单独一句；服务和环境同一句；价格单独一句 |
+| ② 解释 | 大多数人看中的是**菜有特色、服务好、环境好** —— 这三项加起来是 **86.9%**；价格排得靠后，**可能是因为出来吃饭的人大多本来就打算多花一点钱** |
+| ③ 评论 | 只靠降价来吸引顾客的餐厅，**可能没有抓住顾客最在意的特色、服务和环境** → 建议餐厅做出一两道自己的招牌菜，让顾客有特色可选 |
+
+### 三段各自的第一句
+
+\`\`\`
+The pie chart shows what consumers in a city cared about most
+  when choosing a restaurant in 2017.
+
+These figures suggest that most diners care more about
+  the experience of eating out than about the price.
+
+In my view, restaurants that compete only on price
+  may be missing what most diners want.
+\`\`\`
+
+### 这一道最值得学的一点
+
+> **第一段写了价格的比例，第二段才能解释价格为什么排得靠后，第三段才能评论只靠降价的做法。**
+> 所以，**第一段挑数字的时候，就要想好后面两段会用到哪些数字。**`,
+  },
+  {
+    id: 'c61-plan-2023',
+    category: 'course_method',
+    title: '6.1 · 2023 英二「健康素养水平」：10 个数字只写 3 个，省下的词留给第二段',
+    tag: '第6讲 · 真题计划',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[The line chart shows how the share of Chinese residents with basic health literacy changed from 2012 to 2021.]] [[The steady rise, especially the faster growth after 2016, suggests that health knowledge has become much easier to reach.]] [[This progress is encouraging, but about 3 in 4 people still lack basic health literacy.]]',
+    zhMeaning:
+      '折线图显示 2012 到 2021 年中国居民具备基本健康素养的比例怎样变化。稳步上升，尤其是 2016 年以后更快的增长，表明健康知识变得容易获取多了。这一进步令人鼓舞，可是大约每 4 个人里还有 3 个人不具备基本健康素养。',
+    usageTip:
+      '图上的数字多的时候，第一段只挑几个数字写，省下来的词留给第二段去解释图上的变化 —— 第一段写到 40 词就停，比预算的 45 词少写 5 个。',
+    detail: `### 图：2012–2021 年我国居民健康素养水平（折线，10 个数字）
+
+> 图下有一条注释：**健康素养水平指的是具备基本健康素养的人在 15 到 69 岁城乡居民中所占的比例。**
+
+比例从 2012 年的 **8.80%** 涨到 2021 年的 **25.40%**，而且 **2016 年以后每年涨得明显比以前快**。
+
+### 第一段写进去几个数字？3 个就够
+
+| 挑哪个 | 数字 | 为什么挑它 |
+|---|---|---|
+| **起点** | 2012 年 **8.80%** | 和终点一起看，说出**一共涨了多少** |
+| **转折点** | 2016 年 **11.58%** | 说出**从哪一年开始变快** |
+| **终点** | 2021 年 **25.40%** | — |
+| 其余 7 个 | ❌ 不写 | — |
+
+> 第一段写到 **40 个词左右就停下**，比预算的 45 个词少写 5 个 —— **省下的词留给第二段。**
+
+### 这张图有两处要解释 → 第二段写到 60 词左右
+
+1. **这个比例为什么一直在涨**
+2. **为什么 2016 年以后涨得更快**
+
+### 第三段
+
+> 比例上升是好事，**可是每 4 个人里还有大约 3 个人没有达到基本健康素养** → 建议医院和社区把常见病的知识写得更短、更好懂，让更多的人看得到。
+
+### 三段各自的第一句
+
+\`\`\`
+The line chart shows how the share of Chinese residents
+  with basic health literacy changed from 2012 to 2021.
+
+The steady rise, especially the faster growth after 2016,
+  suggests that health knowledge has become much easier to reach.
+
+This progress is encouraging, but about 3 in 4 people still lack basic health literacy.
+\`\`\`
+
+### 两个细节
+
+**① \`3 in 4\` 是自己算出来的**
+
+> 100% − 25.4% = **74.6%**，大约是**每 4 个人里有 3 个人**。
+
+**② 第二段第一句的主语是「变化本身」**
+
+> 不是 \`These figures\`，而是 \`The steady rise, especially the faster growth after 2016\` ——
+> **直接把第一段写的主要特点接过来。**
+
+### 一句话
+
+> **图上的数字多的时候，第一段只挑几个数字写，省下来的词留给第二段，去解释图上的变化。**`,
+  },
+  {
+    id: 'c61-essay-2019',
+    category: 'kaoyan2_chart',
+    title: '6.1 · 完整范文：2019 英二「本科毕业生去向」（两时点条形图，149 词）',
+    tag: '第6讲 · 英二范文',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      '[[Employment remained the main choice, but its share fell from 68.1% to 60.7%.]] [[Meanwhile, the share going on to further study rose from 26.3% to 34%, and the share starting a business doubled, though only to 2.6%.]] [[These changes suggest that by 2018, more graduates saw further study as a better first step than a job.]] [[Universities could offer career advice early, so that students choose study or work for clear reasons.]]',
+    zhMeaning:
+      '就业仍然是主要选择，可是它的比例从 68.1% 降到了 60.7%。与此同时，升学的比例从 26.3% 升到 34%，创业的比例翻了一倍，可也只有 2.6%。这些变化表明，到 2018 年，更多毕业生把继续读书看作比就业更好的第一步。大学可以尽早提供职业指导，让学生出于清楚的理由在读书和工作之间做选择。',
+    usageTip:
+      '写就业的那一句用了 but —— 前半句说就业仍然是最多的选择，后半句说它的比例下降了，读的人在一句里就知道了这两个信息。',
+    detail: `### 题目（2019 英二，15 分）
+
+> 2019 年的题目第一项任务**只写了 \`interpret the chart\`**（没有 describe）—— 但第一段**照样要描述数据**，因为你要解释一张图，先得让读的人知道图上有什么。
+
+**图**：某高校 2013 年和 2018 年本科毕业生去向统计
+
+| 去向 | 2013 | 2018 | 变化 |
+|---|---|---|---|
+| 就业 | 68.1% | **60.7%** | 下降 |
+| 升学 | 26.3% | **34.0%** | 上升 |
+| 创业 | 1.3% | **2.6%** | 增加了一倍 |
+
+### 三段计划
+
+| 段 | 写什么 | 计划 |
+|---|---|---|
+| ① 描述 | 三项去向都在变化，要写出每一项的变化，就要写出它**两个年份的数字** → **六个数字都要写进去**，所以第一段多写几个词 | **55 词**（比预算多 10） |
+| ② 解释 | 两处：**升学的比例为什么增加了** + **创业的比例虽然增加了一倍，为什么还这么低** | 55 词 |
+| ③ 评论 | 只写两句：一句评价升学的人变多，一句给一条建议 | **40 词**（比预算少 5） |
+
+> 第一段比预算多写 10 个词，第三段比预算少写 5 个词 —— 55 + 55 + 40，**三段加起来还是 150 个词左右。**
+
+### 全文
+
+**第一段 · 描述（54 词）**
+
+\`\`\`
+The bar chart shows what the graduates of a university did
+  after graduation in 2013 and 2018.
+Employment remained the main choice, but its share fell from 68.1% to 60.7%.
+Meanwhile, the share going on to further study rose from 26.3% to 34%,
+  and the share starting a business doubled, though only to 2.6%.
+\`\`\`
+
+**第二段 · 解释（53 词）**
+
+\`\`\`
+These changes suggest that by 2018,
+  more graduates saw further study as a better first step than a job.
+As competition for good jobs grows, a bachelor's degree may no longer be enough
+  for the positions many students want.
+Starting a business, by contrast, takes money and experience
+  that few new graduates have.
+\`\`\`
+
+**第三段 · 评论（42 词）**
+
+\`\`\`
+In my view, the rise in further study is reasonable,
+  but it works best as a planned choice rather than a way to delay job hunting.
+Universities could offer career advice early,
+  so that students choose study or work for clear reasons.
+\`\`\`
+
+**合计 149 词**（54 + 53 + 42），在 140–160 之间。
+
+### 四处值得学的地方
+
+**① \`but\` 把两个信息放进一句**
+
+> \`Employment remained the main choice, but its share fell from 68.1% to 60.7%.\`
+> 前半句说**就业仍然是最多的选择**，后半句说**它的比例下降了** —— 读的人在一句里就知道了这两个信息。
+
+**② \`doubled, though only to 2.6%\`**
+
+> 「增加了一倍」是事实，「只有 2.6%」也是事实 —— \`though only to\` 把两个都交代了。
+
+**③ \`by contrast\` 表示下面说的是相反的情况**
+
+> 第二句解释**升学为什么增加**，第三句用 \`by contrast\` 转到**创业为什么还这么少**。
+
+**④ 建议里的 \`study or work\` 说的正是图上的两项**
+
+> \`so that students choose study or work for clear reasons\` ——
+> \`study\` 和 \`work\` 说的正是图上**升学**和**就业**这两项。
+
+### 两篇的词数分配对比
+
+| 篇目 | 第一段 | 第二段 | 第三段 | 总词数 |
+|---|---|---|---|---|
+| 2026 英二 | 46 | 56 | 47 | 149 |
+| 2019 英二 | **54** | 53 | **42** | 149 |
+
+> **描述多写了，评论少写了** —— 原因是这一篇图上有两个年份、三项去向，**第一段要把六个数字都写进去**。
+> **总词数不变，变的只是三段之间的分配。**`,
+  },
+  {
+    id: 'c61-practice-2025',
+    category: 'course_method',
+    title: '6.1 · 练习：2025 英二「老年人日常休闲活动」（多选条形图）',
+    tag: '第6讲 · 练习',
+    source: '6.1 两项任务、三段与起笔预算',
+    enTemplate:
+      'A survey of [[the main daily leisure activities of older residents in a community]] shows watching TV at 90.8%, walking at 68.3%, [[growing flowers at 34.7%]], reading at 31.8% and playing chess at 18.4%.',
+    zhMeaning:
+      '一项关于某社区老年人主要日常休闲活动的调查显示：看电视 90.8%、散步 68.3%、养花 34.7%、阅读 31.8%、下棋 18.4%。',
+    usageTip:
+      '拿这道题，照着 6.1 的五步先列出三段的计划，再写成一篇 150 词左右的作文。',
+    detail: `### 图：某社区老年人主要日常休闲活动调查（多选）
+
+| 项目 | 比例 |
+|---|---|
+| 看电视 | **90.8%** |
+| 散步 | 68.3% |
+| 养花 | 34.7% |
+| 阅读 | 31.8% |
+| 下棋 | 18.4% |
+
+> 五项加起来超过 100% → **多选调查**，每个百分比是「全体受访者里多少人选了这一项」。
+
+### 按 6.1 的步骤自己走一遍
+
+**① 读题**：\`describe and interpret the chart\` + \`give your comments\`；约 150 词 → 写成三段。
+
+**② 译名**（一个标签一个英文说法，全篇统一）
+
+| 中文 | 英文 |
+|---|---|
+| 看电视 | \`watching TV\` |
+| 散步 | \`walking\` |
+| 养花 | \`growing flowers\` |
+| 阅读 | \`reading\` |
+| 下棋 | \`playing chess\` |
+
+**③ 找主要特点**（用一句中文说出来）
+
+> 提示：前两项（看电视、散步）**远远高于**后三项 —— 老年人的休闲活动**集中在家里和家门口，种类偏少**。
+
+**④ 列三段提纲**（45 / 55 / 45）
+
+| 段 | 要点 | 数字 / 理由 | 计划 |
+|---|---|---|---|
+| ① 描述 | 一句说这是什么调查 + 主旨句 + 两组数字 | 看电视 90.8%、散步 68.3% 一组；养花、阅读、下棋一组 | 45 词 |
+| ② 解释 | 为什么前两项这么多、后三项这么少 | 提示：出门方便、身体条件；后三项需要场地、需要花时间学 | 55 词 |
+| ③ 评论 | 选一项值得注意的来评论 + 建议 | 提示：**评论不一定要选比例最低的** —— 你说得清哪一项为什么值得注意，才选它 | 45 词 |
+
+**⑤ 写 + 统计词数 + 自查**
+
+> 写完统计词数：**140–160 词**为合格，超过 165 就回头找是哪一段写长了。
+> 再用 6.2 的五个问题查一遍。`,
+  },
+  {
+    id: 'c62-six-steps',
+    category: 'course_method',
+    title: '6.2 · 英二大作文六步成稿：读题 → 译名 → 找主要特点 → 列提纲 → 写 → 删 → 自查',
+    tag: '第6讲 · 实战流程',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      'The six steps are: [[read the question and translate the labels]], [[find the main feature]], [[draw up an outline]], [[write the first draft]], [[count the words and cut]], and [[check your work with five questions]].',
+    zhMeaning:
+      '六步是：读题并译名、找主要特点、列提纲、写第一稿、统计词数并删词、用五个问题自查。',
+    usageTip:
+      '练习的时候每一篇都照这样删一遍；写过几篇以后你就知道自己常写哪些多余的词，考场上落笔的时候就不写它们。',
+    detail: `### 六步
+
+| 步 | 做什么 |
+|---|---|
+| **① 读题 + 译名** | 画出题目的**两项任务**，定下写三段；把**中文标签译成英文**，一个标签只用一个说法 |
+| **② 找主要特点** | 用**一句中文**说出来 —— 每段都写它：描述写它、原因解释它、评论从它出发 |
+| **③ 列提纲** | 每段写几句、每句写什么、用哪个数字；计划词数按 **45 / 55 / 45** 来分 |
+| **④ 写** | 照着提纲写，**先把要说的意思都写出来**（第一稿允许有套话） |
+| **⑤ 统计词数 + 删词** | **一段一段地统计**；超过 **165** 就删；每删一处问一句「**删掉以后推理还讲得通吗**」；删开头的套话、说两遍的句型、空的过渡句，**理由留着** |
+| **⑥ 自查** | 任务、主旨句、**每个数字统计的是谁**、原因、建议 —— 五个问题查完**再统计一遍词数** |
+
+### 两种常见的失败
+
+| 现象 | 后果 |
+|---|---|
+| 一拿到题就写第一段，**写着写着描述写到了 70 到 80 个词** | 评论只剩一句 |
+| 写完才发现**一共将近 200 个词** | 字已经写在答题卡上，**很难再大改** |
+
+### 关键的一句
+
+> **提纲已经按计划词数定好了每段写几句，所以第一稿就在 140 到 160 之间，不用删。**
+> 也就是说：**删词这一步能不能省，取决于提纲列得好不好。**`,
+  },
+  {
+    id: 'c62-step1-translate-labels',
+    category: 'course_method',
+    title: '6.2 · 第一步：读题定三段 + 译名（一个标签一个说法，全篇统一）',
+    tag: '第6讲 · 读题',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[Young people back in their hometowns for work]] chose [[lower living costs]] and [[being closer to family]] far more often than [[more job opportunities at home]] and [[startup support]].',
+    zhMeaning:
+      '返乡就业青年选择「生活成本较低」和「离家人更近」的比例，远远高于「家乡就业机会增多」和「有创业扶持政策」。',
+    usageTip:
+      '一个标签指定一个英文说法，全篇都用它 —— 读的人才知道你说的始终是同一项。',
+    detail: `### ① 读题：先读任务，因为任务决定了要写几段
+
+> 第一项任务 \`Describe and interpret the chart\` → 写成**第一段和第二段**
+> 第二项任务 \`Give your comments\` → 写成**第三段**
+> \`About 150 words\` 是整篇作文的**总预算** —— 三段的词数都从这 150 个词里分出来。
+
+### ② 译名：图上是中文，动笔之前先译
+
+| 中文 | 英文 |
+|---|---|
+| 返乡就业青年 | \`young people back in their hometowns for work\` |
+| 生活成本较低 | \`lower living costs\` |
+| 离家人更近 | \`being closer to family\` |
+| 家乡就业机会增多 | \`more job opportunities at home\` |
+| 有创业扶持政策 | \`startup support\` |
+
+> **一个标签指定一个英文说法，全篇都用它** —— 读的人才知道你说的始终是同一项。
+
+### ③ 多选 vs 份额
+
+| 图 | 特征 | 怎么写 |
+|---|---|---|
+| **多选调查** | 各项加起来 **> 100%** | \`of the respondents\` —— 每个百分比说的是**在全体受访者里有多少人选了这一项**；**不能加在一起**当成份额 |
+| **单选 / 饼图** | 各项加起来 **= 100%** | \`its share\` —— 这里的百分比是**份额**，可以相加 |
+
+### ④ 第二道题里的一个坑：比例不是数量
+
+> 「新能源汽车占汽车保有量的比例」→ \`the share of new energy vehicles among all cars\`
+> **这个数字是一个比例，不是车的数量** —— 所以后面写句子主语要用 \`share\`，**不要习惯性写成 \`the number of\`**。
+>
+> 写得快的时候很容易习惯性地写成 \`the number of new energy vehicles\`（车的数量）—— 这是第三道自查问题要查的东西。`,
+  },
+  {
+    id: 'c62-step2-main-feature',
+    category: 'course_method',
+    title: '6.2 · 第二步：找主要特点，用一句中文说出来 —— 三段都从它出发',
+    tag: '第6讲 · 读图',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[Daily-life reasons far outweigh career reasons.]] [[Lower costs matter because high rents and long commutes in big cities may make a cheaper hometown attractive.]] [[Yet, with only about a third citing job opportunities, hometowns seem to attract them mainly through low costs.]]',
+    zhMeaning:
+      '生活上的理由远远超过工作上的理由。生活成本重要，是因为大城市房租高、通勤时间长，这可能让生活更便宜的家乡更有吸引力。可是，只有大约三分之一的人提到就业机会，家乡吸引他们的主要还是低成本。',
+    usageTip:
+      '为什么现在就要找主要特点？因为第一段的主旨句写的是它，第二段要解释的是它，第三段的评论也从它出发。',
+    detail: `### 为什么现在就要找它
+
+> **第一段的主旨句写的是这个特点，第二段要解释的是这个特点，第三段的评论也从这个特点出发。**
+
+所以找不到主要特点，三段就会各说各的。
+
+### 例 1：返乡青年（四项条形图）
+
+| 项目 | 比例 | 分组 |
+|---|---|---|
+| 生活成本较低 | 63.5% | **生活上的两项**（都在 60% 左右） |
+| 离家人更近 | 58.2% | |
+| 家乡就业机会增多 | 34.7% | **工作上的两项**（只有 30% 多和 20% 多） |
+| 有创业扶持政策 | 21.6% | |
+
+> **主要特点**（用一句中文说出来）：
+> **因为生活上的理由回乡的青年，远多于因为工作上的理由回乡的青年。**
+
+写成英文主旨句：
+
+\`\`\`
+Daily-life reasons far outweigh career reasons.
+\`\`\`
+
+> \`far outweigh\` 意思是**远远超过** —— 这两个词说出的就是主要特点。
+
+### 例 2：新能源车（折线，7 个年份）
+
+7 个年份的比例：1.8%、2.6%、3.5%、5.9%、10.2%、15.8%、21.4%
+
+> **主要特点**：**2020 年以前比例涨得很慢，2020 年以后比例涨得很快。**
+
+**7 个年份不用每年都写，挑三个**：
+
+| 挑哪个 | 数字 | 为什么 |
+|---|---|---|
+| **起点** | 2018 年 **1.8%** | 和终点一起看，说出**一共涨了多少** |
+| **转折** | 2020 年 **3.5%** | 说出**从哪一年开始变快** |
+| **终点** | 2024 年 **21.4%** | — |
+
+> 算一算：**前两年只涨了 1.7 个百分点，后四年涨了 17.9 个百分点**；21.4 ÷ 1.8 ≈ **12 倍**。
+
+### 例 3：新闻渠道（两个饼图）
+
+2016：电视 45%、手机网络 30%、报纸 20%、广播 5%
+2024：手机网络 65%、电视 22%、报纸 6%、广播 7%
+
+> **主要特点**：**手机网络取代了电视，成了这个城市居民最主要的新闻渠道。**
+
+- 标题说的是「主要渠道」，**每个人只算一种** → 两年各自加起来都是 100%
+- 这里的百分比**是份额**，可以写 \`its share\`
+- 手机网络从 30% 到 65%，**涨了 35 个百分点**，也可以说**翻了一番还多**
+- 电视从 45% 降到 22%，**差不多减少了一半**`,
+  },
+  {
+    id: 'c62-step3-outline',
+    category: 'course_method',
+    title: '6.2 · 第三步：列提纲 —— 每段写几句、每句写什么、用哪个数字',
+    tag: '第6讲 · 提纲',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      'Before you write, [[spend a minute or two on an outline]]: [[how many sentences each paragraph has]], [[what each sentence says]], and [[which figure from the chart it uses]]. A few Chinese keywords are enough.',
+    zhMeaning:
+      '动笔之前先花一两分钟列一个提纲：每一段写几句、每一句写什么、每一句用图上的哪个数字。用中文写几个关键词就够了，不用写成完整的句子。',
+    usageTip:
+      '150 个词大约是 9 个句子 —— 如果不先定好每一句写什么，最常见的结果就是描述写得太长，写到评论的时候词数已经用完了。',
+    detail: `### 为什么要列提纲
+
+> 150 个词，**大约是 9 个句子**。
+> 如果不先定好每一句写什么，最常见的结果是：**描述写得太长，写到评论的时候词数已经用完了，评论只剩一两句。**
+> **等写到答题卡上才发现，就没办法大改了。**
+
+### 提纲怎么写
+
+> **用中文写几个关键词就够了，不用写成完整的句子。**
+> 三样东西：**每一段写几句**、**每一句写什么**、**每一句用图上的哪个数字**。
+
+### 例：返乡青年（四项条形图）
+
+| 段 | 句 | 写什么 | 用哪个数字 | 计划 |
+|---|---|---|---|---|
+| **① 描述** | 1 | **主旨句**：对哪些人的调查 + 主要特点 | — | 45 词 |
+| | 2 | 生活上的两项 | **63.5%**、**58.2%** | |
+| | 3 | 工作上的两项 | **34.7%**、**21.6%** | |
+| **② 解释** | 1 | 为什么生活上的理由多：生活成本 | — | 55 词 |
+| | 2 | 为什么生活上的理由多：家人 | — | |
+| | 3 | 为什么工作上的理由少 | — | |
+| **③ 评论** | 1 | 青年回乡**为什么值得评论** | — | 45 词 |
+| | 2 | 回到图上：只有 30% 多的人选了就业机会 | **34.7%** | |
+| | 3 | 建议：谁来做、做什么、为了改变图上的哪一项 | — | |
+
+> 三段的计划词数加起来大约是 **145 个词**。
+
+### ② 解释段的三条理由是怎么想出来的
+
+**为什么生活上的理由多？**
+
+1. **生活成本** —— 大城市房租高，上下班路上花的时间长；回到家乡挣同样多的钱，日子过得宽裕一些
+2. **家人** —— 很多人的父母年纪大了，住得近才能照顾父母
+
+**为什么工作上的理由少？**
+
+3. **家乡收入高的岗位可能还不多**；**创业扶持政策只对打算创业的人有用**，不打算创业的人当然不会选它
+
+### 检查每一条原因的标准
+
+> 写原因的时候，每一条原因都要问一句：
+> **它能不能说明「为什么这几项选的人多，那几项选的人少」？**
+
+> 我们这三条原因合起来：**前两条说明了生活上的两项为什么多，第三条说明了工作上的两项为什么少。**`,
+  },
+  {
+    id: 'c62-delete-rules',
+    category: 'course_method',
+    title: '6.2 · 删词：每删一处先问「删掉以后推理还讲得通吗」（185 → 156 词实例）',
+    tag: '第6讲 · 删词',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[As is shown in the bar chart above]] tells the reader nothing and can go. [[There are several reasons for this phenomenon]] is an empty transition, because the next sentence already says what it explains. [[To look after them]] must stay, because it is why they want to live nearby.',
+    zhMeaning:
+      '「正如上图柱状图所示」什么也没告诉读者，可以删。「造成这一现象有几个原因」是空的过渡句，因为下一句已经说出了要解释的是什么。「为了照顾他们」必须留，因为这句话说的是他们为什么想住得近。',
+    usageTip:
+      '讲得通就删，讲不通说明删掉的是理由，要留着 —— 判断标准不是「哪一句最长」，而是「哪一句没有承担推理」。',
+    detail: `### 现场：第一稿 185 词
+
+| 段 | 实际 | 计划 | 超出 |
+|---|---|---|---|
+| ① 描述 | **63 词** | 45 | **+18** |
+| ② 解释 | **71 词** | 55 | **+16** |
+| ③ 评论 | 51 词 | 45 | +6 |
+| 合计 | **185 词** | 145 | **超过 165 → 要回头删** |
+
+### 删之前先定一条规矩
+
+> **每删一处先问一句：删掉以后这一句的推理还讲得通吗？**
+> 讲得通就删，**讲不通说明删掉的是理由，要留着。**
+
+### 逐处删改
+
+| # | 位置 | 删 / 改什么 | 省几个词 | 讲得通吗 |
+|---|---|---|---|---|
+| ① | 第一段**开头** | 删掉「As is shown in the bar chart above,」 | **8** | ✅ 它告诉了读者什么？**什么也没有** —— 读者本来就知道你写的是这张图；删掉它，主旨句的意思**一点也没少** |
+| ② | 第一段**第二、三句** | 两句**同一个句型连着说了两遍** → 把两项并成一句，在两个百分比后面加 \`respectively\`（分别） | **4** | ✅ 两个百分比都在，哪一项有多少人也都在 |
+| ③ | 第二段**第一句** | 删掉「There are several reasons for this phenomenon.」 | **7** | ✅ \`This phenomenon\` 指的是什么？读者要**回到前一段去找**；而下一句一开头就是 \`Lower costs matter\`，**已经说出了要解释的是哪一项** |
+| ④ | 第二段**第三句** | \`many of these young people\` → 只留 \`many\`（前面说的就是这些青年）；\`parents who are getting older\` → \`aging parents\` | 约 **5–6** | ✅ 意思一样，词更少 |
+| ⑤ | 第二段**第三句**末 | \`to look after them\` | — | ❌ **不能删** —— 它说的是**为什么要住在父母附近**，是为了照顾他们。删了它，读者只知道这些青年想住得近，**不知道为什么，这条原因就只剩一半** |
+| ⑥ | 第二段**第四句后半** | \`perhaps because\` 后面那一长串 | — | ❌ **不能删** —— 它是整段里**唯一解释工作上的两项为什么少**的话。它最长，看上去最应该删；删了它，这一段就只解释了生活上的两项为什么多 |
+| ⑦ | 第三段开头 | 删掉 \`In my opinion,\` | **3** | ✅ 评论段写的本来就是你的看法 |
+
+### 结果
+
+> 三段变成 **51 / 57 / 48**，一共 **156 个词** —— 在 140 到 160 之间。
+
+### 回头看删掉了哪些
+
+| 删掉的 | 留下的 |
+|---|---|
+| **没有内容的开头** | **每一条理由** |
+| **连着说两遍的句型** | |
+| **空的过渡句** | |
+| **啰嗦的名称** | |
+
+### 一句话
+
+> **删开头的套话、说两遍的句型、空的过渡句、啰嗦的名称 —— 理由留着。**
+> 练习的时候每一篇都照这样删一遍；**写过几篇以后你就知道自己常写哪些多余的词，考场上落笔的时候就不写它们。**`,
+  },
+  {
+    id: 'c62-essay-hometown-final',
+    category: 'kaoyan2_chart',
+    title: '6.2 · 完整范文：返乡青年为什么回乡（多选条形图，约 156 词）',
+    tag: '第6讲 · 英二范文',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[The bar chart shows why young people in a city returned to their hometowns for work, and daily-life reasons far outweigh career reasons.]] [[Lower costs matter because high rents and long commutes in big cities may make a cheaper hometown attractive.]] [[Career reasons rank lower, perhaps because well-paid local jobs are still scarce, and startup support only helps those planning a business.]] [[Local governments and employers should create more skilled jobs so that young people return for careers and stay.]]',
+    zhMeaning:
+      '柱状图显示某市返乡青年为什么回到家乡工作，而且生活上的理由远远超过工作上的理由。生活成本重要，是因为大城市房租高、通勤时间长，这可能让生活更便宜的家乡更有吸引力。工作上的理由排在后面，可能是因为收入高的本地岗位仍然很少，而创业扶持只对打算创业的人有用。地方政府和用人单位应该多设需要技术的岗位，让青年为了事业回来，并且留下来。',
+    usageTip:
+      '三条原因都用了留有余地的说法（may 和 perhaps），因为图上只给了百分比，没有证明这些原因。',
+    detail: `### 题目
+
+> Write an essay based on the chart below. In your essay, you should 1. describe and interpret the chart, and 2. give your comments. Write your answer in about 150 words.
+
+**图**：某市返乡就业青年选择回乡的主要原因调查（多选）
+
+| 项目 | 比例 |
+|---|---|
+| 生活成本较低 | 63.5% |
+| 离家人更近 | 58.2% |
+| 家乡就业机会增多 | 34.7% |
+| 有创业扶持政策 | 21.6% |
+
+> 四项加起来超过 100% → **多选调查**；每个百分比是「全体受访者里有多少人选了这一项」→ 写 \`of the respondents\`，**不能加在一起当成份额**。
+
+### 成稿
+
+**第一段 · 描述（约 51–57 词）**
+
+\`\`\`
+The bar chart shows why young people in a city returned to their hometowns for work,
+  and daily-life reasons far outweigh career reasons.
+Lower living costs and being closer to family were chosen by 63.5% and 58.2%
+  of the respondents respectively,
+while more job opportunities at home and startup support
+  were chosen by only 34.7% and 21.6%.
+\`\`\`
+
+**第二段 · 解释（约 57 词）**
+
+\`\`\`
+Lower costs matter because high rents and long commutes in big cities
+  may make a cheaper hometown attractive.
+Family matters too, as many have aging parents
+  and may want to live nearby to look after them.
+Career reasons rank lower, perhaps because well-paid local jobs are still scarce,
+  and startup support only helps those planning a business.
+\`\`\`
+
+**第三段 · 评论（约 48 词）**
+
+\`\`\`
+Returning young people bring skills and new ideas, which benefits their hometowns.
+Yet, with only about a third citing job opportunities,
+  hometowns seem to attract them mainly through low costs.
+Local governments and employers should create more skilled jobs
+  so that young people return for careers and stay.
+\`\`\`
+
+**合计约 156 词**（课程成稿 51 + 57 + 48），在 140–160 之间。
+
+> 这份成稿是按课程的删改步骤重建的，逐段词数与原片略有出入；**删改的账目见上一张卡。**
+
+### 六处值得学的地方
+
+**① 主旨句 \`far outweigh\` 一词说出主要特点**
+
+> \`Daily-life reasons far outweigh career reasons.\` —— 生活上的理由**远远超过**工作上的理由。
+> **这张图没有年份，是一次调查的结果，所以用一般现在时。**
+
+**② \`only\` 放在两个百分比前面**
+
+> \`… were chosen by only 34.7% and 21.6%\` —— \`only\` 告诉读者**这两个百分比比较小**。
+
+**③ 三条原因都留有余地**
+
+> \`may\` 和 \`perhaps\` —— 因为**图上只给了百分比，没有证明这些原因**。
+
+**④ \`respectively\` 把两句合成一句**
+
+> \`Lower living costs and being closer to family were chosen by 63.5% and 58.2% of the respondents respectively\`
+> —— 意思是「分别」：两个百分比都在，哪一项有多少人也都在。
+
+**⑤ 评论段的第二句回到图上**
+
+> \`Yet, with only about a third citing job opportunities, hometowns seem to attract them mainly through low costs.\`
+> —— **只有 30% 多的人选了就业机会**，说明家乡吸引这些青年**主要靠的还是生活成本低**。
+
+**⑥ 建议的 \`so that\` 接回图上的那一项**
+
+> \`so that young people return for careers and stay\` —— 接回的正是图上**只有 30% 多的人选的「就业机会」那一项**。`,
+  },
+  {
+    id: 'c62-five-questions-e2',
+    category: 'course_method',
+    title: '6.2 · 英二大作文的五个自查问题（重点查「每个数字统计的是谁」）',
+    tag: '第6讲 · 自查',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      'Check five things: [[have both tasks been covered]], [[does the first sentence of paragraph one state the main feature]], [[do the figures match the chart and is it clear whom each figure describes]], [[do the reasons explain why some items are high and others low]], and [[does the suggestion say who does what to change which item]].',
+    zhMeaning:
+      '检查五件事：两项任务都写了吗？第一段第一句说出主要特点了吗？每个数字都和图上一样吗、每个数字统计的是谁写清楚了吗？原因能不能说明为什么这几项选的人多、那几项选的人少？建议说出了谁来做、做什么、为了改变图上的哪一项吗？',
+    usageTip:
+      '删的时候可能把句子删坏了，写的时候也可能把数字写错了 —— 所以删完还要对着题目和提纲再查一遍。',
+    detail: `### 五个问题
+
+| # | 问题 | 返乡青年那一篇的答案 |
+|---|---|---|
+| **①** | **题目的两项任务都写了吗？** | ✅ 第一段描述，第二段解释，第三段评论 —— 三段各自完成了提纲上定下的那一项 |
+| **②** | **第一段第一句说出主要特点了吗？** | ✅ \`Daily-life reasons far outweigh career reasons\` —— 生活上的理由远远超过工作上的理由 |
+| **③** | **每个数字都和图上的一样吗？每个数字统计的是谁，写清楚了吗？** | ✅ 四个数字都和图上一样；\`of the respondents\` 交代了**这些百分比的分母是全体受访者** |
+| **④** | **原因能不能说明为什么这几项选的人多，那几项选的人少？** | ✅ 生活成本和家人这两条，解释了**多的两项**；好岗位少、创业扶持只对打算创业的人有用，解释了**少的两项** |
+| **⑤** | **建议说出了谁来做、做什么、为了改变图上的哪一项吗？** | ✅ 做的人是**地方政府和用人单位**，做的事是**多设技术岗位**，\`so that\` 后面接回的是**就业机会那一项** |
+
+### ③ 是英二最容易出错的一问
+
+> **「每个数字统计的是谁」** —— 多选调查要写 \`of the respondents\`；饼图 / 单选要写 \`its share\`；
+> **比例和数量不能混**：\`the share of new energy vehicles among all cars\`（比例）**不能写成** \`the number of new energy vehicles\`（数量）。
+
+### 为什么要查
+
+> **删的时候可能把句子删坏了，写的时候也可能把数字写错了。**
+> 所以删完以后，还要对着题目和提纲再查一遍。
+
+### 顺序
+
+> 五个问题查完，**再统计一遍词数**（156 词）。
+> **这五个问题加上统计词数，以后每写完一篇作文都这样查一遍。**`,
+  },
+  {
+    id: 'c62-background-vs-change',
+    category: 'course_method',
+    title: '6.2 · 解释「为什么 2020 年以后突然变快」：一直都在的背景写一句，篇幅留给变了的东西',
+    tag: '第6讲 · 原因段',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[Growing concern for the environment may explain part of this rise.]] [[But the sharp increase after 2020 points to practical changes.]] [[Cheaper models with longer ranges probably came onto the market.]] [[Charging points may also have spread to more neighborhoods and parking lots, so drivers worried less about running out of power.]]',
+    zhMeaning:
+      '环保意识的提高可能解释了这一增长的一部分。可是 2020 年以后的急剧增长指向的是一些实际的变化。续航更长的便宜车型可能已经上市。充电桩也可能已经铺到了更多小区和停车场，所以车主不再那么担心电用完。',
+    usageTip:
+      '「环保意识提高了」是一条原因，可是它能说明「为什么偏偏是 2020 年以后变快」吗？说明不了 —— 环保意识在 2020 年以前也在提高，是一直都有的背景。',
+    detail: `### 这张图要解释的是什么
+
+> 折线图的主要特点是：**2020 年以前比例涨得很慢，2020 年以后比例涨得很快。**
+> 所以第二段要解释的是：**为什么 2020 年以后突然变快。**
+
+### 两条候选原因，先各问一句
+
+| 候选原因 | 能说明「为什么偏偏是 2020 年以后变快」吗？ |
+|---|---|
+| **环保意识提高了** | ❌ **说明不了** —— 环保意识在 2020 年以前**也在提高**，是**一直都有的背景** |
+| 车更便宜了、充一次电能开得更远了、充电桩装进了小区和停车场 | ✅ **这些是 2020 年前后变了的东西** |
+
+### 所以怎么写
+
+> **用一个句子把背景写出来就够了，不展开；篇幅要留给 2020 年前后变了的东西。**
+
+\`\`\`
+Growing concern for the environment may explain part of this rise.
+But the sharp increase after 2020 points to practical changes.
+Cheaper models with longer ranges probably came onto the market.
+Charging points may also have spread to more neighborhoods and parking lots,
+  so drivers worried less about running out of power.
+\`\`\`
+
+- **前半句**（\`Growing concern for the environment may explain part of this rise.\`）：把**一直都在的背景**写出来，一句就够
+- **\`But\`** 把重点**转到 2020 年以后的变化上**
+- 后面两句写**变了的东西**：车更便宜、续航更长；充电桩铺到更多小区和停车场
+- 最后用 \`so that\` / \`so\` 写出**结果**：车主不再那么担心电用完
+
+### 一句话
+
+> **要解释「从某一年开始变快」，就要去找「那一年前后变了的东西」** ——
+> 一直在慢慢变的背景（环保意识、经济发展、观念进步）**每张图都有，写一句就够，不能解释转折点。**`,
+  },
+  {
+    id: 'c62-essay-nev',
+    category: 'kaoyan2_chart',
+    title: '6.2 · 完整范文：新能源汽车占比（折线图，约 152 词）',
+    tag: '第6讲 · 英二范文',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[The share of new energy vehicles among all cars in a city grew slowly at first but rapidly after 2020.]] [[It edged up from 1.8% in 2018 to 3.5% in 2020, but then climbed to 21.4% in 2024, nearly 12 times the 2018 level.]] [[Still, nearly 4 in 5 cars are conventional ones, and residents of older neighborhoods often have nowhere to charge.]]',
+    zhMeaning:
+      '某市新能源汽车占全部汽车的比例起初增长缓慢，2020 年以后增长迅速。它从 2018 年的 1.8% 小幅涨到 2020 年的 3.5%，然后一路涨到 2024 年的 21.4%，接近 2018 年水平的 12 倍。不过，将近五分之四的车仍然是燃油车，老小区的居民常常没有地方充电。',
+    usageTip:
+      'edged up 是小幅上涨，climbed 是一路往上涨 —— 用这两个动词，读的人都知道前几年涨得慢、后几年涨得快。',
+    detail: `### 题目
+
+> Write an essay based on the chart below. In your essay, you should 1. describe and interpret the chart, and 2. give your comments. Write your answer in about 150 words.
+
+**图**：2018–2024 年某市新能源汽车占汽车保有量的比例（折线）
+
+| 年份 | 2018 | 2019 | 2020 | 2021 | 2022 | 2023 | 2024 |
+|---|---|---|---|---|---|---|---|
+| 比例 | **1.8%** | 2.6% | **3.5%** | 5.9% | 10.2% | 15.8% | **21.4%** |
+
+> **7 个年份不用每年都写，挑三个**：起点 2018 年 1.8%、转折 2020 年 3.5%、终点 2024 年 21.4%。
+> 前两年只涨了 **1.7 个百分点**，后四年涨了 **17.9 个百分点**；21.4 ÷ 1.8 ≈ **11.9** → \`nearly 12 times\`。
+
+### 全文
+
+**第一段 · 描述（约 46 词）**
+
+\`\`\`
+According to the line chart, the share of new energy vehicles among all cars
+  in a city grew slowly at first but rapidly after 2020.
+It edged up from 1.8% in 2018 to 3.5% in 2020,
+  but then climbed to 21.4% in 2024, nearly 12 times the 2018 level.
+\`\`\`
+
+**第二段 · 解释（约 52 词）**
+
+\`\`\`
+Growing concern for the environment may explain part of this rise.
+But the sharp increase after 2020 points to practical changes.
+Cheaper models with longer ranges probably came onto the market.
+Charging points may also have spread to more neighborhoods and parking lots,
+  so drivers worried less about running out of power.
+\`\`\`
+
+**第三段 · 评论（约 51 词）**
+
+\`\`\`
+This trend is encouraging, as these cars produce far less exhaust on city streets.
+Still, nearly 4 in 5 cars are conventional ones,
+  and residents of older neighborhoods often have nowhere to charge.
+Local authorities and property managers should therefore install chargers there,
+  so that more families can make the switch.
+\`\`\`
+
+**合计约 152 词**，在 140–160 之间。
+
+### 这一篇最值得学的一点：自查查出了一个错
+
+**第一稿的第一句写的是：**
+
+\`\`\`
+The number of new energy vehicles in a city grew slowly at first…
+\`\`\`
+
+**自查第三问「每个数字统计的是谁」查出了问题：**
+
+> **1.8% 和 21.4% 是比例，主语却写成了 \`the number of new energy vehicles\`，意思是「车的数量」。**
+> 写得快的时候很容易习惯性地写成 \`the number of\`。
+
+**改成：**
+
+\`\`\`
+the share of new energy vehicles among all cars
+\`\`\`
+
+> **和读题时定下的译名一样。**
+
+### 另外三处
+
+**① \`edged up\` / \`climbed\`**
+
+> \`edged up\` 是**小幅上涨**，\`climbed\` 是**一路往上涨** —— 用这两个动词，读者都知道前几年涨得慢、后几年涨得快。
+
+**② \`nearly 12 times\` 也回去核对**
+
+> 21.4 ÷ 1.8 ≈ 11.9 → 写 \`nearly 12 times\` **没有错**。
+
+**③ 评论段的三步**
+
+> 先说好处（新能源车尾气少）→ 再回到图上（**将近 80% 的车还是燃油车**，老小区常常没有地方充电）→ 最后是建议（**谁来做、做什么、为了什么**）：
+> \`Local authorities and property managers should therefore install chargers there, so that more families can make the switch.\`
+> \`so that\` 后面接回的是**将近 80% 的燃油车**。`,
+  },
+  {
+    id: 'c62-essay-news',
+    category: 'kaoyan2_chart',
+    title: '6.2 · 完整范文：居民获取新闻的渠道（两个饼图，约 153 词）',
+    tag: '第6讲 · 英二范文',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      '[[In this city, the mobile internet replaced television as the main source of news between 2016 and 2024.]] [[Its share rose from 30% to 65%, more than doubling.]] [[Even older residents who once relied on TV may have learned to read news on their phones.]] [[Platforms should label the sources of news clearly, so that readers can tell reliable reports from rumors.]]',
+    zhMeaning:
+      '在这个城市，2016 到 2024 年间手机网络取代电视，成了最主要的新闻来源。它的份额从 30% 升到 65%，翻了一番还多。电视的份额从 45% 降到 22%，报纸从 20% 降到 6%。就连原来靠看电视获取新闻的老年居民，也可能学会了在手机上看新闻。平台应该把新闻的来源标清楚，让读者分得清哪些是可靠的报道、哪些是谣言。',
+    usageTip:
+      'The share of television 的主语还是「份额」，没有换成「人数」—— 饼图里的百分比是份额，各项加起来是 100%。',
+    detail: `### 题目
+
+> Write an essay based on the charts below. In your essay, you should 1. describe and interpret the charts, and 2. give your comments. Write your answer in about 150 words.
+
+**图**：2016 年与 2024 年某市居民获取新闻的渠道（两个饼图）
+
+| 渠道 | 2016 | 2024 |
+|---|---|---|
+| 电视 | **45%** | **22%** |
+| 手机网络 | **30%** | **65%** |
+| 报纸 | 20% | 6% |
+| 广播 | 5% | 7% |
+
+> 标题说的是「主要渠道」，**每个人只算一种** → 两年各自加起来都是 **100%**。
+> 这里的百分比**是份额**，可以写 \`its share\`。
+
+### 主要特点
+
+> **手机网络取代了电视，成了这个城市居民最主要的新闻渠道。**
+
+- 手机网络从 30% 到 65%，**涨了 35 个百分点**，也可以说**翻了一番还多**
+- 电视从 45% 降到 22%，**差不多减少了一半**
+
+### 提纲
+
+| 段 | 写什么 |
+|---|---|
+| ① 描述 | 先写主旨句（手机网络取代电视），再写手机网络这一组数字，然后写电视和报纸这一组 |
+| ② 解释 | 手机为什么取代了电视：① 手机随时在手边，新闻一发生，新闻客户端就推送到手机上；② 短视频容易看懂；③ **年纪大的人也学会了用手机看新闻** |
+| ③ 评论 | 先说好处（看新闻更方便），再说问题（网上的消息不一定都核实过），最后是建议（平台把新闻的来源标清楚） |
+
+### 全文
+
+**第一段 · 描述（约 54 词）**
+
+\`\`\`
+In this city, the mobile internet replaced television as the main source of news
+  between 2016 and 2024.
+Its share rose from 30% to 65%, more than doubling.
+The share of television fell from 45% to 22%, and that of newspapers from 20% to 6%.
+\`\`\`
+
+**第二段 · 解释（约 55 词）**
+
+\`\`\`
+Phones are always at hand, so news apps can push a story the moment it breaks.
+Short videos are easy to follow, even for people who are not used to
+  reading long articles.
+Even older residents who once relied on TV may have learned to read news on their phones.
+\`\`\`
+
+**第三段 · 评论（约 44 词）**
+
+\`\`\`
+Getting news is more convenient now, but not every message online has been checked.
+Platforms should label the sources of news clearly,
+  so that readers can tell reliable reports from rumors.
+\`\`\`
+
+**合计约 153 词**（54 + 55 + 44），在 140–160 之间。
+
+### 四处值得学的地方
+
+**① 主旨句说出两年之间最大的变化**
+
+> \`In this city, the mobile internet replaced television as the main source of news between 2016 and 2024.\`
+> —— 手机网络取代电视，成了最主要的新闻来源。
+
+**② 主语始终是「份额」**
+
+> \`The share of television fell from 45% to 22%\` —— **主语还是份额，没有换成人数。**
+
+**③ 第二段三条原因，每一条都写出一个具体的变化**
+
+> 手机随时在手边；新闻客户端马上推送；短视频容易看懂；
+> **最后一句说的是这几年里变了的东西** —— 原来靠看电视获取新闻的老人也换到了手机上。
+
+**④ 建议的 \`so that\` 接回图上的 65%**
+
+> \`so that readers can tell reliable reports from rumors\`
+> —— **将近三分之二的居民靠手机网络看新闻**，新闻来源标不清楚，**受影响的人最多**。`,
+  },
+  {
+    id: 'c62-practice-2018',
+    category: 'course_method',
+    title: '6.2 · 练习：2018 英二「选餐厅的关注因素」（饼图）按六步自己写一篇',
+    tag: '第6讲 · 练习',
+    source: '6.2 从读题到成稿：三道新题',
+    enTemplate:
+      'A pie chart of [[what consumers in a city cared about most when choosing a restaurant in 2017]]: specialty 36.3%, service 26.8%, environment 23.8%, price 8.4% and others 4.7%.',
+    zhMeaning:
+      '2017 年某市消费者选择餐厅时的关注因素（饼图）：特色 36.3%、服务 26.8%、环境 23.8%、价格 8.4%、其他 4.7%。',
+    usageTip:
+      '照这六步自己写一篇，写完统计词数，再用五个问题查一遍 —— 6.1 里已经给过这道题的三段计划和三个第一句。',
+    detail: `### 图：2017 年某市消费者选择餐厅时的关注因素（饼图，单选）
+
+| 项目 | 比例 |
+|---|---|
+| 特色 | 36.3% |
+| 服务 | 26.8% |
+| 环境 | 23.8% |
+| 价格 | 8.4% |
+| 其他 | 4.7% |
+
+> 五项加起来正好 100% → **单选**，各项是**份额**。
+
+### 照六步自己写
+
+| 步 | 你要做的 |
+|---|---|
+| **① 读题 + 译名** | 两项任务 → 写三段；把「特色 / 服务 / 环境 / 价格」定成英文，全篇统一 |
+| **② 找主要特点** | 用一句中文说出来（提示：特色、服务、环境**三项加起来 86.9%**，价格只占 8.4%） |
+| **③ 列提纲** | 45 / 55 / 45；每段几句、每句写什么、用哪个数字 |
+| **④ 写** | 照着提纲写第一稿 |
+| **⑤ 统计词数 + 删词** | 一段一段统计；超过 165 就删；每删一处问「删掉以后推理还讲得通吗」 |
+| **⑥ 自查** | 五个问题 + 再统计一遍词数 |
+
+### 6.1 里已经给过这道题的三段计划
+
+| 段 | 写什么 |
+|---|---|
+| ① 描述 | 一句说这是什么调查；**特色**单独一句（36.3%，**不到一半**）；**服务和环境**同一句（只差三个百分点）；**价格**单独一句（第二、三段都要用到） |
+| ② 解释 | 大多数人看中的是**菜有特色、服务好、环境好**（合计 86.9%）；价格排得靠后，**可能是因为出来吃饭的人大多本来就打算多花一点钱** |
+| ③ 评论 | 只靠降价来吸引顾客的餐厅，**可能没有抓住顾客最在意的特色、服务和环境** → 建议餐厅做出一两道自己的招牌菜 |
+
+### 三个第一句（6.1 给过）
+
+\`\`\`
+The pie chart shows what consumers in a city cared about most
+  when choosing a restaurant in 2017.
+
+These figures suggest that most diners care more about
+  the experience of eating out than about the price.
+
+In my view, restaurants that compete only on price
+  may be missing what most diners want.
+\`\`\`
+
+### 提醒
+
+> 「其他 4.7%」**不写** —— 只有 4.7%，也看不出具体是哪些因素。
+> **第一段挑数字的时候，就要想好后面两段会用到哪些数字** —— 这道题第二段要解释价格为什么靠后，第三段要评论只靠降价的做法，所以第一段**必须写价格**。`,
+  },
 ];
