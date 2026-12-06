@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { Eye, EyeOff, Plus, Trash2, Volume2, X, PenLine } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Plus, Search, Trash2, Volume2, PenLine } from 'lucide-react';
 import { db } from '@/db/database';
 import {
   BUILTIN_WRITING_NOTES,
@@ -22,6 +22,7 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
   onClose,
 }) => {
   const [activeCat, setActiveCat] = useState<'all' | WritingNoteCategory>(initialCategory);
+  const [searchQuery, setSearchQuery] = useState('');
   const [reciteMask, setReciteMask] = useState(false);
   const [revealedSpans, setRevealedSpans] = useState<Record<string, boolean>>({});
   const [speakingId, setSpeakingId] = useState<string | null>(null);
@@ -74,9 +75,17 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
   );
 
   const visibleNotes = useMemo(() => {
-    if (activeCat === 'all') return allNotes;
-    return allNotes.filter((n) => n.category === activeCat);
-  }, [allNotes, activeCat]);
+    const byCat = activeCat === 'all' ? allNotes : allNotes.filter((n) => n.category === activeCat);
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return byCat;
+    return byCat.filter(
+      (n) =>
+        n.title.toLowerCase().includes(q) ||
+        n.tag.toLowerCase().includes(q) ||
+        n.enTemplate.toLowerCase().includes(q) ||
+        n.zhMeaning.toLowerCase().includes(q)
+    );
+  }, [allNotes, activeCat, searchQuery]);
 
   const handleSaveCustom = async () => {
     if (!draftTitle.trim() || !draftEn.trim()) return;
@@ -148,55 +157,58 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-xs">
-      <div className="flex max-h-[88vh] w-full max-w-4xl flex-col rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl">
-        {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-5 py-3.5">
+    <div className="fixed inset-0 z-50 flex h-full w-full flex-col bg-[var(--bg-app)] text-[var(--text-primary)] safe-area-bottom">
+      {/* Full-Screen Top Header */}
+      <header className="safe-area-top flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              stopAllSpeech();
+              onClose();
+            }}
+            className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-bold hover:bg-stone-500/15 active:scale-95"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>返回</span>
+          </button>
           <div>
             <h3 className="text-base font-extrabold">✍️ 作文高分背诵笔记本</h3>
-            <p className="text-xs text-[var(--text-secondary)]">
-              考研英一图画 / 英二图表 / 大小作文 / 六级高分句架，支持挖空背诵与真人语音跟读
+            <p className="text-[11px] text-[var(--text-secondary)]">
+              考研英一图画 / 英二图表 / 大小作文 / 六级高分句架 · 共 {visibleNotes.length} 条素材，支持挖空背诵与真人语音跟读
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setReciteMask((v) => !v);
-                setRevealedSpans({});
-              }}
-              className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
-                reciteMask
-                  ? 'bg-amber-600 text-white'
-                  : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]'
-              }`}
-            >
-              {reciteMask ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-              <span>{reciteMask ? '背诵遮挡中（点词揭晓）' : '开启挖空背诵'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAddForm((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>记一条背诵模板</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                stopAllSpeech();
-                onClose();
-              }}
-              className="rounded-lg p-1.5 hover:bg-stone-500/15"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setReciteMask((v) => !v);
+              setRevealedSpans({});
+            }}
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+              reciteMask
+                ? 'bg-amber-600 text-white'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+            }`}
+          >
+            {reciteMask ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+            <span>{reciteMask ? '背诵遮挡中（点词揭晓）' : '开启挖空背诵'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAddForm((v) => !v)}
+            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-indigo-700"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>记一条背诵模板</span>
+          </button>
+        </div>
+      </header>
 
-        {/* Category Tabs */}
-        <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/60 px-5 py-2.5">
+      {/* Category Tabs + Search */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/65 px-5 py-2.5">
+        <div className="flex flex-wrap gap-1.5">
           {WRITING_CATEGORY_LABELS.map((c) => (
             <button
               key={c.key}
@@ -213,8 +225,20 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
             </button>
           ))}
         </div>
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-secondary)]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="搜素材标题 / 句型 / 中文…"
+            className="w-56 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] py-1 pr-2.5 pl-7 text-xs focus:border-indigo-500 focus:outline-none"
+          />
+        </div>
+      </div>
 
-        <div className="ipad-scroll flex-1 space-y-3 p-5">
+      <div className="ipad-scroll flex-1 p-5">
+        <div className="mx-auto max-w-7xl space-y-4">
           {/* Custom Add Form */}
           {showAddForm && (
             <div className="space-y-2.5 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] p-4 text-xs">
@@ -279,71 +303,77 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
           )}
 
           {visibleNotes.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-8 text-center text-xs text-[var(--text-secondary)]">
-              暂无该分类下的笔记，点击右上角「记一条背诵模板」即可添加。
+            <div className="rounded-2xl border border-dashed border-[var(--border-subtle)] p-10 text-center text-xs text-[var(--text-secondary)]">
+              暂无匹配的作文素材，点击右上角「记一条背诵模板」即可添加。
             </div>
           ) : (
-            visibleNotes.map((note) => {
-              const isCustom = note.id.startsWith(CUSTOM_PREFIX);
-              const isSpeaking = speakingId === note.id;
-              return (
-                <div
-                  key={note.id}
-                  className="space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/70 p-4 text-xs"
-                >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
-                        {note.tag}
-                      </span>
-                      <h4 className="text-sm font-extrabold text-[var(--text-primary)]">
-                        {note.title}
-                      </h4>
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              {visibleNotes.map((note) => {
+                const isCustom = note.id.startsWith(CUSTOM_PREFIX);
+                const isSpeaking = speakingId === note.id;
+                return (
+                  <div
+                    key={note.id}
+                    className="flex flex-col justify-between space-y-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-xs shadow-2xs"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="rounded-md bg-indigo-500/15 px-2 py-0.5 text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                            {note.tag}
+                          </span>
+                          <h4 className="text-sm font-extrabold text-[var(--text-primary)]">
+                            {note.title}
+                          </h4>
+                        </div>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => toggleSpeak(note.id, note.enTemplate)}
+                            className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold ${
+                              isSpeaking
+                                ? 'bg-blue-600 text-white'
+                                : 'bg-[var(--bg-card)] hover:bg-stone-500/15'
+                            }`}
+                          >
+                            <Volume2 className="h-3.5 w-3.5" />
+                            <span>{isSpeaking ? '停止' : '朗读背诵'}</span>
+                          </button>
+                          {isCustom && (
+                            <button
+                              type="button"
+                              onClick={() => void handleDeleteCustom(note.id)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-[var(--bg-card)]/75 p-3 font-serif text-[14px] leading-relaxed text-[var(--text-primary)] select-text">
+                        {renderClozeTemplate(note.id, note.enTemplate)}
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => toggleSpeak(note.id, note.enTemplate)}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold ${
-                          isSpeaking
-                            ? 'bg-blue-600 text-white'
-                            : 'bg-[var(--bg-panel)] hover:bg-stone-500/15'
-                        }`}
-                      >
-                        <Volume2 className="h-3.5 w-3.5" />
-                        <span>{isSpeaking ? '停止' : '朗读背诵'}</span>
-                      </button>
-                      {isCustom && (
-                        <button
-                          type="button"
-                          onClick={() => void handleDeleteCustom(note.id)}
-                          className="inline-flex items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/10 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-500/20 dark:text-rose-300"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+
+                    <div className="space-y-1">
+                      {note.zhMeaning && (
+                        <div className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
+                          <b className="text-emerald-700 dark:text-emerald-300">译：</b>
+                          {note.zhMeaning}
+                        </div>
+                      )}
+
+                      {note.usageTip && (
+                        <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                          💡 用法提示：{note.usageTip}
+                        </div>
                       )}
                     </div>
                   </div>
-
-                  <div className="rounded-xl bg-[var(--bg-panel)] p-3 font-serif text-[14px] leading-relaxed text-[var(--text-primary)] select-text">
-                    {renderClozeTemplate(note.id, note.enTemplate)}
-                  </div>
-
-                  {note.zhMeaning && (
-                    <div className="text-[12px] leading-relaxed text-[var(--text-secondary)]">
-                      <b className="text-emerald-700 dark:text-emerald-300">译：</b>
-                      {note.zhMeaning}
-                    </div>
-                  )}
-
-                  {note.usageTip && (
-                    <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
-                      💡 用法提示：{note.usageTip}
-                    </div>
-                  )}
-                </div>
-              );
-            })
+                );
+              })}
+            </div>
           )}
         </div>
       </div>
