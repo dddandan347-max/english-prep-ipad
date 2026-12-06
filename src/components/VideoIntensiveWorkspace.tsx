@@ -41,6 +41,10 @@ export const VideoIntensiveWorkspace: React.FC<VideoIntensiveWorkspaceProps> = (
   const [activeBvid, setActiveBvid] = useState<string>('BV1xV4y1N7hZ');
   const [activePage, setActivePage] = useState<number>(2);
   const [showEpisodeList, setShowEpisodeList] = useState(true);
+  const [playerMode, setPlayerMode] = useState<'native' | 'bilibili'>('native');
+  const [videoReady, setVideoReady] = useState<boolean>(false);
+  const [videoDownloading, setVideoDownloading] = useState<boolean>(false);
+  const [videoError, setVideoError] = useState<string | null>(null);
   const [showImportBox, setShowImportBox] = useState(false);
   const [importUrl, setImportUrl] = useState('');
   const [importing, setImporting] = useState(false);
@@ -170,6 +174,67 @@ export const VideoIntensiveWorkspace: React.FC<VideoIntensiveWorkspaceProps> = (
       }
     })();
   }, [activeEp, virtualSection]);
+
+  // Poll/prepare built-in 1080p MP4 stream for the active episode
+  useEffect(() => {
+    if (!activeCourse || !activeEp || playerMode !== 'native') return;
+    let cancelled = false;
+    let timer: number | null = null;
+    setVideoReady(false);
+    setVideoDownloading(false);
+    setVideoError(null);
+
+    const checkAndPrepare = async (triggerDownloadIfMissing: boolean) => {
+      try {
+        const res = await fetch(
+          `./api/video/status?bvid=${encodeURIComponent(activeCourse.bvid)}&page=${activeEp.page}`
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as {
+          ok?: boolean;
+          ready?: boolean;
+          downloading?: boolean;
+          error?: string | null;
+        };
+        if (cancelled) return;
+        if (data.ready) {
+          setVideoReady(true);
+          setVideoDownloading(false);
+          setVideoError(null);
+          return;
+        }
+        if (data.error) {
+          setVideoError(data.error);
+          setVideoDownloading(false);
+          return;
+        }
+        if (triggerDownloadIfMissing && !data.downloading) {
+          setVideoDownloading(true);
+          await fetch('./api/video/download', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ bvid: activeCourse.bvid, page: activeEp.page }),
+          });
+        } else {
+          setVideoDownloading(true);
+        }
+        if (!cancelled) {
+          timer = window.setTimeout(() => void checkAndPrepare(false), 1800);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setVideoError(err instanceof Error ? err.message : '无法连接本地高清视频服务');
+          setVideoDownloading(false);
+        }
+      }
+    };
+
+    void checkAndPrepare(true);
+    return () => {
+      cancelled = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [activeCourse, activeEp, playerMode]);
 
   const handleImportCourse = async () => {
     if (!importUrl.trim()) return;
@@ -365,30 +430,113 @@ export const VideoIntensiveWorkspace: React.FC<VideoIntensiveWorkspaceProps> = (
         </div>
       ) : (
         <div className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-12">
-          {/* Left Pane: Bilibili Player + Episode List */}
+          {/* Left Pane: Built-in 1080p Native Player (with Bilibili fallback) + Episode List */}
           <div className="flex flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] lg:col-span-5 lg:border-b-0 lg:border-r overflow-hidden">
             <div className="relative aspect-video w-full bg-black">
-              <iframe
-                key={`${activeCourse.bvid}-${activeEp.page}`}
-                src={`https://player.bilibili.com/player.html?bvid=${activeCourse.bvid}&page=${activeEp.page}&high_quality=1&danmaku=0&as_wide=1`}
-                allowFullScreen
-                className="h-full w-full border-0"
-                title={activeEp.title}
-              />
+              {playerMode === 'native' ? (
+                videoReady ? (
+                  <video
+                    key={`${activeCourse.bvid}-${activeEp.page}-native`}
+                    src={`./api/video/stream?bvid=${encodeURIComponent(activeCourse.bvid)}&page=${activeEp.page}`}
+                    controls
+                    playsInline
+                    preload="metadata"
+                    className="h-full w-full bg-black object-contain"
+                  />
+                ) : (
+                  <div className="flex h-full w-full flex-col items-center justify-center gap-2 px-4 text-center text-xs text-stone-200">
+                    {videoError ? (
+                      <>
+                        <div className="font-semibold text-rose-400">高清视频缓存失败：{videoError}</div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setVideoError(null);
+                              setVideoDownloading(true);
+                              void fetch('./api/video/download', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ bvid: activeCourse.bvid, page: activeEp.page }),
+                              });
+                            }}
+                            className="rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
+                          >
+                            重试缓存 1080P
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setPlayerMode('bilibili')}
+                            className="rounded-lg border border-stone-600 px-3 py-1.5 font-semibold text-stone-200 hover:bg-stone-800"
+                          >
+                            切到 B 站播放器
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="h-6 w-6 animate-spin rounded-full border-2 border-indigo-400 border-t-transparent" />
+                        <div className="font-semibold">
+                          {videoDownloading
+                            ? `正在后台缓存 P${activeEp.page} 1080P 高清视频…`
+                            : `正在检查本地 1080P 视频缓存…`}
+                        </div>
+                        <div className="text-[11px] text-stone-400">
+                          首次缓存约需几秒，完成后支持高清无损播放与进度条秒拖
+                        </div>
+                      </>
+                    )}
+                  </div>
+                )
+              ) : (
+                <iframe
+                  key={`${activeCourse.bvid}-${activeEp.page}-bili`}
+                  src={`https://player.bilibili.com/player.html?bvid=${activeCourse.bvid}&page=${activeEp.page}&high_quality=1&danmaku=0&as_wide=1`}
+                  allowFullScreen
+                  className="h-full w-full border-0"
+                  title={activeEp.title}
+                />
+              )}
             </div>
-            <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
+            <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-3 py-2 text-[11px] text-[var(--text-secondary)]">
               <span className="truncate font-semibold">
                 {activeCourse.author ? `UP主：${activeCourse.author}` : activeCourse.bvid}
               </span>
-              <a
-                href={`https://www.bilibili.com/video/${activeCourse.bvid}?p=${activeEp.page}`}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 font-semibold text-blue-600 hover:underline dark:text-blue-400"
-              >
-                <span>在 B 站打开</span>
-                <ExternalLink className="h-3 w-3" />
-              </a>
+              <div className="flex shrink-0 items-center gap-2">
+                <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setPlayerMode('native')}
+                    className={`rounded-md px-2 py-0.5 font-bold transition-colors ${
+                      playerMode === 'native'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    内置 1080P
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPlayerMode('bilibili')}
+                    className={`rounded-md px-2 py-0.5 font-bold transition-colors ${
+                      playerMode === 'bilibili'
+                        ? 'bg-indigo-600 text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    }`}
+                  >
+                    B 站嵌入
+                  </button>
+                </div>
+                <a
+                  href={`https://www.bilibili.com/video/${activeCourse.bvid}?p=${activeEp.page}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 font-semibold text-blue-600 hover:underline dark:text-blue-400"
+                >
+                  <span>B 站原链</span>
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
             </div>
 
             {showEpisodeList && (

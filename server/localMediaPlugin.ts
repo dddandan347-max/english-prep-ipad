@@ -35,6 +35,60 @@ const ttsInflight = new Map<string, Promise<Buffer>>();
 const audioDownloads = new Map<string, Promise<string>>();
 const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; segments: Array<{ startSec: number; endSec: number; en: string; episode?: string }> }>>();
 const videoExtractJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; rawText: string; segments: Array<{ startSec: number; endSec: number; text: string }> }>>();
+const videoDownloadJobs = new Map<string, Promise<string>>();
+const videoDownloadErrors = new Map<string, string>();
+
+function startVideoMp4Download(cleanBv: string, pNum: number): Promise<string> {
+  const mp4Dir = path.resolve(process.cwd(), '.cache/video-mp4');
+  const jobKey = `${cleanBv}_p${pNum}`;
+  const mp4Out = path.join(mp4Dir, `${jobKey}.mp4`);
+  if (fs.existsSync(mp4Out)) return Promise.resolve(mp4Out);
+
+  const existing = videoDownloadJobs.get(jobKey);
+  if (existing) return existing;
+
+  videoDownloadErrors.delete(jobKey);
+  const job = (async () => {
+    await fsp.mkdir(mp4Dir, { recursive: true });
+    const tmpOut = path.join(mp4Dir, `${jobKey}.part.mp4`);
+    if (fs.existsSync(tmpOut)) {
+      await fsp.unlink(tmpOut).catch(() => {});
+    }
+    const envWithTools = {
+      ...process.env,
+      PATH: `G:\\anaconda\\Scripts;G:\\anaconda\\Library\\bin;${process.env.PATH || ''}`,
+    };
+    const ytDlpBin = fs.existsSync('G:\\anaconda\\Scripts\\yt-dlp.exe')
+      ? 'G:\\anaconda\\Scripts\\yt-dlp.exe'
+      : 'yt-dlp';
+    await execFileAsync(
+      ytDlpBin,
+      [
+        '-f',
+        'bv*[vcodec^=avc1][height<=1080]+ba[acodec^=mp4a]/bv*[height<=1080]+ba/b',
+        '--merge-output-format',
+        'mp4',
+        '--no-playlist',
+        '-o',
+        tmpOut,
+        `https://www.bilibili.com/video/${cleanBv}?p=${pNum}`,
+      ],
+      { env: envWithTools, timeout: 600000, windowsHide: true }
+    );
+    await fsp.rename(tmpOut, mp4Out);
+    return mp4Out;
+  })()
+    .catch((err) => {
+      videoDownloadErrors.set(jobKey, err instanceof Error ? err.message : '高清视频缓存失败');
+      throw err;
+    })
+    .finally(() => {
+      videoDownloadJobs.delete(jobKey);
+    });
+
+  videoDownloadJobs.set(jobKey, job);
+  return job;
+}
 
 function resolveVoice(accent: string, requestedVoice?: string | null): string {
   if (requestedVoice && ALLOWED_VOICES.has(requestedVoice)) {
@@ -948,6 +1002,125 @@ function attachMediaMiddlewares(
             })
           );
         });
+      return;
+    }
+
+    // Bilibili built-in 1080p MP4 status, background download, and HTTP Range streaming
+    if (parsed.pathname === '/api/video/status' && req.method === 'GET') {
+      const cleanBv = String(parsed.searchParams.get('bvid') || '').match(/BV[0-9A-Za-z]+/)?.[0];
+      const pNum = Math.max(1, Number(parsed.searchParams.get('page')) || 1);
+      if (!cleanBv) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+        return;
+      }
+      const jobKey = `${cleanBv}_p${pNum}`;
+      const mp4Out = path.resolve(process.cwd(), '.cache/video-mp4', `${jobKey}.mp4`);
+      const ready = fs.existsSync(mp4Out);
+      const sizeBytes = ready ? fs.statSync(mp4Out).size : 0;
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          ok: true,
+          ready,
+          downloading: videoDownloadJobs.has(jobKey),
+          error: videoDownloadErrors.get(jobKey) || null,
+          sizeBytes,
+          streamUrl: `./api/video/stream?bvid=${cleanBv}&page=${pNum}`,
+        })
+      );
+      return;
+    }
+
+    if (parsed.pathname === '/api/video/download' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024)
+        .then((body) => {
+          const { bvid, page = 1 } = JSON.parse(body) as { bvid?: string; page?: number };
+          const cleanBv = String(bvid || '').match(/BV[0-9A-Za-z]+/)?.[0];
+          const pNum = Math.max(1, Number(page) || 1);
+          if (!cleanBv) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+            return;
+          }
+          const jobKey = `${cleanBv}_p${pNum}`;
+          const mp4Out = path.resolve(process.cwd(), '.cache/video-mp4', `${jobKey}.mp4`);
+          const ready = fs.existsSync(mp4Out);
+          if (!ready) {
+            void startVideoMp4Download(cleanBv, pNum).catch(() => {});
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              ok: true,
+              ready,
+              downloading: !ready,
+              streamUrl: `./api/video/stream?bvid=${cleanBv}&page=${pNum}`,
+            })
+          );
+        })
+        .catch((err) => {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '请求解析失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/video/stream' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const cleanBv = String(parsed.searchParams.get('bvid') || '').match(/BV[0-9A-Za-z]+/)?.[0];
+      const pNum = Math.max(1, Number(parsed.searchParams.get('page')) || 1);
+      if (!cleanBv) {
+        res.statusCode = 400;
+        res.end('Invalid BV');
+        return;
+      }
+      const mp4Out = path.resolve(process.cwd(), '.cache/video-mp4', `${cleanBv}_p${pNum}.mp4`);
+      if (!fs.existsSync(mp4Out)) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, ready: false, error: '高清视频尚未缓存' }));
+        return;
+      }
+      const stat = fs.statSync(mp4Out);
+      const total = stat.size;
+      const rangeHeader = req.headers.range;
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Accept-Ranges', 'bytes');
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+
+      if (rangeHeader) {
+        const parts = rangeHeader.replace(/bytes=/, '').split('-');
+        const start = Math.max(0, Number.parseInt(parts[0], 10) || 0);
+        const end = parts[1] ? Math.min(total - 1, Number.parseInt(parts[1], 10)) : total - 1;
+        if (start >= total || end < start) {
+          res.statusCode = 416;
+          res.setHeader('Content-Range', `bytes */${total}`);
+          res.end();
+          return;
+        }
+        res.statusCode = 206;
+        res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
+        res.setHeader('Content-Length', String(end - start + 1));
+        if (req.method === 'HEAD') {
+          res.end();
+          return;
+        }
+        fs.createReadStream(mp4Out, { start, end }).pipe(res);
+        return;
+      }
+
+      res.statusCode = 200;
+      res.setHeader('Content-Length', String(total));
+      if (req.method === 'HEAD') {
+        res.end();
+        return;
+      }
+      fs.createReadStream(mp4Out).pipe(res);
       return;
     }
 
