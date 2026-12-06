@@ -4,15 +4,16 @@
  * 来源：B 站 BV1xMxH6qEqr · UP「知经KNOWECON」（喵喵学长）· 29 集 / 8.95 小时
  * 采集：yt-dlp 下载音频 → faster-whisper large-v3 转写 → 人工精修（纠术语、回填英文例句）
  *
- * 课程结构：
- *   第 0 讲  课程大纲（评分标准 / 分档 / 学习方法）
- *   第 1 讲  写数字：1.1 一个数 · 1.2 写变化 · 1.3 写比较 · 1.4 书面准确
- *   第 2 讲  写段落：2.1 描述段 · 2.2 句间衔接 · 2.3 原因段 · 2.4 评论建议段
- *   第 3 讲  五种图表：3.1 时间趋势 · 3.2 多选条形 · 3.3 两时点构成 · 3.4 表格 · 3.5 双图
- *   第 4 讲  七个话题：老龄化 · 健康 · 消费 · 城乡 · 教育 · 文化 · 科技
- *   第 5 讲  英语一大作文（160–200 词 · 三项任务）
- *   第 6 讲  英语二大作文（150 词 · 两项任务）
- *   第 7 讲  小作文：邮件通知 · 回信建议 · 介绍中国文化
+ * 课程结构（29 集全部覆盖）：
+ *   第 0 讲  课程大纲（评分标准 / 分档 / 学习方法）              3 张
+ *   第 1 讲  写数字：1.1 一个数 · 1.2 写变化 · 1.3 写比较 · 1.4 书面准确   20 张
+ *   第 2 讲  写段落：2.1 描述段 · 2.2 句间衔接 · 2.3 原因段 · 2.4 评论建议段  16 张
+ *   第 3 讲  五种图表：3.1 时间趋势 · 3.2 多选条形 · 3.3 两时点构成 · 3.4 表格 · 3.5 双图  26 张
+ *   第 4 讲  七个话题：老龄化 · 健康 · 消费 · 城乡 · 教育 · 文化 · 科技      28 张
+ *   第 5 讲  英语一大作文：5.1 三项任务与词数分配 · 5.2 图画作文 · 5.3 新题实战  35 张
+ *   第 6 讲  英语二大作文：6.1 篇幅分配与五道真题 · 6.2 六步成稿          22 张
+ *   第 7 讲  小作文：7.1 邮件与通知 · 7.2 回信 · 7.3 介绍中国的东西        34 张
+ *   合计 185 张，100% 带 detail / source
  *
  * 字段约定：
  *   enTemplate  正面句架，[[双中括号]] 内为需背诵遮挡的高分表达
@@ -22,7 +23,9 @@
  * ⚠️ 转写稿存在同音术语错，已在精修时校正：
  *   「实意见」→十亿件 / 「屏图·秉图」→饼图 / 「注状图」→柱状图 / 「遮线图」→折线图 /
  *   「乐卷老师」→阅卷老师 / 「纸袋」→指代 / 「不被整句模板」→不背整句模板 /
- *   「知经Noicon」→知经 KNOWECON / 「rows」→rose / 「mei」→may
+ *   「知经Noicon」→知经 KNOWECON / 「rows」→rose / 「mei」→may /
+ *   「祖崇智」→祖冲之 / 「picking opera」→Peking Opera / 「简纸」→剪纸 /
+ *   「月卷」→阅卷 / 「起底预算」→起笔预算 / 「动笛」→动笔 / 「论点」→评论
  */
 
 import type { WritingReciteNote } from './writingNotes';
@@ -9503,5 +9506,2314 @@ In my view, restaurants that compete only on price
 
 > 「其他 4.7%」**不写** —— 只有 4.7%，也看不出具体是哪些因素。
 > **第一段挑数字的时候，就要想好后面两段会用到哪些数字** —— 这道题第二段要解释价格为什么靠后，第三段要评论只靠降价的做法，所以第一段**必须写价格**。`,
+  },
+  // ══════════════════════════════════════════════════════════════
+  // 第 7 讲 · 小作文（7.1 邮件与通知 · 7.2 回信 · 7.3 介绍中国的东西）
+  // ══════════════════════════════════════════════════════════════
+  {
+    id: 'c71-small-essay-basics',
+    category: 'letter_notice',
+    title: '7.1 · 小作文怎么考：100 词 / 10 分 / 两卷都考，读者是题目指定的人',
+    tag: '第7讲 · 小作文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      'The short piece of writing is [[about 100 words]] and worth 10 points, and it is set in both English I and English II. Unlike the long essay, it is written for [[a reader named in the question]], such as a professor, a friend or all the students on campus.',
+    zhMeaning:
+      '小作文要求写 100 词左右，满分 10 分，英语一和英语二两张卷子都考。和大作文不同，它要写给题目里指定的一个读者，比如一位教授、一个朋友或者全校的同学。',
+    usageTip:
+      '大作文是写给阅卷人看的，小作文要写给题目里指定的一个读者 —— 所以内容要从读者那里想。',
+    detail: `### 基本信息
+
+| | 小作文（Part A） |
+|---|---|
+| 词数 | **约 100 词** |
+| 满分 | **10 分** |
+| 卷子 | **英语一、英语二都考** |
+
+### 考的是什么
+
+| 卷子 | 2010–2023 | 2024 起 |
+|---|---|---|
+| **英语一** | 有 **4 年考的是通知**，其余年份写书信和邮件 | **连续 3 年都是读一封来信、写一封回信**（回信也是邮件） |
+| **英语二** | **只考过一次通知**（2015 年），其余都是书信和邮件 | 邮件 / 回信 |
+
+> 所以**邮件和通知，两种都要会写**。
+
+### 和大作文最大的不同
+
+> 大作文是写给**阅卷人**看的；小作文要写给**题目里指定的一个读者** ——
+> 比如一位教授、一个朋友、或者全校的同学。
+
+### 题目只有一两句话，这一百个词写什么
+
+> 题目常常只有一两句话，那这一百个词里要写哪些内容？开头写什么、结尾写什么、用什么口气来写？
+> **答案都要从读者那里想。**
+
+### 这一节用七道题来练
+
+> 每一道题都**先站在读者的位置想一想**：他读完要知道什么、要做什么，然后再写成英文。`,
+  },
+  {
+    id: 'c71-three-questions',
+    category: 'letter_notice',
+    title: '7.1 · 拿到小作文题先问三个问题：写给谁 / 为什么写 / 读者读完要知道什么要做什么',
+    tag: '第7讲 · 方法',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[Who is the reader and what is my relationship with them?]] That decides the salutation and the tone. [[Why am I writing?]] That decides the first sentence. [[What does the reader need to know, and what does the reader need to do?]] The first goes in the middle, the second at the end.',
+    zhMeaning:
+      '写给谁、读者是谁、和我是什么关系？这决定了信里怎么称呼他、用什么口气。为什么写、我写这封信是要读者做什么？这决定了第一句写什么。读者读完要知道什么、要做什么？要知道的写在中间，要做的写在结尾。',
+    usageTip:
+      '题目只列了一项任务，信里要写的内容却不止一项 —— 要写哪些内容，要从读者那里想。',
+    detail: `### 为什么必须从读者那里想
+
+以 2022 英一（邀请教授组队）为例：
+
+> 题目要你做的**只有一项**：邀请他组队。
+> 很多同学拿到这道题就只写三句：「我邀请您组队来参赛，希望您能来，期待您的回复。」
+
+**这位教授读完这封信能不能给你答复？不能。** 因为他还有一串问题要回过头来问你：
+
+| 教授要问的问题 | 信里必须回答的 |
+|---|---|
+| 这是个什么比赛？ | 比赛做什么 |
+| 什么时候办？在哪里？ | 时间、地点 |
+| 一支队伍几个人？ | 人数 |
+| 住宿费谁出？ | 我们提供什么 |
+| 为什么请我？ | 理由 |
+| 我要在几号之前回复你？ | 截止日期 |
+
+> 信里不回答这些问题，教授就**决定不了来还是不来**，只能写信回来再问你 —— 你的邀请就**没有得到答复**。
+
+> **题目只列了一项任务，信里要写的内容却不止一项。要写哪些内容，要从读者那里想。**
+
+### 三个问题
+
+| # | 问题 | 决定了什么 |
+|---|---|---|
+| **①** | **写给谁？读者是谁？和我是什么关系？** | **称呼**和**口气** |
+| **②** | **为什么写？我写这封信是要读者做什么？** | **第一句**写什么 |
+| **③** | **读者读完要知道什么、要做什么？** | **要知道的写在中间，要做的写在结尾** |
+
+### 用这三个问题问一遍「邀请教授组队」
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | 一位英国大学的教授，**他不认识你** → 口气要**正式**，开头还要**先说清你是谁** |
+| ② 为什么写？ | 邀请他组队来参赛 → **这是第一段要说的** |
+| ③ 他读完要知道什么？ | 比赛做什么、什么时候、在哪里办、一队几个人、为什么请他、我们提供什么 |
+| ③ 他要做什么？ | **回复你来还是不来** → 结尾请他在**某一天之前答复** |
+
+### 写完以后用一个问题检查自己
+
+> **读者读完还要回过头来问你什么吗？**
+> 如果他还要问，就是你漏写了，**把它补上**。`,
+  },
+  {
+    id: 'c71-email-invite-professor',
+    category: 'letter_notice',
+    title: '7.1 · 完整邮件：2022 英一「邀请教授组队参赛」（正式口气）',
+    tag: '第7讲 · 邮件范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[I am Li Ming, a member of the organizing committee of the International Innovation Contest.]] [[I am writing to invite you to organize a team for the contest, which will be held at our university from May 10th to 14th.]] [[Your university\'s strong record in this field would make your team a valuable part of the contest.]] [[Could you let me know by March 31st whether you can join us?]]',
+    zhMeaning:
+      '我是李明，国际创新大赛组委会的一员。我写信是想邀请您为这次比赛组织一支队伍，比赛将于 5 月 10 日至 14 日在我校举办。贵校在这一领域的突出成绩，会让您的队伍成为比赛中很有价值的一部分。您能在 3 月 31 日之前告诉我您能否参加吗？',
+    usageTip:
+      'I am / I am writing 都写成完整形式，不缩写成 I\'m —— 写给不认识的教授，完整形式更正式。Could you 是礼貌地请对方做事的问法。',
+    detail: `### 题目（2022 英一，10 分）
+
+> Write an email to a professor at a British university, inviting him to organize a team to take part in the International Innovation Contest held at your university. Write about 100 words. Do not use your own name. Use Li Ming instead.
+
+### 读者要问的六个问题 → 信里六处回答
+
+| 教授会问 | 信里哪一句回答 |
+|---|---|
+| 你谁？ | \`I am Li Ming, a member of the organizing committee…\` |
+| 什么事？ | \`I am writing to invite you to organize a team…\` |
+| 什么时候、在哪里？ | \`…which will be held at our university from May 10th to 14th.\` |
+| 比赛做什么、几个人？ | \`Teams of up to five students will design solutions to real problems in clean energy.\` |
+| 为什么请我？ | \`Your university's strong record in this field would make your team a valuable part of the contest.\` |
+| 住宿谁出？ | \`We will cover hotel costs for the whole team.\` |
+| 几号前回复？ | \`Could you let me know by March 31st whether you can join us?\` |
+
+### 全文
+
+\`\`\`
+Dear Professor,
+
+I am Li Ming, a member of the organizing committee of the International Innovation Contest.
+I am writing to invite you to organize a team for the contest,
+  which will be held at our university from May 10th to 14th.
+
+Teams of up to five students will design solutions to real problems in clean energy.
+Your university's strong record in this field would make your team a valuable part of the contest.
+We will cover hotel costs for the whole team.
+
+Could you let me know by March 31st whether you can join us?
+
+Sincerely,
+Li Ming
+\`\`\`
+
+### 四处值得学的地方
+
+**① 开头先说「我是谁」，再说「为什么写」**
+
+> \`I am Li Ming, a member of the organizing committee of the International Innovation Contest.\`
+> \`I am writing to invite you to organize a team for the contest, which will be held at our university from May 10th to 14th.\`
+>
+> **教授读完头两句，就知道是谁写的信、要他做什么、比赛在哪几天举办。**
+
+**② \`up to five\` = 最多五个人**
+
+**③ \`cover hotel costs\` = 承担住宿费**
+
+> 他要带学生从英国飞过来，**住宿谁来付钱，是他一定会问的**。
+
+**④ 结尾给一个日期**
+
+> \`Could you let me know by March 31st whether you can join us?\`
+> 有了这个日期，**他知道几号之前要回你，你也才知道什么时候能定下参赛名单。**
+
+### 口气：正式
+
+| 元素 | 写法 |
+|---|---|
+| 称呼 | \`Dear Professor\`（题目没有给教授的名字） |
+| 动词 | \`I am\` / \`I am writing\` —— **完整形式，不缩写成 \`I'm\`** |
+| 请求 | \`Could you …?\` —— 礼貌地请对方做事 |
+| 结束语 | \`Sincerely\` |
+| 署名 | \`Li Ming\`（题目指定） |`,
+  },
+  {
+    id: 'c71-email-food-festival',
+    category: 'letter_notice',
+    title: '7.1 · 完整邮件：2022 英二「校园美食节」（写给一群人，热情口气）',
+    tag: '第7讲 · 邮件范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[I am writing to invite you to our campus food festival, which will be held on the central square from 11am to 3pm on Saturday, May 18th.]] [[Entry is free, and most dishes cost under 10 yuan.]] [[You are also welcome to run a stall and share a dish from your own country.]] [[If you would like a stall, please reply to this email by May 10th.]]',
+    zhMeaning:
+      '我写信邀请你们参加我们的校园美食节，时间是 5 月 18 日星期六上午 11 点到下午 3 点，地点在中心广场。入场免费，大多数菜不到 10 元钱。也欢迎你们摆一个摊位，分享一道你们自己国家的菜。如果你们想摆摊，请在 5 月 10 日之前回复这封邮件。',
+    usageTip:
+      '要不要花钱，是留学生很可能会问的问题 —— Entry is free 这一句就回答了他。',
+    detail: `### 题目（2022 英二，10 分）
+
+> Suppose you are planning a campus food festival. Write an email to the international students in your university to introduce the food festival and invite them to participate. Write about 100 words.
+
+> 这一次题目列了**两项任务**：介绍美食节 + 邀请他们参加。
+
+### 三个问题
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | **不是一个人，是全校的国际学生，一群人** → 称呼写 \`Dear International Students\`；口气要**热情**，时间地点要写清楚；他们很多人不认识你，所以**开头也要先说你是谁** |
+| ② 为什么写？ | 介绍美食节，**请他们来参加** |
+| ③ 他们读完要知道什么？ | **几号几点、在哪里、有什么吃的、要不要花钱、除了来吃还能怎么参加** |
+| ③ 他们要做什么？ | 想来摆摊的同学，**要在几号之前告诉你** |
+
+### 全文
+
+\`\`\`
+Dear International Students,
+
+I am Li Ming from the Student Union.
+I am writing to invite you to our campus food festival,
+  which will be held on the central square from 11am to 3pm on Saturday, May 18th.
+
+Students from more than 20 provinces will cook dishes from their hometowns,
+  such as dumplings, hot pot and rice noodles.
+Entry is free, and most dishes cost under 10 yuan.
+You are also welcome to run a stall and share a dish from your own country.
+
+If you would like a stall, please reply to this email by May 10th.
+
+Sincerely,
+Li Ming
+\`\`\`
+
+### 三处值得学的地方
+
+**① 第一段把时间地点一起写出来**
+
+> \`…which will be held on the central square from 11am to 3pm on Saturday, May 18th.\`
+> **时间、地点用 \`which\` 接在邀请后面**，一句话交代完。
+
+**② \`Entry is free\` 回答「要不要花钱」**
+
+> 要不要花钱，是留学生很可能会问的问题 —— 这一句就回答了他。
+
+**③ 结尾告诉读者下一步做什么**
+
+> \`If you would like a stall, please reply to this email by May 10th.\`
+> —— **想来摆摊的，在 5 月 10 日之前回复。**
+
+### 口气：写给一群不认识的同学
+
+| 元素 | 写法 |
+|---|---|
+| 称呼 | \`Dear International Students\`（一群人） |
+| 开头 | 先说我是谁（\`I am Li Ming from the Student Union.\`） |
+| 结束语 | \`Sincerely\` |`,
+  },
+  {
+    id: 'c71-email-jack-survey',
+    category: 'letter_notice',
+    title: '7.1 · 完整邮件：2024 英二「和 Jack 商量调查计划」（写给朋友，随和口气）',
+    tag: '第7讲 · 邮件范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[I\'ve worked out a plan for our survey on the old houses in the ancient town, and I\'d like to know what you think.]] [[On Saturday morning, we could photograph the houses along the two main streets.]] [[Do you think two days are enough? Is there anyone else we should interview?]] [[Please let me know by Thursday so that I can book our train tickets.]]',
+    zhMeaning:
+      '我已经为我们在古镇老房子的调查定了一个计划，想听听你的想法。星期六上午我们可以拍下两条主街上的房子。你觉得两天够吗？还有什么人我们应该采访吗？请在星期四之前告诉我，这样我好订火车票。',
+    usageTip:
+      'so that 后面写的是「为什么要他在周四之前回复」—— 你要订火车票。他知道了理由，更愿意按时回你。',
+    detail: `### 题目（2024 英二，10 分）
+
+> Suppose you and Jack are going to do a survey on the protection of old houses in an ancient town. Write him an email to put forward your plan and ask for his opinion. Write about 100 words.
+
+### 三个问题
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | **Jack，和你一起做调查的伙伴** → 你们是朋友，**口气可以随和**，像两个人在商量；**不用介绍自己**，因为他认识你 |
+| ② 为什么写？ | 告诉他你的计划，**问他的意见** |
+| ③ 他要知道什么？ | **计划本身** —— 什么时候去、每一步做什么 |
+| ③ 他要做什么？ | **给意见** → 所以你要**问具体的问题**，他才知道该回答什么；还要告诉他**最晚哪一天回复** |
+
+### ⚠️ 只写一句 What do you think? 是不够的
+
+> 如果只写一句 \`What do you think?\` —— **他不知道你想听他对哪一方面的意见。**
+> 所以结尾要问**两个具体的问题**。
+
+### 全文
+
+\`\`\`
+Dear Jack,
+
+I've worked out a plan for our survey on the old houses in the ancient town,
+  and I'd like to know what you think.
+
+On Saturday morning, we could photograph the houses along the two main streets.
+In the afternoon, we could interview residents about how they repair and use their homes.
+On Sunday, we would write up a short report.
+
+Do you think two days are enough?
+Is there anyone else we should interview?
+Please let me know by Thursday so that I can book our train tickets.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+### 四处值得学的地方
+
+**① 第一句直接说写信的目的，不介绍自己**
+
+> \`I've worked out a plan for our survey …, and I'd like to know what you think.\`
+> —— 写给 Jack，**他认识你**，所以第一句直接说目的。
+
+**② \`we could\` 是商量的口气**
+
+> \`we could\` 的意思是「**我们可以这样做**」—— 这是我的想法，**你可以改**。
+
+**③ 结尾问两个具体的问题**
+
+> \`Do you think two days are enough?\` / \`Is there anyone else we should interview?\`
+> —— **具体的问题**他才知道该回答什么。
+
+**④ \`so that\` 给出理由**
+
+> \`Please let me know by Thursday so that I can book our train tickets.\`
+> \`so that\` 后面写的是**为什么要他在周四之前回复** —— 你要订火车票。
+> **他知道了理由，更愿意按时回你。**
+
+### 口气：写给朋友
+
+| 元素 | 写法 |
+|---|---|
+| 开头 | **不介绍自己**，直接说目的 |
+| 动词 | \`I've\` / \`I'd\` —— **缩写可以用** |
+| 商量 | \`we could\` |
+| 结束语 | \`Best wishes\`（**不是 Sincerely**） |`,
+  },
+  {
+    id: 'c71-email-recommendation',
+    category: 'letter_notice',
+    title: '7.1 · 完整邮件：请王教授写推荐信（请人帮忙的写法）',
+    tag: '第7讲 · 邮件范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[I am Li Ming, a student in your Principles of Economics class last year.]] [[I am writing to ask whether you would be willing to write a recommendation letter for my application to a summer exchange program in Canada.]] [[The letter needs to be submitted online by April 15th.]] [[If you agree, I will send you my transcript and the research paper I wrote for your class.]]',
+    zhMeaning:
+      '我是李明，去年上过您的《经济学原理》课。我写信是想问您是否愿意为我的加拿大暑期交换项目申请写一封推荐信。这封推荐信需要在 4 月 15 日之前在线提交。如果您同意，我会把我的成绩单和我为您那门课写的论文发给您。',
+    usageTip:
+      'whether you would be willing to 是请人帮忙的问法，给对方留了说不的余地；请人帮忙，最后要谢他一句。',
+    detail: `### 题目
+
+> Write an email to Professor Wong, who taught you economics last year, asking him to write a recommendation letter for your application to a summer exchange program. Write about 100 words.
+
+> 这道题的任务**又只列了一项**：请他写推荐信。
+
+### 三个问题
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | **教过你的教授** —— 他教过的学生很多，**不一定记得你** → 口气要**正式**，开头**提醒他你是谁、上过他的哪门课** |
+| ② 为什么写？ | 请他帮一个忙：写推荐信 |
+| ③ 他要知道什么？ | **申请的是什么项目、为什么请他写、怎么交、几号截止** |
+| ③ 他要做什么？ | 答应，然后写 → **你主动说会给他什么材料**，他写起来就容易 |
+
+### 全文
+
+\`\`\`
+Dear Professor Wong,
+
+I am Li Ming, a student in your Principles of Economics class last year.
+I am writing to ask whether you would be willing to write a recommendation letter
+  for my application to a summer exchange program in Canada.
+
+The program focuses on development economics,
+  a field I became interested in through your course.
+The letter needs to be submitted online by April 15th.
+
+If you agree, I will send you my transcript and the research paper I wrote for your class.
+
+Thank you for considering my request.
+
+Sincerely,
+Li Ming
+\`\`\`
+
+### 四处值得学的地方
+
+**① 开头提醒他你是谁**
+
+> \`I am Li Ming, a student in your Principles of Economics class last year.\`
+> —— **他不一定记得你**，所以要说清你是谁、上过他的哪门课。
+
+**② \`whether you would be willing to\` 是请人帮忙的问法**
+
+> \`I am writing to ask whether you would be willing to write a recommendation letter…\`
+> **给对方留了说不的余地** —— 比 \`Please write me a recommendation letter\` 礼貌得多。
+
+**③ 截止日期必须写**
+
+> \`The letter needs to be submitted online by April 15th.\`
+> **截止日期写出来，他才知道最晚哪一天要把信写好。**
+
+**④ 最后一句主动给材料 + 谢一句**
+
+> \`If you agree, I will send you my transcript and the research paper I wrote for your class.\`
+> —— 这是**他的下一步**：他只要答应，写信要用的材料由你来准备。
+> \`Thank you for considering my request.\` —— **请人帮忙，最后要谢他一句。**
+
+### 一句话
+
+> 请人帮忙的信，**三件事必须写清**：请他做什么、为什么请他、**几号之前要**。
+> 再加一件：**你能提供什么** —— 让对方觉得答应你不会太麻烦。`,
+  },
+  {
+    id: 'c71-notice-research-assistant',
+    category: 'letter_notice',
+    title: '7.1 · 完整通知：2023 英一「招研究助手」（职责与要求分开写）',
+    tag: '第7讲 · 通知范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[Professor Smith is looking for a student assistant for a research project on campus sports activities.]] [[The assistant will hand out questionnaires, record how many students use the sports facilities, and help analyze the data.]] [[Applicants should be full-time students who are interested in sports and can use Excel.]] [[If you are interested, please send a short resume to Li Ming at the Sports Science Office, Room 305 by March 10th.]]',
+    zhMeaning:
+      '史密斯教授正在为一项校园体育活动研究项目招一名学生助手。助手要发放问卷、记录有多少学生使用体育设施，并帮助分析数据。申请人应是在读学生，对体育感兴趣，会用 Excel。如果你有兴趣，请在 3 月 10 日之前把一份简短的简历发给体育科学办公室 305 室的李明。',
+    usageTip:
+      '职责和要求各写一段 —— 读者就能分开看：看职责判断这些事自己做不做得了，看要求判断自己符不符合。',
+    detail: `### 题目（2023 英一，10 分）
+
+> Write a notice to recruit a student for Professor Smith's research project on campus sports activities. Specify the duties and requirements of the job. Write about 100 words. Use Li Ming as the signature.
+
+### 通知和邮件最大的不同
+
+> **写给所有看到它的同学 —— 你不知道谁会读到这则通知。**
+> 所以**没有一个具体的收信人**：
+> - **不写 \`Dear\`**（没有称呼）
+> - **不写 \`I am writing\`**（没有「我」）
+> - **开头换成一个标题** —— 路过的人看到标题，就知道这则通知是在招人
+> - **标题下面靠左写发布日期** —— 这是一种常见的写法
+
+### 三个问题
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | **所有看到它的同学** → 没有收信人，**有标题、没有称呼** |
+| ② 为什么写？ | **招一名研究助手** → 这是第一句要说的 |
+| ③ 读者要知道什么？ | 被招上要做什么（**职责**）；想报名的人要具备什么（**要求**）；每周要花多少时间 |
+| ③ 读者要做什么？ | **怎么报名、几号截止** —— 这一项题目没写，读者却一定要知道 |
+
+### 全文
+
+\`\`\`
+Research Assistant Wanted
+March 1st
+
+Professor Smith is looking for a student assistant
+  for a research project on campus sports activities.
+
+The assistant will hand out questionnaires,
+  record how many students use the sports facilities,
+  and help analyze the data.
+The job takes about six hours a week this semester.
+
+Applicants should be full-time students
+  who are interested in sports and can use Excel.
+Good communication skills would be an advantage.
+
+If you are interested, please send a short resume to Li Ming
+  at the Sports Science Office, Room 305 by March 10th.
+
+Li Ming
+\`\`\`
+
+### 四处值得学的地方
+
+**① 标题的写法**
+
+> \`Research Assistant Wanted\` —— 意思是「招研究助手」，**招人的告示常用这种写法**。
+
+**② 第一句就说「谁在做什么」**
+
+> \`Professor Smith is looking for a student assistant for a research project on campus sports activities.\`
+
+**③ 职责和要求分开写，主语也分开**
+
+| 段落 | 主语 | 内容 |
+|---|---|---|
+| **职责** | \`The assistant\`（被招上的助手） | 发放问卷、记录使用体育设施的学生人数、帮助分析数据；每周约六小时 |
+| **要求** | \`Applicants\`（报名的人） | 在读学生、对体育感兴趣、会用 Excel |
+
+> **职责和要求各写一段，读者就能分开看**：看职责，判断这些事自己做不做得了；看要求，判断自己符不符合。
+
+**④ \`would be an advantage\`**
+
+> 意思是「**有这个能力更好，没有也可以报名**」。
+
+### 通知和邮件的不同，都是因为读者不同
+
+| | 邮件 | 通知 |
+|---|---|---|
+| 读者 | **一个具体的收信人** | **所有看到它的人** |
+| 开头 | 称呼 + 第一句说目的 | **标题 + 日期**，第一句说谁在做什么 |
+| 中间 | 他要知道的 | **读者去行动要知道的** |
+| 结尾 | 他下一步做什么 | **怎么报名 / 有问题找谁** |
+| 落款 | 题目指定的署名 | 题目指定的署名 |`,
+  },
+  {
+    id: 'c71-notice-library',
+    category: 'letter_notice',
+    title: '7.1 · 完整通知：2016 英一「欢迎新留学生用图书馆」（结尾不是报名）',
+    tag: '第7讲 · 通知范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[The library is open from 8am to 10pm every day.]] [[To borrow books, please bring your student ID card to the front desk on the first floor.]] [[Each student may borrow up to 10 books for one month.]] [[If you have any questions, our staff at the front desk will be glad to help.]]',
+    zhMeaning:
+      '图书馆每天从上午 8 点开到晚上 10 点。要借书，请带学生证到一楼前台。每名学生最多可借 10 本，借期一个月。英文书和安静自习室在三楼。如果你有任何问题，前台的工作人员很乐意帮忙。',
+    usageTip:
+      '结尾写什么，要看读者读完要做什么 —— 不是每一则通知都写报名；这一则读者不用报名，结尾写「有问题可以去找谁」。',
+    detail: `### 题目（2016 英一，10 分）
+
+> Suppose you are a librarian in your university. Write a notice of about 100 words providing the newly enrolled international students with relevant information about the library.
+
+> 题目只说 \`relevant information\`（有关的信息），**没说是哪些信息**。
+
+### 三个问题
+
+| 问题 | 答案 |
+|---|---|
+| ① 写给谁？ | **新来的国际学生** —— 他们对这个图书馆还什么都不知道 → 口气**友好**，信息**清楚** |
+| ② 为什么写？ | 欢迎他们，介绍图书馆 |
+| ③ 他们要知道什么？ | **几点开门、怎么借书、要带什么证件、能借几本、借多久、英文书在哪里** |
+| ③ 他们要做什么？ | **不是报名** —— 读者不用报名 → 结尾写「**有问题可以去找谁**」 |
+
+### 全文
+
+\`\`\`
+Welcome to the University Library
+September 5th
+
+The University Library would like to welcome all newly enrolled international students
+  and share some basic information.
+
+The library is open from 8am to 10pm every day.
+To borrow books, please bring your student ID card to the front desk on the first floor.
+Each student may borrow up to 10 books for one month.
+English books and quiet study rooms are on the third floor.
+
+If you have any questions, our staff at the front desk will be glad to help.
+
+Li Ming
+\`\`\`
+
+### 两处值得学的地方
+
+**① 中间几句的顺序 = 留学生用图书馆的顺序**
+
+> 什么时候去（8am–10pm）→ 到了怎么借书（带学生证到一楼前台）→ 能借多少（10 本、一个月）→ 书在哪里（英文书在三楼）。
+> **按读者实际会经历的顺序写**，他读一遍就记住了。
+
+**② 结尾不是报名**
+
+> \`If you have any questions, our staff at the front desk will be glad to help.\`
+> **结尾写的，是读者下一步要做的事** —— 这一则不是报名，而是**有问题去前台问**。
+>
+> **所以结尾写什么，要看读者读完要做什么，不是每一则通知都写报名。**`,
+  },
+  {
+    id: 'c71-notice-swimming-pool',
+    category: 'letter_notice',
+    title: '7.1 · 完整通知：游泳馆关闭维修（按读者会问的顺序写 + 一句致歉）',
+    tag: '第7讲 · 通知范文',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      '[[The campus swimming pool will be closed for repairs from June 1st to June 30th.]] [[During this time, students can swim at the city sports center for half price by showing their student ID cards.]] [[All swimming cards will be extended by one month, so you do not need to do anything.]] [[We apologize for any inconvenience.]]',
+    zhMeaning:
+      '校园游泳馆将于 6 月 1 日至 6 月 30 日关闭维修。在此期间，学生凭学生证可以在市体育中心半价游泳。校园健身房和室外球场照常开放。所有游泳卡将延长一个月，你不需要做任何事。由此带来的不便，我们深表歉意。',
+    usageTip:
+      '通知的中间按读者会问的顺序写，一个问题回答一句；给同学们添了麻烦，所以通知里写一句致歉。',
+    detail: `### 题目
+
+> Suppose the swimming pool on your campus will be closed for repairs next month. Write a notice on behalf of the sports center to inform students of the closure. Write about 100 words. Use Sports Center as the signature.
+
+### 先站在读者的位置想一想
+
+> 平时去游泳的同学看到这则通知，**会先问什么？**
+
+| 顺序 | 他会问 | 信里怎么答 |
+|---|---|---|
+| 1 | 几号关、几号再开？ | \`from June 1st to June 30th\` |
+| 2 | 这一个月我去哪里游泳？ | 市体育中心半价；校园健身房和室外球场照常开放 |
+| 3 | 我办的游泳卡这一个月用不了怎么办？ | **所有游泳卡延长一个月，你不需要做任何事** |
+| 4 | 还有别的问题可以找谁？ | 体育中心办公室 102 室 |
+
+> **通知的中间就按他问的顺序写，一个问题回答一句。**
+
+### 全文
+
+\`\`\`
+Swimming Pool Closed for Repairs
+May 20th
+
+The campus swimming pool will be closed for repairs from June 1st to June 30th.
+
+During this time, students can swim at the city sports center for half price
+  by showing their student ID cards.
+The campus gym and outdoor courts will remain open as usual.
+All swimming cards will be extended by one month,
+  so you do not need to do anything.
+
+We apologize for any inconvenience.
+If you have questions, please visit the sports center office in room 102.
+
+Sports Center
+\`\`\`
+
+### 两处值得学的地方
+
+**① \`so you do not need to do anything\`**
+
+> 游泳卡自动延长一个月 —— **读者不用跑一趟办手续**，这一句直接写出来，省掉一堆问题。
+
+**② 一句致歉**
+
+> \`We apologize for any inconvenience.\`
+> 游泳馆关门一个月，**给同学们添了麻烦，所以通知里写一句致歉。**
+
+### 落款照题目
+
+> 题目指定署名 \`Sports Center\` → 落款就写 \`Sports Center\`。
+> **署名一律照当年题目的要求写。**`,
+  },
+  {
+    id: 'c71-email-vs-notice',
+    category: 'letter_notice',
+    title: '7.1 · 邮件和通知的格式、语气总表（附 2015 英二练习）',
+    tag: '第7讲 · 方法',
+    source: '7.1 邮件与通知：三个问题',
+    enTemplate:
+      'An email has [[one reader]], so it opens with a salutation and a first sentence that states the purpose. A notice is for [[everyone who sees it]], so it opens with [[a title and a date]], and the first sentence says who is doing what.',
+    zhMeaning:
+      '邮件有一个收信人，所以先写称呼，第一句说写信的目的。通知写给所有人，所以先写标题和日期，第一句说谁在做什么。',
+    usageTip:
+      '用什么口气，看你和读者的关系：给不认识的人写、请人帮忙，用 could / would 和完整形式；写给朋友可以随和；通知陈述安排，把信息说清楚。',
+    detail: `### 拿到题以后的做法
+
+> **先问自己三个问题**：写给谁（决定称呼和口气）；为什么写（决定第一句）；读者读完要知道什么、要做什么（决定中间和结尾）。
+
+### 邮件
+
+\`\`\`
+称呼
+（写给不认识的人：先说我是谁）
+第一句：说写信的目的
+中间：他要知道的
+结尾：他下一步做什么
+结束语 + 署名
+\`\`\`
+
+| 元素 | 写给不认识的人 / 请人帮忙 | 写给朋友 |
+|---|---|---|
+| 开头 | **先说我是谁**，再说目的 | **直接说目的**，不介绍自己 |
+| 动词 | \`I am\` / \`I am writing\`（完整形式） | \`I've\` / \`I'd\`（缩写） |
+| 请求 | \`Could you …?\` / \`would you be willing to …?\` | \`we could\` / \`try\` |
+| 结束语 | \`Sincerely\` | \`Best wishes\` |
+| 署名 | 题目指定的 | 题目指定的 |
+
+### 通知
+
+\`\`\`
+标题
+日期（靠左）
+第一句：谁在做什么
+中间：读者去行动要知道的
+结尾：怎么报名 / 有问题找谁
+落款：题目指定的署名
+\`\`\`
+
+> **通知和邮件的这些不同，都是因为读者不同** —— 没有收信人，所以有标题、没有称呼；读者自己决定要不要报名，所以做什么、要什么人、怎么报名都要写清楚。
+
+### 用什么口气，看你和读者的关系
+
+| 关系 | 口气 |
+|---|---|
+| **给不认识的人写、请人帮忙** | \`could\`、\`would\`、**完整形式** |
+| **写给朋友** | 可以随和，用缩写 |
+| **通知（陈述安排）** | **把信息说清楚** |
+
+### 写完以后用一个问题检查自己
+
+> **读者读完还要回过头来问你什么吗？**
+> 如果他还要问，就是你漏写了，**把它补上**。
+
+### 练习：2015 英二
+
+> 学校要给高中生办一个夏令营，题目要你写一则通知，**介绍夏令营的活动、招募志愿者**。
+
+**拿到这道题，先把三个问题的答案列出来：**
+
+| 问题 | 你要填的 |
+|---|---|
+| ① 这则通知写给谁？ | |
+| ② 为什么写？ | |
+| ③ 读者读完要知道什么、做什么？ | |
+
+**然后再动笔写。**`,
+  },
+  {
+    id: 'c72-reply-basics',
+    category: 'letter_notice',
+    title: '7.2 · 回信：英一 2024–2026 连续三年，题目只写 write a reply，要回应的地方全在来信里',
+    tag: '第7讲 · 回信',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      'The question says only [[write him a reply]], so what you must answer is [[written in the incoming letter, not in the question]]. If even one point is left unanswered, [[the reply has not completed the task]], however flawless the grammar is.',
+    zhMeaning:
+      '题目只说「给他写一封回信」，所以你要回答什么都写在来信里，不在题目里。只要有一处没有回答，这封回信就没有完成题目的任务 —— 句子写得再没有语法错误，也补不上漏掉的那一处。',
+    usageTip:
+      '回信的格式和语气和上一节的邮件一样；不同的是：邮件的任务写在题目里，回信的任务写在来信里。',
+    detail: `### 考情
+
+> **英语一的小作文，2024 年、2025 年、2026 年连着三年，考的都是读一封来信再写一封回信。**
+
+### 和邮件的区别
+
+| | 邮件 | 回信 |
+|---|---|---|
+| 格式、语气 | 称呼 + 目的 + 正文 + 结尾 + 署名 | **完全一样** |
+| 任务从哪来 | **写在题目里**（一项或两项） | **写在来信里** |
+
+> 这三道题的题目都只说了一句 \`write him a reply\` 或者 \`write a reply\` ——
+> **回信要回答哪些问题，题目里没有写。这些问题都写在来信里。**
+
+### 漏一处就算没完成任务
+
+> **来信里要回应的地方，只要有一处没有回答，这封回信就没有完成题目的任务。**
+> 句子写得再没有语法错误，也补不上漏掉的那一处。
+
+### 这一节要回答三个问题
+
+1. **读一封来信，怎样把要回应的地方都找出来**
+2. **写回信的时候，怎样把这些地方一处一处都回答到**
+3. **来信请你提建议的时候，建议要写成什么样，对方读完才能照着去做**
+
+### 一句话
+
+> **读信 → 把要回应的地方画出来、编上号 → 回信的第一句回应他的心情 → 按编号一处一处回答 → 结尾写清接下来做什么 → 拿清单对一遍。**`,
+  },
+  {
+    id: 'c72-four-types',
+    category: 'letter_notice',
+    title: '7.2 · 来信里要找的四类地方：心情和难处 / 问的问题 / 没有问号的请求 / 他想做的事',
+    tag: '第7讲 · 回信',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      'The places to answer fall into four types: [[the writer\'s feelings or difficulties]], [[the questions asked]], [[requests without a question mark]], and [[things the writer says they want to do]]. Number them, and the list is your checklist for the reply.',
+    zhMeaning:
+      '要回应的地方分四类：他的心情和难处、他问的问题、没有问号的请求、他在信里说想做的事。给每一处编上号，这张清单就是回信的对账表。',
+    usageTip:
+      '最容易找到的是信里的问号 —— 可是只找问号会漏掉「没有问号的请求」和「他想做的事」这两类。',
+    detail: `### 四类要回应的地方
+
+| 类型 | 长什么样 | 例子 |
+|---|---|---|
+| **① 他的心情和难处** | 第一、二句，说自己的感受 | \`I was moved by…\` / \`They are priceless.\` / \`I can't wait.\` / \`I'm not sure how to prepare for it.\` |
+| **② 他问的问题** | **有问号** | \`Could you please tell me a bit more about them?\` / \`How do I get from the airport to the campus?\` |
+| **③ 没有问号的请求** | **句末是句号，意思是在问你** | \`Also, I'd like to help with your preparation work. Please let me know what I can do.\` |
+| **④ 他想做的事** | 没有问号，说的是**愿望** | \`I'm keen to see them in person.\` / \`I'd love to join a student club.\` |
+
+### 为什么只找问号会漏
+
+以 2025 英一（Paul 的信）为例：
+
+> 信里**只有一个问号**：\`May I know more about what they'll show?\`
+> 可是后面两句说：\`Also, I'd like to help with your preparation work. Please let me know what I can do.\`
+> **句末是句号，没有问号，可是意思是在问你：我能做什么？**
+>
+> 回信如果漏了这个请求，**Paul 主动提出要帮忙，却得不到答复，不知道从哪里帮起。**
+
+### 每一处要标上编号
+
+以 2026 英一（Paul 的信）为例：
+
+| 编号 | 类型 | 来信里的原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 心情 | \`I was moved by…\` / \`They are priceless.\` | 回应这份心情 |
+| **2** | 问题 | \`Could you please tell me a bit more about them?\` | 介绍这些信：谁写的、写给谁、信里写了什么 |
+| **3** | 问题 | \`And are they currently on public display somewhere?\` | **先答有还是没有，再说在哪里展出** |
+| **4** | 想做的事 | \`I'm keen to see them in person.\` | **什么时候能去看、怎么去** |
+
+> **最后的 \`Thanks\` 是客气话，不用另外回答。**
+
+### 清单的用法
+
+> 这四个编号列在一起就是**一张清单**，回信要把清单上的每一项都回答到。
+> 回信里，**每个编号写成一段**。
+> ⚠️ 这些编号只是我们对照清单用的，**考场上的回信不写编号**。`,
+  },
+  {
+    id: 'c72-reply-2026-paul-letters',
+    category: 'letter_notice',
+    title: '7.2 · 完整回信：2026 英一「家书」（四个编号，101 词）',
+    tag: '第7讲 · 回信范文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[I was moved by these letters too, and I\'m glad you liked them.]] [[Most of them were written by ordinary people to family members far away.]] [[Yes, they\'re on public display.]] [[The museum is open from Tuesday to Sunday, and admission is free.]] [[If you like, we could go together this Saturday morning.]]',
+    zhMeaning:
+      '这些信也打动了我，很高兴你喜欢它们。它们大多是普通人写给远方家人的。父母叮嘱孩子好好学习、保重身体，年轻人讲自己在城里的工作和生活。是的，它们正在公开展出。它们是我市博物馆一个展览的一部分，展到下个月底。博物馆周二到周日开放，免费入场。如果你愿意，我们可以这个星期六上午一起去。',
+    usageTip:
+      '编号 4「想亲眼去看」没有问号，可是他想亲眼去看，就需要知道两样东西：什么时候能去看、怎么去。',
+    detail: `### 来信（2026 英一）
+
+> Hi Li Ming,
+> I was moved by the Chinese family's handwritten letters you posted yesterday. They are priceless. Could you please tell me a bit more about them? And are they currently on public display somewhere? I'm keen to see them in person.
+> Thanks, Paul.
+
+### 清单（四个编号）
+
+| 编号 | 类型 | 原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 心情 | \`I was moved by…\` \`They are priceless.\` | 第一句回应这份心情 |
+| **2** | 问题 | \`tell me a bit more about them\` | 介绍这些信：谁写的、写给谁、信里写了什么 |
+| **3** | 问题 | \`on public display somewhere?\` | 先答有还是没有，再说在哪里展出 |
+| **4** | 想做的事 | \`I'm keen to see them in person\` | 什么时候能去看、怎么去 |
+
+### 两处容易漏的
+
+**① 编号 3 只写一句 \`Yes, they are\` 是不够的**
+
+> Paul 读完这一句，**只知道这些信正在展出，还是没法去看**。
+> 因为他接着说 \`I'm keen to see them in person\` —— 他很想亲眼去看。
+
+**② 编号 4 没有问号，可是必须回答**
+
+> 他想亲眼去看，就需要知道两样东西：**什么时候能去看、怎么去。**
+
+### 全文
+
+\`\`\`
+Dear Paul,
+
+I was moved by these letters too, and I'm glad you liked them.
+
+Most of them were written by ordinary people to family members far away.
+Parents reminded their children to study hard and stay healthy,
+  and young people shared news about their work and life in the city.
+
+Yes, they're on public display.
+They're part of an exhibition at our city museum,
+  which runs until the end of next month.
+
+The museum is open from Tuesday to Sunday, and admission is free.
+If you like, we could go together this Saturday morning.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**一共 101 个词**，符合题目要求的 100 词左右。
+
+### 逐段对照清单
+
+| 段 | 回答的是 | 关键写法 |
+|---|---|---|
+| 1 | **编号 1**（心情） | \`I was moved by these letters too\` —— **用回他自己说的 \`moved\`**，他读了就知道你认真读了他的信 |
+| 2 | **编号 2**（介绍信） | 两句回答三样：**谁写的**（普通人）、**写给谁**（远方的家人）、**写了什么**（父母叮嘱、年轻人讲工作和生活） |
+| 3 | **编号 3**（有没有展出） | **先回答有**（\`Yes, they're on public display.\`），**再说在哪里展出**（市博物馆的展览，展到下个月底） |
+| 4 | **编号 4**（想去看） | 博物馆**哪几天开门、要不要花钱** → 他就知道什么时候能去；**再约他星期六上午一起去** → 他也就不用自己找路了 |
+
+### 写完以后
+
+> **回头拿清单对一遍** —— 每一个编号，在回信里都能找到回答他的那一段。`,
+  },
+  {
+    id: 'c72-reply-2025-paul-craftsmen',
+    category: 'letter_notice',
+    title: '7.2 · 完整回信：2025 英一「青年手艺人」（没有问号的请求，93 词）',
+    tag: '第7讲 · 回信范文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[Thank you for your interest and your kind offer.]] [[One makes paper cuts that show modern city life, another weaves bamboo into lamps, and the third uses traditional embroidery to decorate modern bags.]] [[Could you help us design an English poster for international students?]] [[We will meet in the library at 4 o\'clock tomorrow afternoon to discuss it.]]',
+    zhMeaning:
+      '谢谢你的关注，也谢谢你的好意。一个人做的是表现现代城市生活的剪纸，另一个人把竹子编成灯，第三个人用传统刺绣装饰现代包袋。至于准备工作，你能帮我们为国际学生设计一张英文海报吗？我们明天下午 4 点在图书馆见面讨论。如果可以，请带上你的笔记本电脑。',
+    usageTip:
+      'interest 回应他的兴奋，kind offer 是谢谢他主动提出帮忙 —— 一句话同时回应了心情和请求。',
+    detail: `### 来信（2025 英一）
+
+> Dear Li Ming,
+> I was really excited to hear that you'd invite some young craftsmen to demonstrate their innovative craftmaking on campus. May I know more about what they'll show? Also, I'd like to help with your preparation work. Please let me know what I can do.
+> Yours, Paul
+
+### 清单（三个编号）
+
+| 编号 | 类型 | 原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 心情 | \`I was really excited to hear…\` | 开头回应他的兴奋 |
+| **2** | 问题 | \`May I know more about what they'll show?\` | 说清手艺人要展示什么 |
+| **3** | **没有问号的请求** | \`I'd like to help… Please let me know what I can do.\` | **给他一件具体的事：做什么、什么时候、在哪里** |
+
+> ⚠️ **如果只找问号，这封信就只有编号 2 这一个问题要回答** ——
+> 可是编号 3 是一个请求，句末是句号，意思是在问你「我能做什么」。
+> 回信如果漏了它，**Paul 主动提出要帮忙，却得不到答复，不知道从哪里帮起。**
+
+### 全文
+
+\`\`\`
+Dear Paul,
+
+Thank you for your interest and your kind offer.
+
+Three young craftsmen will come to our campus next Friday.
+One makes paper cuts that show modern city life,
+  another weaves bamboo into lamps,
+  and the third uses traditional embroidery to decorate modern bags.
+Visitors can also try making a simple paper cut themselves.
+
+As for the preparation, could you help us design an English poster
+  for international students?
+We will meet in the library at 4 o'clock tomorrow afternoon to discuss it.
+Please bring your laptop if you can.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**一共 93 个词。**
+
+### 三处值得学的地方
+
+**① 一句话同时回应心情和请求**
+
+> \`Thank you for your interest and your kind offer.\`
+> \`interest\` 回应他的**兴奋**，\`kind offer\` 是**谢谢他主动提出帮忙**。
+
+**② 三个手艺人各做什么，每一样都是「用老手艺做出新东西」**
+
+> 剪纸表现现代城市生活、竹子编成灯、传统刺绣装饰现代包袋 ——
+> **回答了他心里说的 \`innovative\`（创新）**。
+
+**③ 请求要写成「他做得到的事」**
+
+| 要素 | 写法 |
+|---|---|
+| **做什么** | 设计一张英文海报 |
+| **什么时候、在哪里** | 明天下午 4 点，在图书馆 |
+| **要带什么** | 带上笔记本电脑 |
+
+> **设计英文海报是 Paul 做得到的事。** 他读完这一段就知道明天几点去哪里、去做什么。
+
+### 反例
+
+> 假如回信只写一句 \`You can help us with many things.\`
+> **Paul 读完还是不知道自己具体能帮什么忙。**`,
+  },
+  {
+    id: 'c72-advice-2024-oral-report',
+    category: 'letter_notice',
+    title: '7.2 · 完整回信：2024 英一「准备口头报告」—— 建议要写到「他明天能照着去做」',
+    tag: '第7讲 · 建议的写法',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[First, choose a scientist whose work is easy to explain, such as Zu Chongzhi, who calculated pi to seven decimal places more than 1,500 years ago.]] [[Then, read a short English biography of him and note down two or three stories that your classmates will remember.]] [[Finally, make a few slides with pictures and practice your talk aloud twice so that you can finish within the time limit.]]',
+    zhMeaning:
+      '第一，选一位工作好解释的科学家，比如祖冲之，他在 1500 多年前把圆周率算到了小数点后第七位。然后，读一篇关于他的简短的英文传记，记下两三个同学们会记住的故事。最后，做几张带图的幻灯片，把你的讲话大声练两遍，这样你就能在规定的时间里讲完。',
+    usageTip:
+      '建议要写得具体，具体到他能照着去做 —— 写出做什么、做到什么程度、为了什么。',
+    detail: `### 来信（2024 英一）
+
+> I've got a class assignment to make an oral report on an ancient Chinese scientist, but I'm not sure how to prepare for it. Can you give me some advice? Thank you for your help.
+
+### 清单（两个编号）
+
+| 编号 | 类型 | 原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 心情 / 难处 | \`I'm not sure how to prepare for it.\` | 开头回应：对准备这个报告没有把握 |
+| **2** | 问题 | \`Can you give me some advice?\` | **建议的内容是「怎样准备这个报告」** |
+
+> 带问号的一句只说「请给我一些建议」，**可是在哪方面给建议，这一句没有说** —— 要往前看：
+> \`I'm not sure how to prepare for it.\` **这一句既说出了他的心情，也说出了建议要回答的问题。**
+
+### ❌ 一句常见的写法
+
+\`\`\`
+You should collect some materials and practice more.
+\`\`\`
+
+> 这句话**没有错**，可是他读完还是不知道**第一步该做什么**，查什么、查到什么程度，这句话都没有说。
+
+### ✅ 建议要写清三样
+
+> **做什么、做到什么程度、为了什么。**
+
+### 准备一个报告本来就分三步
+
+| 步 | 回答什么 | 建议 |
+|---|---|---|
+| 1 | **讲谁** | 选一位科学家 |
+| 2 | **读什么** | 找材料 |
+| 3 | **怎么讲** | 练习 |
+
+> 他只问了一个问题，**回信的建议却可以分成这三条**，因为准备一个报告本来就要按这三步走。
+
+### 全文
+
+\`\`\`
+Dear Chris,
+
+I'd be glad to help you prepare for your oral report.
+
+First, choose a scientist whose work is easy to explain,
+  such as Zu Chongzhi, who calculated pi to seven decimal places
+  more than 1,500 years ago.
+
+Then, read a short English biography of him
+  and note down two or three stories that your classmates will remember.
+
+Finally, make a few slides with pictures
+  and practice your talk aloud twice
+  so that you can finish within the time limit.
+
+If you need any Chinese sources, I'd be happy to translate them for you.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**一共 95 个词。**
+
+### 三条建议各自写清了三样
+
+| 建议 | 做什么 | 做到什么程度 / 选什么样的人 | 为了什么 |
+|---|---|---|---|
+| ① | 选一位科学家 | **工作好解释的人**；还给了例子（祖冲之，1500 多年前把圆周率算到小数点后第七位） | — |
+| ② | 读一篇**短的英文传记** | **记下两三个故事** | **让同学们记得住**（\`that your classmates will remember\`） |
+| ③ | 做几张**带图的幻灯片** | **大声练两遍** | **在规定的时间里讲完**（\`so that you can finish within the time limit\`） |
+
+### \`First / Then / Finally\` 不是套话
+
+> 这三个词是**准备报告时真实的想法、真实的先后顺序** —— 先选人，再读材料，最后练习。
+> **写进这三个词，他就知道先做哪一步、后做哪一步。**
+
+### 开头和结尾
+
+- **开头**：他对准备报告没有把握 → 你第一句就说**愿意帮他**，他读到这里就放心了
+- **结尾**：再提出**一件你能帮他做的事** —— \`If you need any Chinese sources, I'd be happy to translate them for you.\`
+
+### 写完以后问自己一句
+
+> **他明天能照着这三条去做吗？**
+> 能照着做，说明这三条建议写得够具体了。`,
+  },
+  {
+    id: 'c72-reply-emma-chinese',
+    category: 'letter_notice',
+    title: '7.2 · 完整回信：Emma 学中文（难处 + 建议 + 邀请，84 词）',
+    tag: '第7讲 · 回信范文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[It\'s normal to find fast speech hard at first.]] [[Outside class, try watching a short Chinese video every evening and repeating what the speaker says at the same speed.]] [[You could also chat with the shop owners near campus for a few minutes when you buy something, because they speak the way people really talk.]] [[As for Saturday, yes, I\'d love to come. Where shall we meet? And at what time?]]',
+    zhMeaning:
+      '一开始觉得别人说得快很难听懂，这是很正常的。我学英语的时候也遇到过同样的问题。课外，你可以每天晚上看一段中文短视频，用一样的语速跟着说。你也可以在买东西的时候和学校附近的店主聊几分钟，因为他们说话的样子就是平常人说话的样子。至于星期六，我很想来。我们在哪里见面？几点？',
+    usageTip:
+      '他在信里说在商店里听不懂，所以建议就要让他去商店里练 —— 建议要针对他的难处，不是给一条通用的建议。',
+    detail: `### 来信
+
+> My Chinese classes are going well. But I still can't follow people when they speak fast in shops or on the bus. Is there anything I can do outside class? By the way, my class is visiting the old market downtown next Saturday morning. Would you like to come with us?
+
+### 清单（三个编号）
+
+| 编号 | 类型 | 原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 难处 | \`I still can't follow people when they speak fast in shops or on the bus.\` | 开头回应他的难处 |
+| **2** | 问题 | \`Is there anything I can do outside class?\` | 建议，**要针对他的难处** |
+| **3** | 邀请 | \`Would you like to come with us?\` | **先回答去还是不去**，如果去，再问清在哪里见面、几点见面 |
+
+> 这一封信里有他的**难处**、有**请你给建议的问题**、还有**一个邀请** —— 回信要一处一处都回答到。
+
+### 全文
+
+\`\`\`
+Dear Emma,
+
+It's normal to find fast speech hard at first. I had the same problem with English.
+
+Outside class, try watching a short Chinese video every evening
+  and repeating what the speaker says at the same speed.
+You could also chat with the shop owners near campus for a few minutes
+  when you buy something, because they speak the way people really talk.
+
+As for Saturday, yes, I'd love to come.
+Where shall we meet? And at what time?
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**一共 84 个词。**
+
+### 四处值得学的地方
+
+**① 第二句很短，可是很有用**
+
+> \`I had the same problem with English.\`
+> —— 你学英语的时候也遇到过同样的难处，**他就知道不是只有他一个人听不懂**。
+
+**② 建议要针对他的难处**
+
+> 他听不懂的是**商店里、公交车上说得很快的中文** → 所以建议就要让他**练习听这样的中文**。
+
+| 建议 | 什么时候 | 做什么 | 做到什么程度 | 为什么 |
+|---|---|---|---|---|
+| ① | **每天晚上** | 看一段中文短视频，跟着说 | **用一样的语速** | — |
+| ② | 买东西的时候 | 和学校附近的店主聊几分钟 | — | \`because they speak the way people really talk\` —— **店主说话的样子，就是平常人说话的样子** |
+
+> 第二条针对他信里说的 \`shops\`：**他在商店里听不懂，就去商店里练。**
+
+**③ 邀请先回答「去」，再问细节**
+
+> \`As for Saturday, yes, I'd love to come. Where shall we meet? And at what time?\`
+> 时间他已经说了（星期六上午），回信**再问清楚在哪里见面、几点见面**。
+
+**④ 写给朋友的建议，用 \`try\` / \`you could\`**
+
+> 读起来是**朋友在给他出主意**，不是在给他下命令。`,
+  },
+  {
+    id: 'c72-reply-tom-exchange',
+    category: 'letter_notice',
+    title: '7.2 · 完整回信：Tom 九月来当交换生（交通 + 行李 + 社团，93 词）',
+    tag: '第7讲 · 回信范文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[From the airport, you can take the airport express to the city center, and then a taxi to the campus, which takes about an hour in total.]] [[Winter temperatures here often fall below zero, so bring a warm down coat, gloves and boots.]] [[Since you play the guitar, I think the music club would suit you well.]] [[I\'m a member, so I can take you to your first meeting.]]',
+    zhMeaning:
+      '从机场，你可以坐机场快线到市中心，再打车到学校，全程大约一个小时。这里冬天的气温常常降到零度以下，所以带一件保暖的羽绒服、手套和靴子。既然你弹吉他，我觉得音乐社很适合你。它每周三晚上活动，经常在校园活动上演出。我是社员，所以可以带你去第一次活动。',
+    usageTip:
+      '推荐社团的理由，就是他自己信里写的那一句 —— 他喜欢弹吉他。如果回信推荐他去篮球社，就说明没有读他这一句。',
+    detail: `### 来信
+
+> I'm coming to your university as an exchange student this September. I can't wait. How do I get from the airport to the campus? I've also heard that winters there are very cold. What should I bring? Finally, I'd love to join a student club. I enjoy playing the guitar, but I'm not good at sports.
+
+### 清单（四个编号）
+
+| 编号 | 类型 | 原话 | 回信要写什么 |
+|---|---|---|---|
+| **1** | 心情 | \`I can't wait.\`（盼着早点来） | 开头回应 |
+| **2** | 问题 | \`How do I get from the airport to the campus?\` | 交通 |
+| **3** | 问题 | \`What should I bring?\` | 行李 —— **要针对「冬天很冷」来写** |
+| **4** | **想做的事** | \`I'd love to join a student club.\` | 帮他选一个**适合他的**社团 |
+
+### 两处容易漏的
+
+**① 编号 3 前面那一句是线索**
+
+> \`I've also heard that winters there are very cold.\`
+> 说的是**他为什么问带什么** —— 所以回信说带什么就要**针对冷来写，写能保暖的东西**。
+
+**② 编号 4 的理由在下一句里**
+
+> \`I'd love to join a student club\` 这一句**没有问号**，说的是他想做的事。
+> **怎么选社团？他在下一句里已经告诉你了** —— 他**喜欢弹吉他，不擅长运动**。
+> ⚠️ **如果回信推荐他去篮球社，就说明没有读他这一句。**
+
+### 全文
+
+\`\`\`
+Dear Tom,
+
+We're all looking forward to meeting you.
+
+From the airport, you can take the airport express to the city center,
+  and then a taxi to the campus, which takes about an hour in total.
+
+Winter temperatures here often fall below zero,
+  so bring a warm down coat, gloves and boots.
+
+Since you play the guitar, I think the music club would suit you well.
+It meets every Wednesday evening, and often performs at campus events.
+I'm a member, so I can take you to your first meeting.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**一共 93 个词。**
+
+### 三处值得学的地方
+
+**① 交通写清三样**
+
+> **坐什么车**（机场快线）、**到哪里换车**（市中心换出租车）、**一共要多久**（约一小时）——
+> **都写出来了，他下了飞机就能照着走。**
+
+**② 行李具体到羽绒服、手套、靴子**
+
+> \`Winter temperatures here often fall below zero, so bring a warm down coat, gloves and boots.\`
+> 前半句说**这里的气温常在零度以下**，回答的是他信里说的「冷」。
+
+**③ 推荐社团的理由来自他自己信里写的那一句**
+
+> \`Since you play the guitar, I think the music club would suit you well.\`
+> 后两句写**音乐社什么时候活动**、**你能带他去第一次活动** ——
+> 他想加入社团，**第一步该怎么走也就清楚了**。`,
+  },
+  {
+    id: 'c72-e2-2023-david',
+    category: 'letter_notice',
+    title: '7.2 · 英二不印来信，要点写在题目里：2023 英二「替 David 选一个展览」',
+    tag: '第7讲 · 英二小作文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[I suggest that you go to the robot show.]] [[You have told me many times that you want to study engineering, and at the show you can watch robots at work, and even control some of them yourself.]] [[The art exhibition will stay open for a whole month, while the robot show is on for only one day.]]',
+    zhMeaning:
+      '我建议你去机器人展。你跟我说过很多次你想学工程，而在机器人展上你可以看到机器人工作，甚至可以自己操控其中一些。艺术展会开放整整一个月，而机器人展只有一天。',
+    usageTip:
+      '他问 which one，就要替他选定一个 —— 两个都介绍一遍、最后说「两个都很有趣，你随便选一个」，等于没有回答他的问题。',
+    detail: `### 题目（2023 英二，10 分）
+
+> An art exhibition and a robot show are to be held on Sunday, and your friend David asks you which one he should go to. Write him an email to make a suggestion, and give your reason or reasons. Write about 100 words.
+
+> **英语二的小作文，题目里不印来信 —— 回信要回应的地方写在题目列出的要点里。**
+> 所以 **英语二题目里的要点，和英语一来信里的问题一样：一个要点就是清单上的一个编号。**
+
+### 清单（两个编号）
+
+| 编号 | 题目里的要点 | 回信要写什么 |
+|---|---|---|
+| **1** | \`make a suggestion\`（他问 \`which one\`） | **替他选定一个** |
+| **2** | \`give your reason or reasons\` | 理由 —— **最好从 David 自己的情况说起，再把两个展览比一比** |
+
+### ❌ 常见写法：两个都介绍，最后说「随便选」
+
+> 把两个展览都介绍一遍，最后说 \`Both are interesting, so you can choose either.\`
+> 这样写，**David 读完还是不知道该去哪一个** —— 他问的问题，回信没有回答。
+
+### 全文
+
+\`\`\`
+Dear David,
+
+I suggest that you go to the robot show.
+
+You have told me many times that you want to study engineering,
+  and at the show you can watch robots at work,
+  and even control some of them yourself.
+
+Besides, the art exhibition will stay open for a whole month,
+  while the robot show is on for only one day.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+### 两条理由的写法
+
+**① 从 David 自己的情况说起**
+
+> \`You have told me many times that you want to study engineering\`
+> —— 这一条理由说的是 **David 自己的兴趣**（他想学工程），所以机器人展对他更有用。
+
+**② 把两个展览比一比**
+
+> \`the art exhibition will stay open for a whole month, while the robot show is on for only one day\`
+> 这一条比的是**两个展览开放多久**：
+> 艺术展开一个月，**下周还能去**；**错过机器人展就再也看不到了**。
+
+### 一句话
+
+> **他问「哪一个」，就替他选定一个；他问「是不是」，先答是或者不是。**`,
+  },
+  {
+    id: 'c72-e2-other-letters',
+    category: 'letter_notice',
+    title: '7.2 · 英二其他几类小作文：道歉 + 另约时间 / 接受邀请 / 感谢 / 投诉',
+    tag: '第7讲 · 英二小作文',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      '[[I\'m very sorry to tell you that I have to cancel my visit to your university next week.]] [[My mother has just had an operation, and I need to stay at home to look after her.]] [[Would it be possible for us to meet in early July instead?]] [[If that does not suit you, we could also talk by video call next Friday afternoon.]]',
+    zhMeaning:
+      '很抱歉地告诉您，我不得不取消下周对贵校的访问。我母亲刚做了一个手术，我需要留在家里照顾她。我们改在七月初见面可以吗？如果那个时间对您不方便，我们也可以下周五下午视频通话。',
+    usageTip:
+      '另约时间最容易写得没有内容 —— I hope to see you in the future 里 future 是什么时候？另约要给出一个具体的时间，再问他方不方便。',
+    detail: `### 2018 英二：取消拜访 + 道歉 + 另约
+
+> Sometimes you have to cancel your travel plan and will not be able to visit Prof. Smith. Write him an email to apologize and explain the situation, and suggest a future meeting.
+
+**Smith 教授读你的信需要知道什么？**
+
+| 编号 | 要写清 | 例句 |
+|---|---|---|
+| **1** | **取消的是哪一次拜访** | \`I'm very sorry to tell you that I have to cancel my visit to your university next week.\` |
+| **2** | **为什么取消**（写一句具体的原因就够了） | \`My mother has just had an operation, and I need to stay at home to look after her.\` |
+| **3** | **另约一个见面的时间** —— ⚠️ **最容易写得没有内容** | \`Would it be possible for us to meet in early July instead?\` |
+
+**❌ 常见的空写法**
+
+> \`I hope to see you in the future.\`
+> 教授读完，**没法回复你** —— \`future\` 是什么时候？
+
+**✅ 另约要给出一个具体的时间，再问他方不方便；再留一个备选的时间**
+
+\`\`\`
+Would it be possible for us to meet in early July instead?
+If that does not suit you, we could also talk by video call next Friday afternoon.
+\`\`\`
+
+> \`suit\` 在这里的意思是**这个时间对他方便**。
+
+**最后再道一次歉 + 请他回复**
+
+\`\`\`
+I'm sorry for any trouble this may cause, and I look forward to your reply.
+\`\`\`
+
+**完整邮件（约 85 词）**
+
+\`\`\`
+Dear Professor Smith,
+
+I'm very sorry to tell you that I have to cancel my visit to your university next week.
+My mother has just had an operation, and I need to stay at home to look after her.
+Would it be possible for us to meet in early July instead?
+If that does not suit you, we could also talk by video call next Friday afternoon.
+I'm sorry for any trouble this may cause, and I look forward to your reply.
+
+Sincerely,
+Li Ming
+\`\`\`
+
+### 2017 英二：接受邀请 + 介绍报告要点
+
+> Williams 教授请你给国际学生做一次关于中国文化的报告，你要回信接受，再介绍报告的要点。
+
+**接受邀请，要说清接受的是什么邀请：**
+
+\`\`\`
+I'm delighted to accept your invitation to give a presentation on Chinese culture
+  to the international students.
+\`\`\`
+
+> **把邀请的内容写全**，教授一读就知道你答应的是**哪一次报告**。
+
+### 2010 英二：感谢
+
+> 你参加中美文化交流项目，刚从美国回来，要写信感谢那边的同事热情接待。
+
+**感谢要写一件具体的事：**
+
+\`\`\`
+Thank you for meeting me at the airport and showing me around your city
+  on my first weekend.
+\`\`\`
+
+> 比起只写 \`Thank you for everything\`，这一句写出了**他为你做过的两件事**（去机场接你、带你看这座城市）—— **他读了，记得起来。**
+
+### 2012 英二：投诉
+
+> 你在网上买的电子词典出了问题，要写信给客服投诉，要求尽快解决。
+
+| 要求 | 例句 |
+|---|---|
+| **问题要具体** | \`The electronic dictionary I bought from your store last week turns itself off after five minutes.\` |
+| **要求要明确** | \`Please send me a replacement by this Friday.\` |
+
+> 客服读完，**知道词典坏在哪里，也知道你要他们做什么**（这个星期五之前寄一台新的来）。
+
+### 署名
+
+> 2010 年和 2012 年这两道题要求署名 \`Zhang Wei\` —— **署名一律照当年题目的要求写。**
+
+### 一句话
+
+> **写别的小作文，也可以问自己同一个问题：对方读你的信需要知道什么？**`,
+  },
+  {
+    id: 'c72-reply-checklist',
+    category: 'letter_notice',
+    title: '7.2 · 回信四步 + 两条自查（每个编号都回答了吗 / 他明天能照着建议去做吗）',
+    tag: '第7讲 · 方法',
+    source: '7.2 回信：把来信里要回应的地方都找出来',
+    enTemplate:
+      'First, [[read the letter and number every point that needs answering]]. Second, [[open by responding to the writer\'s feelings]]. Third, [[answer the points one by one]]. Fourth, [[close by saying what happens next]]. Then check the list, and ask whether they could follow your advice tomorrow.',
+    zhMeaning:
+      '第一步，读信，把要回应的地方画出来、编上号。第二步，回信的第一句回应他的心情。第三步，按编号一处一处回答。第四步，结尾写清接下来做什么。然后拿清单对一遍，再问一句：他明天能照着这些建议去做吗？',
+    usageTip:
+      '篇幅在 100 词左右：开头一句，每个编号写一到三句，结尾一句，就够了。',
+    detail: `### 四步
+
+| 步 | 做什么 |
+|---|---|
+| **①** | **读信，把要回应的地方画出来，编上号** —— 要找的地方有四类：他的心情和难处、他问的问题、没有问号的请求、他在信里说想做的事 |
+| **②** | **回信的第一句回应他的心情**，让他知道你认真读了他的信 |
+| **③** | **按编号一处一处回答** |
+| **④** | **结尾写清接下来做什么**，或者再提出一件你能帮他做的事 |
+
+### 回答的三条规矩
+
+| 他问什么 | 你怎么答 |
+|---|---|
+| **他问是不是** | **先答是或者不是** |
+| **他问哪一个** | **就替他选定一个** |
+| **他要建议** | 就写清**做什么、做到什么程度、为了解决他信里的哪个问题** |
+
+### 结束语
+
+| 写给谁 | 结束语 |
+|---|---|
+| **写给朋友** | \`Best wishes\` |
+| **写给老师 / 教授** | \`Sincerely\` |
+| 署名 | **照题目** |
+
+### 两条自查
+
+**① 拿清单对一遍**
+
+> **每一个编号，回信里都能找到回答他的那一句吗？**
+
+**② 回信里有建议的，再问自己一句**
+
+> **他明天能照着这些建议去做吗？**
+> 能照着做，说明这些建议写得够具体了。
+
+### 篇幅
+
+> **100 词左右：开头一句，每个编号写一到三句，结尾一句，就够了。**
+
+### 英二的对应做法
+
+> **英语二的小作文，题目里不印来信，回信要回应的地方写在题目列出的要点里。**
+> 所以英语二题目里的要点，和英语一来信里的问题一样 —— **一个要点就是清单上的一个编号。**
+
+### 一句话
+
+> **题目只说 \`Write a reply\`，回信要回答什么都写在来信里。**`,
+  },
+  {
+    id: 'c73-three-year-topics',
+    category: 'letter_notice',
+    title: '7.3 · 近三年小作文：读你这封信的大多是外国朋友，题目要你讲给他听的常常是一样中国的东西',
+    tag: '第7讲 · 介绍中国',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[Chinese tea has a long history.]] [[It is a symbol of Chinese culture and is famous all over the world.]] Read as the foreign friend: after these two sentences you still do not know what kind of tea it is, where to drink it or how to try it.',
+    zhMeaning:
+      '中国茶历史悠久。它是中国文化的象征，举世闻名。站在那位外国朋友的位置读：读完这两句，他还是不知道这是一种什么样的茶，也不知道能去哪里喝到、怎么去尝。',
+    usageTip:
+      '历史悠久、文化的象征、世界闻名 —— 这几句把茶换成京剧、换成书法，一个字都不用改。这说明它们没有写出茶自己的任何特点。',
+    detail: `### 2024–2026 三年小作文题目
+
+| 卷子 | 年份 | 题目 |
+|---|---|---|
+| **英语一** | 2024 | 给一位国际学生出主意，**怎样准备介绍一位中国古代科学家** |
+| | 2025 | 介绍来学校展示**创新手工艺的青年手艺人** |
+| | 2026 | 介绍**中国家庭的手写家书** |
+| **英语二** | 2024 | 和同学 Jack 商量**古镇老房子的调查** |
+| | 2025 | 介绍一部**根据中国古典小说改编的短剧** |
+| | 2026 | 回复朋友一家**在中国旅行的视频** |
+
+> 这些题里，**读你这封信的人大多是外国朋友**，题目要你讲给他听的，**常常是一样中国的东西**。
+
+### ❌ 很多同学一动笔写的就是这两句
+
+\`\`\`
+Chinese tea has a long history.
+It is a symbol of Chinese culture and is famous all over the world.
+\`\`\`
+
+**假设你就是这位外国朋友，读完以后你知道了什么？**
+
+> - 他**还是不知道这是一种什么茶**
+> - 不知道**能去哪里喝到、怎么去尝**
+
+### 这两句话的问题在哪
+
+> **历史悠久、文化的象征、世界闻名** —— 这几句**把茶换成京剧、换成书法，一个字都不用改**。
+> 这说明它们**没有写出茶自己的任何特点**。
+
+### 这一节只练信的正文里「介绍东西的那几句」
+
+> 邮件的格式和回答来信的办法，前面两节已经讲过。
+> 这一节只练：**介绍一样东西要写什么，怎么写成英文。**
+
+### 每介绍一样东西，先停下来自己想
+
+1. **四样里要写哪几样？**
+2. **这样东西的中文名字，怎么写成他读得懂的英文？**`,
+  },
+  {
+    id: 'c73-four-things',
+    category: 'letter_notice',
+    title: '7.3 · 介绍一样东西的四样：是什么 / 从哪来 / 值得看在哪 / 怎么去看怎么试',
+    tag: '第7讲 · 方法',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      'The four things are: [[what it is]], [[where it comes from and how old it is]], [[what makes it worth a look]], and [[how to see or try it]]. You do not have to write all four — write the ones the question asks for.',
+    zhMeaning:
+      '四样是：这是什么东西、它从哪里来、有多少年了、它值得看在哪里、怎么去看或怎么试。不是每道题都要四样写全 —— 题目问到哪一样，就写哪一样。',
+    usageTip:
+      '每道题都要四样写全？不一定 —— 题目问到哪一样，就写哪一样；读信的人自己见过的东西，就不用再介绍。',
+    detail: `### 替那位外国朋友把问题一个一个问出来
+
+| # | 问题 | 你要写到什么程度 |
+|---|---|---|
+| **①** | **这是什么东西？** | 他没见过，你要写到他**能想象出它的样子** |
+| **②** | **它从哪里来？有多少年了？当初为什么会有它？** | 写**离现在多少年**，不写朝代；能说出**当初为什么会有它**就更好 |
+| **③** | **它值得看在哪里？** | 给他**一个具体的画面、一个细节**，让他想去看；**只说一句「很有名」，他还是不知道有什么好看** |
+| **④** | **怎么去看、怎么去试？** | 写出**在哪里、什么时候、做什么**，他读完就能自己去 |
+
+### ⚠️ 第 ③ 样是最容易写空的
+
+**❌ 常见的写法**
+
+\`\`\`
+Calligraphy is a treasure of Chinese culture.
+\`\`\`
+
+> 这一句，**把书法换成剪纸、换成京剧，照样能说** —— 它没有写出书法自己的任何特点。
+> Emma 读完，**还是想象不出书法有什么好看。**
+
+**✅ 要给他一个看得见的细节**
+
+> 同一个字，**下笔用力一些，写出来就显得有力；轻一些，写出来就显得柔和。**
+> 他再去图书馆看那些字，就可以看**每一笔是用力写的，还是轻轻写的**。
+
+### 每道题都要四样写全吗？不一定
+
+> **题目问到哪一样，就写哪一样。**
+
+| 题目 | 读信的人 | 写哪几样 |
+|---|---|---|
+| 朋友 Tom 要去杭州，请你介绍龙井茶、再告诉他怎么去尝 | Tom 没喝过龙井 | **四样都用得上** |
+| 交换生 Emma 看到了书法，想多了解、想学 | Emma 已经在图书馆看过了 | **④ 怎么学**要写具体；③ 要给看得见的细节 |
+| 2026 英二：朋友 Jack 分享了他一家在中国旅行的视频 | **视频是 Jack 一家自己拍的，那些地方他们去过也看过** | **四样一样都用不上** |
+
+> **读信的人自己去过看过的东西，就不用再介绍。**
+
+### 写完问自己三句
+
+1. **他读完想象得出这是什么吗？**
+2. **「值得看」的那一句，有一个画面吗？**
+3. **「怎么去」的那一句，他明天能照着去吗？**`,
+  },
+  {
+    id: 'c73-name-three-ways',
+    category: 'letter_notice',
+    title: '7.3 · 中文名字写成英文的三种写法：通用译名 / 类别词加一个特点 / 拼音加一句解释',
+    tag: '第7讲 · 译名',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[The Spring Festival]], [[the Dragon Boat Festival]], [[Peking Opera]] and [[Journey to the West]] already have standard English names. For the rest, say [[what kind of thing it is]] and add one feature: [[letters that family members wrote to each other by hand]].',
+    zhMeaning:
+      '春节、端午节、京剧、《西游记》已经有通用的英文名。其他的，就用一个他认识的词说出这是哪一类东西，再加一个特点：家人之间亲手写的信。',
+    usageTip:
+      '考场上拿不准一样东西有没有通用的英文名，就用第二种或第三种写法 —— 让他读懂这是什么东西，比写出一个标准的名字更要紧。',
+    detail: `### 三种写法
+
+| # | 写法 | 什么时候用 | 例子 |
+|---|---|---|---|
+| **①** | **有通用译名就照用** | 外国朋友很可能早就在书上、新闻里见过这些名字 | \`The Spring Festival\` / \`the Dragon Boat Festival\` / \`Peking Opera\` / \`Journey to the West\` |
+| **②** | **类别词 + 一个特点** | 英文里**没有一个现成的词** | \`letters that family members wrote to each other by hand\`（家书）<br>\`the art of cutting patterns out of paper\`（剪纸） |
+| **③** | **拼音 + 一句解释** | 想**保留中文的叫法** | \`zongzi, sticky rice wrapped in bamboo leaves\`（粽子）<br>\`siheyuan, a traditional house built around a courtyard\`（四合院） |
+
+### 逐个看
+
+**① 有通用译名的就照用**
+
+> 春节 \`The Spring Festival\`、端午节 \`The Dragon Boat Festival\`、京剧 \`Peking Opera\`、《西游记》\`Journey to the West\`。
+> **外国朋友很可能早就在书上、在新闻里见过这些名字。**
+
+**② 类别词 + 一个特点**
+
+**家书** —— 英文里没有一个现成的词。**一个字一个字直译成 \`homebook\`，他读不懂这是什么。**
+
+> 办法是：**先用一个他认识的词说出这是哪一类东西，再加一个特点。**
+
+\`\`\`
+letters that family members wrote to each other by hand
+\`\`\`
+
+- \`letters\` 就是信，**这个词他认识**
+- 后面的从句说出**这些信和别的信不一样的地方**：是家人之间写的，而且是**亲手**写的
+
+**剪纸** 也这样写：
+
+\`\`\`
+paper cutting, the art of cutting patterns out of paper
+\`\`\`
+
+- \`the art\` 说出它**是一门手艺**
+- 后面说出**这门手艺怎么做**：从纸上剪出图案
+
+**③ 拼音 + 一句解释**
+
+\`\`\`
+zongzi, sticky rice wrapped in bamboo leaves
+siheyuan, a traditional house built around a courtyard
+\`\`\`
+
+> **如果只写拼音，他读到这个词不知道它指什么。** 后面那一句解释，就是告诉他这个词指的是什么东西。
+
+### 还有一种情况：用读者自己用过的词
+
+> 2026 英一（家书）：Paul 在信里已经写了 \`handwritten letters\` ——
+> **我们就用读者自己用过的词，他一定读得懂。**
+
+### 考场上怎么选
+
+> **拿不准一样东西有没有通用的英文名，就用第二种或第三种写法** ——
+> **让他读懂这是什么东西，比写出一个标准的名字更要紧。**`,
+  },
+  {
+    id: 'c73-longjing-tea',
+    category: 'letter_notice',
+    title: '7.3 · 例 1：龙井茶（四样全用得上）',
+    tag: '第7讲 · 例句',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[Longjing is a green tea grown in the hills around West Lake in Hangzhou.]] [[People there have grown it for centuries.]] [[Farmers roast the fresh leaves by hand in a hot pan, and in a glass of hot water, the flat leaves slowly open and sink.]] [[If you visit Longjing village in April, you can watch the farmers at work and taste a cup of fresh tea.]]',
+    zhMeaning:
+      '龙井是杭州西湖边山上种的一种绿茶。那里的人种这种茶已经有好几百年了。我最喜欢的是它的做法：茶农用手在热锅里炒新摘的叶子；泡在玻璃杯的热水里，扁扁的叶子慢慢舒展开，沉到杯底。如果你四月去龙井村，可以看茶农炒茶，喝一杯新茶。',
+    usageTip:
+      '「龙井」在英文里一般就写拼音，后面跟一个他认识的词 a green tea —— 他就知道这是一种绿茶。',
+    detail: `### 题目
+
+> 朋友 Tom 下个月要去杭州，听说过中国茶，请你写信给他介绍龙井茶，再告诉他怎么去尝一尝。
+
+### 四样里要写哪几样？
+
+> Tom 没喝过龙井，要先知道**这是什么茶、从哪来、有什么好看**；题目还要你告诉他**怎么尝** → **四样都用得上**。
+
+### 四句英文，一句写一样
+
+\`\`\`
+Longjing is a green tea grown in the hills around West Lake in Hangzhou.
+People there have grown it for centuries.
+What I love most is how it is made.
+Farmers roast the fresh leaves by hand in a hot pan,
+  and in a glass of hot water, the flat leaves slowly open and sink.
+If you visit Longjing village in April, you can watch the farmers at work
+  and taste a cup of fresh tea.
+\`\`\`
+
+### 逐句对照
+
+| 四样 | 句子 | 写法 |
+|---|---|---|
+| **① 是什么** | \`Longjing is a green tea grown in the hills around West Lake in Hangzhou.\` | 拼音 + **一个他认识的词**（\`a green tea\`）+ 产地 |
+| **② 从哪来** | \`People there have grown it for centuries.\` | **写离现在多少年**（\`for centuries\`） |
+| **③ 值得看在哪** | \`Farmers roast the fresh leaves by hand in a hot pan, and in a glass of hot water, the flat leaves slowly open and sink.\` | **一个看得见的画面**：茶农用手在热锅里炒；泡在玻璃杯里，扁扁的叶子慢慢舒展、沉到杯底 |
+| **④ 怎么去尝** | \`If you visit Longjing village in April, you can watch the farmers at work and taste a cup of fresh tea.\` | **在哪里**（龙井村）、**什么时候**（四月新茶下来）、**做什么**（看茶农炒茶、喝一杯新茶） |
+
+### 名字的写法
+
+> 「龙井」在英文里一般就写拼音 \`Longjing\`，**后面跟一个他认识的词 \`a green tea\`** —— 他就知道这是一种绿茶。
+
+### 和开头那两句套话比一比
+
+| | 读完知道什么 |
+|---|---|
+| ❌ \`Chinese tea has a long history. It is a symbol of Chinese culture…\` | **什么也不知道** |
+| ✅ 上面这四句 | Tom 读完，**知道这是西湖边的一种绿茶**，也**知道四月可以去龙井村喝一杯新茶** |`,
+  },
+  {
+    id: 'c73-calligraphy',
+    category: 'letter_notice',
+    title: '7.3 · 例 2：书法（最难写的是「值得看在哪」—— 要给一个看得见的细节）',
+    tag: '第7讲 · 例句',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[Chinese calligraphy is the art of writing Chinese characters with a brush and ink.]] [[People have practiced it for more than 2,000 years.]] [[What makes it worth a close look is that the same character can look bold or gentle, depending on how hard the writer presses the brush.]] [[Our calligraphy club meets every Wednesday evening, and you can start by writing your Chinese name.]]',
+    zhMeaning:
+      '中国书法是用毛笔和墨写汉字的艺术。人们练习它已经有两千多年了。它值得细看的地方在于：同一个字可以显得有力，也可以显得柔和，取决于写字的人下笔用多大的力。我们学校的书法社每周三晚上活动，你可以从写自己的中文名字开始。',
+    usageTip:
+      '有了「下笔用力的大小不同，同一个字看起来就有力或者柔和」这一句，就不用再写「书法是文化瑰宝」了。',
+    detail: `### 题目
+
+> 交换生 Emma 在图书馆看到了中国书法，想多了解一些，请你写信介绍书法，告诉她怎么学。
+
+### 四样里哪一样最难写？
+
+> **「是什么」「从哪来」都好写** —— 书法是用毛笔和墨写汉字的艺术，已经有两千多年了。
+> **最难写的是「值得看在哪」。**
+
+### ❌ 很多同学会写
+
+\`\`\`
+Calligraphy is a treasure of Chinese culture.
+\`\`\`
+
+> 这一句，**把书法换成剪纸、换成京剧，照样能说** —— 它没有写出书法自己的任何特点。
+> **Emma 读完，还是想象不出书法有什么好看。**
+
+### ✅ 要给他一个看得见的细节
+
+> 同一个字，**下笔用力一些，写出来就显得有力；轻一些，写出来就显得柔和。**
+> 他再去图书馆看那些字，就可以看**每一笔是用力写的，还是轻轻写的**。
+
+### 四句英文
+
+\`\`\`
+Chinese calligraphy is the art of writing Chinese characters with a brush and ink.
+People have practiced it for more than 2,000 years.
+What makes it worth a close look is that the same character can look bold or gentle,
+  depending on how hard the writer presses the brush.
+Our calligraphy club meets every Wednesday evening,
+  and you can start by writing your Chinese name.
+\`\`\`
+
+### 逐句对照
+
+| 四样 | 句子 |
+|---|---|
+| ① 是什么 | \`Chinese calligraphy is the art of writing Chinese characters with a brush and ink.\` |
+| ② 从哪来 | \`People have practiced it for more than 2,000 years.\` |
+| ③ **值得看在哪** | \`What makes it worth a close look is that the same character can look bold or gentle, depending on how hard the writer presses the brush.\` |
+| ④ 怎么学 | \`Our calligraphy club meets every Wednesday evening, and you can start by writing your Chinese name.\` |
+
+### ⚠️ 题目没给的细节，可以由我们设定
+
+> 学校有没有书法社？书法社什么时候活动？**题目都没说。**
+> 考场上**可以由我们来设定**，只要设定的**具体、前后说法一致、也不跟题目矛盾**。
+
+### 一句话
+
+> 有了第三句那个**看得见的细节**，就**不用再写「书法是文化瑰宝」了**。`,
+  },
+  {
+    id: 'c73-dragon-boat-festival',
+    category: 'letter_notice',
+    title: '7.3 · 例 3：端午节（来历写「离现在多少年」，不写朝代）',
+    tag: '第7讲 · 例句',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[The Dragon Boat Festival falls on the fifth day of the fifth month of the Chinese lunar calendar.]] [[According to legend, more than 2,000 years ago, people rowed boats to search for the poet Qu Yuan, after he drowned himself in a river.]] [[In a race, about 20 people sit in a long, narrow boat with a dragon\'s head and paddle together to the beat of a drum.]] [[We can also try zongzi, sticky rice wrapped in bamboo leaves.]]',
+    zhMeaning:
+      '端午节在农历五月初五。相传两千多年前，诗人屈原投江以后，人们划着船去找他。比赛时，大约二十个人坐在一条船头是龙头的又窄又长的船上，跟着鼓点一起划。我们也可以尝尝粽子，就是用竹叶包起来的糯米饭。',
+    usageTip:
+      '年代写成离现在多少年（more than 2000 years ago），David 一读就知道有多久；如果写「战国时期」，他不知道战国是什么时候，你还得再解释一句。',
+    detail: `### 题目
+
+> 朋友 David 看到了龙舟比赛的照片，问这是什么，请你写信介绍端午节，约他一起去看。
+
+> 这一次重点想**「从哪来」** —— 端午节的来历怎么写，David 才读得懂。
+
+### 介绍一个节日，先说它在哪一天
+
+> 农历五月初五 → \`the fifth day of the fifth month of the Chinese lunar calendar\`
+
+### 来历是一个传说
+
+> 两千多年前，诗人屈原投江，人们划着船去找他。
+
+**这个传说正好说明了端午节为什么要划船** —— 而 David 看到的照片就是划船比赛，**他最想知道的就是人们为什么划船。**
+
+### ⚠️ 年代写「离现在多少年」，不写朝代
+
+| 写法 | 效果 |
+|---|---|
+| ✅ \`more than 2000 years ago\` | David **一读就知道有多久** |
+| ❌ \`during the Warring States period\` | 他**不知道战国是什么时候**，你还得再解释一句 |
+
+### 四句英文
+
+\`\`\`
+The Dragon Boat Festival falls on the fifth day of the fifth month
+  of the Chinese lunar calendar.
+According to legend, more than 2,000 years ago, people rowed boats to search for
+  the poet Qu Yuan, after he drowned himself in a river.
+In a race, about 20 people sit in a long, narrow boat with a dragon's head
+  and paddle together to the beat of a drum.
+Would you like to watch one with me by the river this Saturday?
+We can also try zongzi, sticky rice wrapped in bamboo leaves.
+\`\`\`
+
+### 逐句对照
+
+| 四样 | 句子 |
+|---|---|
+| ① 是什么 | \`The Dragon Boat Festival falls on the fifth day of the fifth month of the Chinese lunar calendar.\`（**先说在哪一天**） |
+| ② 从哪来 | \`According to legend, more than 2,000 years ago, people rowed boats to search for the poet Qu Yuan…\` |
+| ③ 值得看在哪 | \`In a race, about 20 people sit in a long, narrow boat with a dragon's head and paddle together to the beat of a drum.\` |
+| ④ 怎么去看 | \`Would you like to watch one with me by the river this Saturday?\` + \`We can also try zongzi…\` |
+
+### 两处值得学的地方
+
+**① \`According to legend\`**
+
+> 这一句开头告诉 David **这是一个传说，不是历史记载**。
+
+**② \`zongzi\` 用的是第三种写法**
+
+> **拼音 + 一句解释**：\`zongzi, sticky rice wrapped in bamboo leaves\`。`,
+  },
+  {
+    id: 'c73-paper-cutting',
+    category: 'letter_notice',
+    title: '7.3 · 例 4：剪纸（「怎么试」要写到她照着就能去）',
+    tag: '第7讲 · 例句',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[Paper cutting is the art of cutting patterns out of red paper with scissors.]] [[For more than a thousand years, families have put these patterns on their windows to welcome the Spring Festival.]] [[The fun part is that you fold the paper a few times, make a few cuts, and then open it to find a perfectly symmetrical flower.]] [[The cultural center near our school offers a free class every Saturday morning, and in two hours you can make one to take home.]]',
+    zhMeaning:
+      '剪纸是一门用剪刀在红纸上剪出图案的手艺。一千多年来，人们过春节的时候把这些图案贴在窗户上。有意思的地方在于：你把纸对折几次，剪几刀，然后打开，就是一朵完全左右对称的花。我们学校旁边的文化中心每周六上午有一节免费的课，两个小时你就能剪出一朵带回家。',
+    usageTip:
+      'make one to take home 也回应了她在题目里的心愿 —— 从中国带一样手工作品回去。',
+    detail: `### 题目
+
+> 朋友 Anna 想从中国带一样有特色的手工作品回去，请你写信介绍剪纸，告诉她怎么学。
+
+> 这一次重点想**「怎么试」要写到什么程度**，Anna 才能照着去做。
+
+### ❌ 常见的写法
+
+\`\`\`
+You can learn paper cutting at the cultural center.
+\`\`\`
+
+> Anna 读完这一句，**还是不知道该去哪里学**。
+
+### ✅ 要写出五样
+
+| 要写的 | 例子 |
+|---|---|
+| **在哪里** | 学校旁边的文化中心 |
+| **什么时候** | 每周六上午 |
+| **要不要钱** | 免费 |
+| **学多久** | 两个小时 |
+| **学完能拿到什么** | 剪出一朵花带回家 |
+
+### 四句英文
+
+\`\`\`
+Paper cutting is the art of cutting patterns out of red paper with scissors.
+For more than a thousand years, families have put these patterns on their windows
+  to welcome the Spring Festival.
+The fun part is that you fold the paper a few times, make a few cuts,
+  and then open it to find a perfectly symmetrical flower.
+The cultural center near our school offers a free class every Saturday morning,
+  and in two hours you can make one to take home.
+\`\`\`
+
+### 逐句对照
+
+| 四样 | 句子 |
+|---|---|
+| ① 是什么 | \`Paper cutting is the art of cutting patterns out of red paper with scissors.\`（**名字用第二种写法**） |
+| ② 从哪来 | \`For more than a thousand years, families have put these patterns on their windows to welcome the Spring Festival.\` —— **还说了当初为什么会有它**（过春节贴窗户） |
+| ③ 值得看在哪 | \`The fun part is that you fold the paper a few times, make a few cuts, and then open it to find a perfectly symmetrical flower.\` |
+| ④ 怎么去试 | \`The cultural center near our school offers a free class every Saturday morning, and in two hours you can make one to take home.\` |
+
+### 两处值得学的地方
+
+**① ③ 是「一个画面」，不是一句评价**
+
+> 一张纸对折几次，剪几刀，打开就是一朵**左右对称**的花 —— Anna 读完，**想自己去剪。**
+
+**② \`make one to take home\` 回应了题目里的心愿**
+
+> Anna 想**从中国带一样手工作品回去** —— 最后一句告诉她：两个小时你就能剪出一朵带回家。`,
+  },
+  {
+    id: 'c73-peking-opera',
+    category: 'letter_notice',
+    title: '7.3 · 例 5：京剧（读信的人听不懂中文，会改变其中两样）',
+    tag: '第7讲 · 例句',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[Peking Opera is a traditional Chinese stage art that combines singing, acting and acrobatics.]] [[It took shape in Beijing about 200 years ago.]] [[During the show, watch the painted faces.]] [[A red face usually stands for a loyal and brave hero, while a white face often belongs to a cunning villain.]] [[Since you don\'t understand Chinese, I suggest a small theatre that shows English subtitles beside the stage, and the show lasts only about an hour.]]',
+    zhMeaning:
+      '京剧是一种中国传统舞台艺术，融合了唱、念、做、打。它大约两百年前在北京形成。演出的时候，看那些画在脸上的脸谱。红脸一般代表忠勇的英雄，白脸常常是奸诈的坏人。既然你听不懂中文，我建议去一家舞台旁边有英文字幕的小剧场，演出只有大约一个小时。',
+    usageTip:
+      '介绍同样的东西，要看读信的人是谁 —— Mike 听不懂中文，我们就写他看得懂的脸谱，给他找有字幕的剧场。',
+    detail: `### 题目
+
+> 朋友 Mike 要来北京待一个星期，请你写信向他推荐京剧，告诉他怎么去看。
+
+### Mike 听不懂中文 —— 这一点会改变四样里的哪几样？
+
+| 改哪一样 | 怎么改 |
+|---|---|
+| **④ 怎么去看** | 要给他找一个**有英文字幕的剧场**，挑一场**一个小时左右的短演出** |
+| **③ 值得看在哪** | **唱词他听不懂，可是脸谱是画在演员脸上的颜色，他不懂中文也看得懂** —— 红脸一般是忠勇的英雄，白脸常常是奸诈的坏人，**看颜色就分得出谁是好人谁是坏人** |
+
+### 四句英文
+
+\`\`\`
+Peking Opera is a traditional Chinese stage art that combines singing, acting and acrobatics.
+It took shape in Beijing about 200 years ago.
+During the show, watch the painted faces.
+A red face usually stands for a loyal and brave hero,
+  while a white face often belongs to a cunning villain.
+Since you don't understand Chinese, I suggest a small theatre
+  that shows English subtitles beside the stage,
+  and the show lasts only about an hour.
+\`\`\`
+
+### 逐句对照
+
+| 四样 | 句子 |
+|---|---|
+| ① 是什么 | \`Peking Opera is a traditional Chinese stage art that combines singing, acting and acrobatics.\`（**名字照用通用译名**） |
+| ② 从哪来 | \`It took shape in Beijing about 200 years ago.\` |
+| ③ **值得看在哪** | \`During the show, watch the painted faces. A red face usually stands for a loyal and brave hero, while a white face often belongs to a cunning villain.\` |
+| ④ 怎么去看 | \`Since you don't understand Chinese, I suggest a small theatre that shows English subtitles beside the stage, and the show lasts only about an hour.\` |
+
+### 一句话
+
+> **介绍同样的东西，要看读信的人是谁。**
+> Mike 听不懂中文，我们就写**他看得懂的脸谱**，给他找**有字幕的剧场**。`,
+  },
+  {
+    id: 'c73-set-details',
+    category: 'letter_notice',
+    title: '7.3 · 题目没给的细节，考场上由我们设定：要具体、前后说法一致、不跟题目矛盾',
+    tag: '第7讲 · 方法',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      'Details the question does not give can be [[set by you in the exam room]], as long as they are [[specific]], [[consistent from sentence to sentence]], and [[not in conflict with the question]].',
+    zhMeaning:
+      '题目没给的细节，考场上可以由我们来设定 —— 只要设定的具体、前后说法一致、也不跟题目矛盾。',
+    usageTip:
+      '如果在生活中真的给朋友写信介绍，就要去查真实的资料；考场上没有资料，就自己设定。',
+    detail: `### 哪些细节题目不会给
+
+以 2026 英一（家书）为例：
+
+> 这些信是**哪些年写的**、**信里写了什么**、**现在在哪里展出** —— 题目都没有给。
+
+考场上就由我们来设定：
+
+| 细节 | 设定 |
+|---|---|
+| 这些信大多写于哪一年 | **20 世纪 70 年代和 80 年代** |
+| 挑一封信里的什么内容 | **一封父亲写给女儿的信**：父亲问女儿新鞋合不合脚，提醒她穿外套 |
+| 在哪里展出、展到什么时候 | **城市博物馆，展到月底** |
+| 要不要门票 | **免费参观** |
+
+### 设定要满足三条
+
+1. **具体** —— 不写「很久以前」「某个博物馆」
+2. **前后说法一致** —— 第一句说 70 年代，后文就不要说 90 年代
+3. **不跟题目矛盾** —— 题目说「手写家书」，就不要写成「电子邮件」
+
+### 另一个例子：书法社
+
+> 题目没给「学校有没有书法社」「书法社什么时候活动」→ 我们设定：
+> \`Our calligraphy club meets every Wednesday evening, and you can start by writing your Chinese name.\`
+
+### 什么时候不能设定
+
+> **如果在生活中真的给朋友写信介绍，就要去查真实的资料。**
+> 考场上没有资料、只有 100 个词 —— 这时候设定是唯一可行的办法。
+
+### 一句话
+
+> **题目没给的细节，考场上由我们设定：要具体、前后说法一致、不跟题目矛盾。**`,
+  },
+  {
+    id: 'c73-reply-2026-family-letters',
+    category: 'letter_notice',
+    title: '7.3 · 完整回信：2026 英一「家书」（四样全用得上，约 100 词）',
+    tag: '第7讲 · 回信范文',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[I am glad the letters moved you.]] [[They are letters that members of ordinary Chinese families wrote to one another, mostly in the 1970s and 1980s, when few homes had a phone.]] [[In one of them, a father working far from home asks his daughter whether her new shoes fit, and reminds her to wear a coat.]] [[Small details like this are what make them priceless.]] [[Good news, about 200 of these letters are now on display at the City Museum until the end of this month, and entry is free.]]',
+    zhMeaning:
+      '很高兴这些信打动了你。它们是普通中国家庭的家人互相写的信，大多写于 20 世纪 70 年代和 80 年代，那时很少有人家里有电话。其中一封里，一位远离家乡工作的父亲问女儿新鞋合不合脚，提醒她穿外套。正是这样的小细节让它们无价。好消息：大约 200 封这样的信正在市博物馆展出，展到本月月底，免费入场。',
+    usageTip:
+      'members of 不能省掉 —— 如果写成 families wrote to one another，意思就成了一个家庭写信给另一个家庭，不是一家人之间互相写信。',
+    detail: `### 来信（2026 英一）
+
+> Hi Li Ming, I was moved by the Chinese family's handwritten letters you posted yesterday. They are priceless. Could you please tell me a bit more about them? And are they currently on public display somewhere? I'm keen to see them in person. Thanks, Paul.
+
+### Paul 问了什么 → 四样里要写哪几样？
+
+| Paul 问的 | 对应四样里的哪一样 |
+|---|---|
+| \`tell me a bit more about them\`（他只在网上看过你贴出来的这些信，**不知道是谁写的、什么时候写的**） | **① 是什么 + ② 从哪来** |
+| 他自己已经说了 \`priceless\`（无价之宝）→ **你不用再说这些信很珍贵** | **③ 值得看在哪** —— 给他**一封信里的具体内容** |
+| \`on public display somewhere\` + \`see them in person\` | **④ 怎么去看** —— 在哪里展出、展到什么时候、要不要门票 |
+
+> 这样看下来，**四样在这道题里全都用得上。**
+
+### 名字不用自己想定
+
+> **Paul 信里已经写了 \`handwritten letters\`，我们就用读者自己用过的词** —— 他一定读得懂。
+
+### 题目没给的细节由我们设定
+
+> 这些信大多写于 **20 世纪 70 年代和 80 年代**；挑**一封父亲写给女儿的信**；**城市博物馆**展到月底，**免费参观**。
+
+### 全文
+
+\`\`\`
+Dear Paul,
+
+I am glad the letters moved you.
+
+They are letters that members of ordinary Chinese families wrote to one another,
+  mostly in the 1970s and 1980s, when few homes had a phone.
+
+In one of them, a father working far from home asks his daughter whether her new shoes fit,
+  and reminds her to wear a coat.
+Small details like this are what make them priceless.
+
+Good news, about 200 of these letters are now on display at the City Museum
+  until the end of this month, and entry is free.
+
+Shall we go together this Saturday?
+
+Best wishes,
+Li Ming
+\`\`\`
+
+**整封信 100 词左右**，Paul 问的两个问题都回答了。
+
+### 五处值得学的地方
+
+**① 开头用回 Paul 自己说的词**
+
+> 他说 \`I was moved\` → 我们就用 \`moved\` 回他：\`I am glad the letters moved you.\`
+
+**② 一句话同时写了「是什么」和「从哪来」**
+
+> \`They are letters that members of ordinary Chinese families wrote to one another, mostly in the 1970s and 1980s, when few homes had a phone.\`
+> —— 是普通中国家庭的**家人互相写的信**；大多写于 70、80 年代；
+> **后面的 \`when few homes had a phone\` 说出了当时为什么要写信。**
+
+**③ ⚠️ \`members of\` 不能省掉**
+
+> 如果写成 \`families wrote to one another\`，意思就成了**一个家庭写信给另一个家庭**，
+> **不是一家人之间互相写信。**
+
+**④ 值得看在哪：写一封信里的细节**
+
+> 父亲问女儿新鞋合不合脚，提醒她穿外套。
+> 下一句**用回了 Paul 自己的词 \`priceless\`** —— 他读到就知道，你在回应他说的话。
+
+**⑤ 在哪里展出、展到什么时候、要不要门票，三样都写了**
+
+> \`about 200 of these letters are now on display at the City Museum until the end of this month, and entry is free.\`
+> 最后一句约他这个周六一起去，**回应了他说的 \`see them in person\`（想亲眼去看）**。`,
+  },
+  {
+    id: 'c73-reply-2025-craftsmen',
+    category: 'letter_notice',
+    title: '7.3 · 完整回信：2025 英一「青年手艺人」（篇幅主要给「新在哪里」和「Paul 能做什么」）',
+    tag: '第7讲 · 回信范文',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[They will show bamboo weaving, a traditional craft of weaving thin strips of bamboo into baskets and mats.]] [[What is new is that these young craftsmen turn it into lampshades and phone stands for modern homes, and visitors can try weaving a small bookmark themselves.]] [[As for your help, could you set up the tables in the student center at 2 on Friday afternoon, and show visitors how to start?]]',
+    zhMeaning:
+      '他们会展示竹编，这是一门把细竹条编成篮子和席子的传统手艺。新鲜的地方在于，这些年轻手艺人把它做成了现代家庭的灯罩和手机支架，参观者还可以自己试着编一枚小书签。至于你的帮忙，周五下午两点你能在学生中心帮我们摆一下桌子，并教参观者怎么开始吗？',
+    usageTip:
+      '来信里还有一个词不能漏掉 —— innovative（创新的），所以还要写出这门手艺新在哪里。',
+    detail: `### 来信（2025 英一）
+
+> Dear Li Ming, I was really excited to hear that you'd invite some young craftsmen to demonstrate their **innovative** craftmaking on campus. May I know more about what they'll show? Also, I'd like to help with your preparation work. Please let me know what I can do. Yours, Paul
+
+### 这封回信里介绍手艺的那几句，四样里要写哪几样？
+
+| Paul 问的 / 信里的词 | 对应四样里的哪一样 |
+|---|---|
+| \`what they'll show\` | **① 是什么** |
+| **\`innovative\`（创新的）不能漏掉** | **③ 值得看在哪 → 写成「这门手艺新在哪里」** |
+| 从哪来 | **② 用一个词说明就够了** —— \`traditional\` |
+| \`what I can do\` | **④ 怎么去试 → 在这道题里变成了「Paul 能帮什么忙」** |
+
+### 题目没说是哪种手艺 → 我们设定
+
+> 设定为**竹编** \`bamboo weaving\`，后面再跟一句说明竹编是什么。
+
+### 全文
+
+\`\`\`
+Dear Paul,
+
+They will show bamboo weaving,
+  a traditional craft of weaving thin strips of bamboo into baskets and mats.
+
+What is new is that these young craftsmen turn it into lampshades and phone stands
+  for modern homes, and visitors can try weaving a small bookmark themselves.
+
+As for your help, could you set up the tables in the student center
+  at 2 on Friday afternoon, and show visitors how to start?
+
+Best wishes,
+Li Ming
+\`\`\`
+
+### 这道题的篇幅分配
+
+> **篇幅主要给了两件事**：这门手艺**新在哪里**，和 **Paul 能做什么**。
+> **「从哪来」只写了一个 \`traditional\`。**
+
+### 三处值得学的地方
+
+**① 名字用第二种写法**
+
+> \`bamboo weaving, a traditional craft of weaving thin strips of bamboo into baskets and mats\`
+> —— 类别词 \`a traditional craft\` + **这门手艺怎么做**（把细竹条编成篮子和席子）。
+
+**② \`What is new is that …\` 直接对准 \`innovative\`**
+
+> 老手艺做出新东西：把竹编做成**现代家庭的灯罩和手机支架**。
+> 再加一句 **参观者可以自己试着编一枚小书签**。
+
+**③ Paul 的请求要给具体的事**
+
+> **什么时候**（周五下午两点）、**到哪里**（学生中心）、**做什么事**（摆桌子，并教参观者怎么开始）。`,
+  },
+  {
+    id: 'c73-e2-2025-short-play',
+    category: 'letter_notice',
+    title: '7.3 · 完整邮件：2025 英二「改编自古典小说的短剧」（约 100 词）',
+    tag: '第7讲 · 英二范文',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[It is based on Journey to the West, a classic Chinese novel about a monk and his three disciples on a long journey to India.]] [[Our play shows the famous story in which the monkey king sees through the white bone demon\'s tricks three times.]] [[Would you like to play Pigsy, the greedy but funny pig?]] [[We rehearse every Saturday afternoon. Please let me know by Friday.]]',
+    zhMeaning:
+      '它改编自《西游记》，这是一部讲一位和尚和他的三个徒弟长途跋涉去印度的中国古典小说。我们的短剧演的是那个有名的故事：孙悟空三次看穿白骨精的诡计。它用英语演出，时长约 15 分钟。你愿意演猪八戒吗，就是那个贪吃又滑稽的猪？我们每周六下午排练，请在周五之前告诉我。',
+    usageTip:
+      '《西游记》有通用的英文名 Journey to the West，后面再加一句说这部小说讲的是什么。',
+    detail: `### 题目（2025 英二，10 分）
+
+> Suppose you are planning a short play based on a classic Chinese novel. Write your friend John an email to 1. introduce the play and 2. invite him to take part in it. Write your answer in about 100 words.
+
+### 四样里要写哪几样？
+
+| 四样 | 这道题里对应什么 |
+|---|---|
+| **② 从哪来** | 这部短剧**改编自哪一部小说** |
+| **① 是什么** | 短剧**演小说里的哪一段** |
+| **④ 怎么去试** | 就是题目的第二项 —— **邀请 John 来演**：请他演什么角色、什么时候排练 |
+
+### 小说的名字怎么写成英文
+
+> 我们选《西游记》，它**有通用的英文名** \`Journey to the West\`。
+> **后面再加一句，说这部小说讲的是什么。**
+
+### 全文
+
+\`\`\`
+Dear John,
+
+I'm planning a short play for our school's culture festival next month,
+  and I would love you to join us.
+
+It is based on Journey to the West, a classic Chinese novel about a monk
+  and his three disciples on a long journey to India.
+
+Our play shows the famous story in which the monkey king sees through
+  the white bone demon's tricks three times.
+
+It will be performed in English and lasts about 15 minutes.
+
+Would you like to play Pigsy, the greedy but funny pig?
+
+We rehearse every Saturday afternoon. Please let me know by Friday.
+
+Best wishes,
+Li Ming
+\`\`\`
+
+### 五处值得学的地方
+
+**① 第一句同时交代了两件事**
+
+> \`I'm planning a short play for our school's culture festival next month, and I would love you to join us.\`
+> —— **为什么写**（下个月学校文化节的短剧）+ **邀请他参加**。
+
+**② 通用译名 + 一句解释**
+
+> \`Journey to the West, a classic Chinese novel about a monk and his three disciples on a long journey to India\`
+> —— 名字他见过，**后面这半句说清这部小说讲的是什么**。
+
+**③ 「是什么」写的是短剧演哪一段**
+
+> \`the famous story in which the monkey king sees through the white bone demon's tricks three times\`
+> —— 三打白骨精：白骨精三次变成人来骗唐僧，孙悟空三次都看穿了。
+
+**④ 演出的语言和时长要交代**
+
+> \`It will be performed in English and lasts about 15 minutes.\` —— **他才好判断自己能不能演。**
+
+**⑤ 邀请要给三样**
+
+| 要素 | 写法 |
+|---|---|
+| **演什么角色** | \`Pigsy, the greedy but funny pig\`（**后面加一个短语说明这个角色**） |
+| **什么时候排练** | 每周六下午 |
+| **几号前回复** | 周五之前 |
+
+> **小说讲什么、短剧演哪一段、请他演谁、什么时候排练** —— 这封信都写了，他读完就能决定来不来。`,
+  },
+  {
+    id: 'c73-e2-2026-travel-video',
+    category: 'letter_notice',
+    title: '7.3 · 完整邮件：2026 英二「朋友一家的中国旅行视频」（四样一样都用不上）',
+    tag: '第7讲 · 英二范文',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      '[[I watched it twice, and I loved the part where your little sister watched the pandas eating bamboo in Chengdu, she looked so excited.]] [[Which city did you enjoy most, and how did you travel between cities?]] [[Did anything about daily life here surprise you?]]',
+    zhMeaning:
+      '我看了两遍，最喜欢的是你小妹妹在成都看大熊猫吃竹子的那一段，她看起来兴奋极了。我真的很想多知道一些你们的旅程。你最喜欢哪座城市？你们在城市之间是怎么走的？这里日常生活里有没有什么让你觉得意外？',
+    usageTip:
+      '读信的人自己去过看过的东西，就不用再介绍 —— 先看题目问什么，再决定介绍不介绍、介绍哪几样。',
+    detail: `### 题目（2026 英二，10 分）
+
+> Suppose your friend Jack has shared with you a video of his family's travel in China. Write an email to tell him 1. how you feel about the video, and 2. your wish to learn more about their travel. Write your answer in about 100 words.
+
+### 这一次要给他介绍中国的景点吗？
+
+> **不用。**
+> **视频是 Jack 一家自己拍的，那些地方他们去过、也看过。**
+> **读信的人自己去过看过的东西，就不用再介绍** —— 所以**四样在这道题里一样都用不上。**
+
+### 题目要的是两件事
+
+| # | 要写什么 | 怎么写 |
+|---|---|---|
+| **1** | **你看了视频的感受** | 要写出**视频里让你有这种感受的一个画面** |
+| **2** | **你想多知道的是** | 要写成**几个具体的问题**，让他能回答 |
+
+### 题目没给画面 → 我们设定
+
+> 视频里拍了什么，题目没说。我们设定一个画面：**他妹妹在成都看大熊猫吃竹子。**
+
+### 全文
+
+\`\`\`
+Dear Jack,
+
+Thank you for sharing the video of your family's trip.
+
+I watched it twice, and I loved the part where your little sister
+  watched the pandas eating bamboo in Chengdu, she looked so excited.
+
+I would really like to know more about your journey.
+Which city did you enjoy most, and how did you travel between cities?
+Did anything about daily life here surprise you?
+
+Best wishes,
+Li Ming
+\`\`\`
+
+### 三处值得学的地方
+
+**① 感受要配一个画面**
+
+> ❌ 只写 \`I think the video is very interesting.\` —— **他不知道你看到了什么。**
+> ✅ \`I loved the part where your little sister watched the pandas eating bamboo in Chengdu, she looked so excited.\`
+> —— **一个具体的画面**，他一看就知道你认真看了。
+
+**② 想多知道的，要写成具体的问题**
+
+> \`Which city did you enjoy most, and how did you travel between cities?\`
+> \`Did anything about daily life here surprise you?\`
+> —— **具体的问题他才能回答。**
+
+**③ 落款照题目**
+
+> 题目要求署名 \`Li Ning\` → 落款就写 \`Li Ning\`。
+
+### 一句话
+
+> **先看题目问什么，再决定介绍不介绍、介绍哪几样。**`,
+  },
+  {
+    id: 'c73-summary-check',
+    category: 'letter_notice',
+    title: '7.3 · 收一页：介绍一样中国的东西怎么写（附三句自查）',
+    tag: '第7讲 · 方法',
+    source: '7.3 介绍一样中国的东西：四样',
+    enTemplate:
+      'Pick from the four things: [[what it is]], [[where it comes from]], [[what makes it worth a look]], and [[how to see or try it]]. For the name, [[use the standard English name if there is one]]; otherwise say [[what kind of thing it is]] and add one feature, or [[write the pinyin and explain it in a sentence]].',
+    zhMeaning:
+      '从四样里挑：是什么、从哪儿来、值得看在哪儿、怎么去看或怎么试。名字怎么写：有通用译名就照用；没有就用一个他认识的词说出这是哪一类东西、再加一个特点；想保留中文叫法，就写拼音加一句解释。',
+    usageTip:
+      '写完问自己三句：他读完想象得出这是什么吗？「值得看」的那一句有一个画面吗？「怎么去」的那一句，他明天能照着去吗？',
+    detail: `### 四样
+
+| 四样 | 怎么写 |
+|---|---|
+| **① 是什么** | 先用一个**他认识的词**说出这是哪一类东西，再说它的一个特点 |
+| **② 从哪儿来** | 写**离现在多少年**，**不写朝代**；能说出**当初为什么会有它**，就更好 |
+| **③ 值得看在哪儿** | 给**一个画面、一个细节**；**不写「很有名」「文化瑰宝」这种换一样东西也能说的话** |
+| **④ 怎么去看 / 怎么试** | 写清**在哪里、什么时候、做什么**，他读完能照着去 |
+
+### 中文名字三种写法
+
+| 写法 | 什么时候 |
+|---|---|
+| **有通用译名就照用** | \`The Spring Festival\` / \`Peking Opera\` / \`Journey to the West\` |
+| **类别词 + 一个特点** | \`letters that family members wrote to each other by hand\` |
+| **拼音 + 一句解释** | \`zongzi, sticky rice wrapped in bamboo leaves\` |
+
+### 题目没给的细节
+
+> 考场上**由我们设定**：要**具体**、**前后说法一致**、**不跟题目矛盾**。
+
+### 写哪几样，看题目问什么
+
+> **读信的人自己见过的，就不介绍。**
+
+### 写完问自己三句
+
+1. **他读完想象得出这是什么吗？**
+2. **「值得看」的那一句，有一个画面吗？**
+3. **「怎么去」的那一句，他明天能照着去吗？**
+
+### 回到开头那两句
+
+| | 读完知道什么 |
+|---|---|
+| ❌ \`Chinese tea has a long history. It is famous all over the world.\` | 那位朋友读完，**什么也不知道** |
+| ✅ 用四样写的龙井那一段 | Tom 读完，**知道这是西湖边的一种绿茶**，也**知道四月可以去龙井村喝一杯新茶** |`,
   },
 ];
