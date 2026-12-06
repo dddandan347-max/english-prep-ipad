@@ -379,7 +379,7 @@ test('splitClausesForDiagram separates trunks from modifier branches while prese
   assert.deepEqual(empty, { trunks: [], branches: [] });
 });
 
-test('prebuilt intensive packs (kaoyan1 & cet6) provide complete skeletons, sentences, and valid clause colors', () => {
+test('prebuilt intensive packs (kaoyan1, kaoyan2 & cet6) provide complete skeletons, sentences, and valid clause colors', () => {
   const validColors = new Set(['blue', 'amber', 'emerald', 'purple', 'rose']);
   const specs = [
     {
@@ -390,6 +390,15 @@ test('prebuilt intensive packs (kaoyan1 & cet6) provide complete skeletons, sent
         .map((s) => s.id),
       expectedSectionCount: 112,
       expectedSentenceCount: 2196,
+    },
+    {
+      category: 'kaoyan2',
+      file: path.resolve('public/intensive/kaoyan2.json'),
+      expectedSections: KAOYAN2_PAPERS.flatMap((p) => p.sections)
+        .filter((s) => ['cloze', 'reading_mcq', 'reading_match', 'translation_passage'].includes(s.type))
+        .map((s) => s.id),
+      expectedSectionCount: 112,
+      expectedSentenceCount: 2058,
     },
     {
       category: 'cet6',
