@@ -38,6 +38,7 @@ import {
   splitClausesForDiagram,
 } from '../src/components/SentenceStructureDiagram.tsx';
 import { KAOYAN1_PAPERS } from '../src/data/papers/kaoyan1.ts';
+import { KAOYAN2_PAPERS } from '../src/data/papers/kaoyan2.ts';
 import { CET6_PAPERS } from '../src/data/papers/cet6.ts';
 
 test('lemmatizer cleans punctuation and restores common inflections', () => {
@@ -460,4 +461,28 @@ test('matchChineseClauseSpan locates matching Chinese clause for diagram hover s
   assert.ok(span);
   assert.equal(translation.slice(span.start, span.end), '虽然人工智能大幅提升了效率');
   assert.equal(matchChineseClauseSpan(translation, null), null);
+});
+
+test('KAOYAN2_PAPERS provides complete 2010-2025 papers, sections, and questions', () => {
+  assert.equal(KAOYAN2_PAPERS.length, 16);
+  const years = KAOYAN2_PAPERS.map((p) => p.year);
+  assert.equal(years[0], 2025);
+  assert.equal(years[years.length - 1], 2010);
+  let totalSecs = 0;
+  let totalQs = 0;
+  for (const p of KAOYAN2_PAPERS) {
+    assert.equal(p.category, 'kaoyan2');
+    assert.equal(p.sections.length, 8);
+    for (const s of p.sections) {
+      totalSecs++;
+      assert.ok(s.paragraphs.length > 0, `empty paragraphs in ${s.id}`);
+      assert.ok(s.questions.length > 0, `empty questions in ${s.id}`);
+      for (const q of s.questions) {
+        totalQs++;
+        assert.ok(q.answer?.trim(), `empty answer in ${q.id}`);
+      }
+    }
+  }
+  assert.equal(totalSecs, 128);
+  assert.equal(totalQs, 768);
 });

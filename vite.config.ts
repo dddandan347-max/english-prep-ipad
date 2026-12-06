@@ -24,12 +24,15 @@ export default defineConfig({
     chunkSizeWarningLimit: 6000,
     modulePreload: {
       resolveDependencies: (_filename, deps) =>
-        deps.filter((d) => !d.includes('data-cet6') && !d.includes('data-kaoyan1')),
+        deps.filter(
+          (d) => !d.includes('data-cet6') && !d.includes('data-kaoyan1') && !d.includes('data-kaoyan2')
+        ),
     },
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('src/data/papers/kaoyan1')) return 'data-kaoyan1';
+          if (id.includes('src/data/papers/kaoyan2')) return 'data-kaoyan2';
           if (id.includes('src/data/papers/cet6')) return 'data-cet6';
           if (id.includes('src/data/vocab/coreVocab')) return 'data-vocab';
           if (id.includes('node_modules/sql.js') || id.includes('node_modules/jszip')) {

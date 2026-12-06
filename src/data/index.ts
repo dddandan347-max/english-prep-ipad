@@ -10,6 +10,10 @@ export async function loadBuiltinPapersByCategory(category: ExamCategory): Promi
     const mod = await import('./papers/kaoyan1');
     return mod.KAOYAN1_PAPERS;
   }
+  if (category === 'kaoyan2') {
+    const mod = await import('./papers/kaoyan2');
+    return mod.KAOYAN2_PAPERS;
+  }
   if (category === 'cet6') {
     const mod = await import('./papers/cet6');
     return mod.CET6_PAPERS;

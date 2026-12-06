@@ -51,10 +51,11 @@ export async function preloadExamSentenceIndex(): Promise<void> {
   if (!preloadPromise) {
     preloadPromise = Promise.all([
       loadBuiltinPapersByCategory('kaoyan1'),
+      loadBuiltinPapersByCategory('kaoyan2'),
       loadBuiltinPapersByCategory('cet6'),
     ])
-      .then(([k1, c6]) => {
-        loadedBuiltinPapers = [...k1, ...c6];
+      .then(([k1, k2, c6]) => {
+        loadedBuiltinPapers = [...k1, ...k2, ...c6];
         ensureExamSentenceIndex();
       })
       .catch(() => {
