@@ -30,6 +30,12 @@ import type { AppSettings } from './types/anki';
 import { fetchKbHealth } from './services/kbBridgeService';
 import { startAutoSync } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
+import { parseSourceJumpTarget } from './services/videoTimeline';
+import { ErrorBoundary } from './components/ErrorBoundary';
+
+const QuickSearchModal = lazy(() =>
+  import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
+);
 
 const ExamWorkspace = lazy(() =>
   import('./components/ExamWorkspace').then((m) => ({ default: m.ExamWorkspace }))
@@ -123,6 +129,7 @@ export const App: React.FC = () => {
   const [showVideoStudio, setShowVideoStudio] = useState(false);
   const [videoTarget, setVideoTarget] = useState<{ bvid?: string; page?: number } | null>(null);
   const [showKbBridge, setShowKbBridge] = useState(false);
+  const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
     sectionId?: string;
@@ -384,6 +391,28 @@ export const App: React.FC = () => {
   const resolvedTheme: 'warm' | 'pure' | 'dark' =
     settings.paperTheme === 'auto' ? (sysDark ? 'dark' : 'warm') : settings.paperTheme;
 
+  // Sync browser/iPadOS PWA status bar theme-color & Cmd/Ctrl+K quick search
+  useEffect(() => {
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute(
+        'content',
+        resolvedTheme === 'dark' ? '#14171c' : resolvedTheme === 'pure' ? '#f3f4f6' : '#f6f1e3'
+      );
+    }
+  }, [resolvedTheme]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setShowQuickSearch((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   return (
     <div
       data-paper={resolvedTheme}
@@ -433,25 +462,22 @@ export const App: React.FC = () => {
           <WordDossierPage
             initialQuery={dossierInitialQuery}
             onJumpToSource={(sourceLabel, paperId, sectionId) => {
-              const bvMatch = sourceLabel.match(/BV[0-9A-Za-z]+/);
-              const pMatch = sourceLabel.match(/P(\d+)/);
-              if (bvMatch || sourceLabel.includes('精读合集')) {
+              const target = parseSourceJumpTarget(sourceLabel, paperId, sectionId);
+              if (!target) return;
+              if (target.kind === 'video') {
                 setShowDossier(false);
-                setVideoTarget({
-                  bvid: bvMatch?.[0] || 'BV1xV4y1N7hZ',
-                  page: pMatch ? Number(pMatch[1]) : 2,
-                });
+                setVideoTarget({ bvid: target.bvid, page: target.page });
                 setShowVideoStudio(true);
                 return;
               }
               const targetPaper =
-                (paperId && allPapers.find((p) => p.id === paperId)) ||
-                allPapers.find((p) => sourceLabel.includes(String(p.year)));
+                (target.paperId && allPapers.find((p) => p.id === target.paperId)) ||
+                (target.yearHint && allPapers.find((p) => p.year === target.yearHint));
               if (targetPaper) {
                 setShowDossier(false);
                 setActiveSession({
                   paperId: targetPaper.id,
-                  sectionId: sectionId || targetPaper.sections[0]?.id,
+                  sectionId: target.sectionId || targetPaper.sections[0]?.id,
                   viewMode: 'intensive',
                 });
               }
@@ -501,6 +527,16 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setShowQuickSearch(true)}
+                title="全局快速跳转 (Ctrl/Cmd + K)"
+                className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+              >
+                <Search className="h-3.5 w-3.5 text-stone-600 dark:text-stone-300" />
+                <span className="hidden sm:inline">速搜</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowDossier(true)}
@@ -938,15 +974,33 @@ export const App: React.FC = () => {
           <WritingNotesModal onClose={() => setShowWritingNotes(false)} />
         )}
         {showVideoStudio && (
-          <VideoIntensiveWorkspace
-            fontSizePx={Math.round(17 * (settings.fontSizeScale || 1))}
-            fontFamily={settings.readingFontFamily || 'serif'}
-            initialBvid={videoTarget?.bvid}
-            initialPage={videoTarget?.page}
-            onBack={() => {
-              setShowVideoStudio(false);
-              setVideoTarget(null);
+          <ErrorBoundary>
+            <VideoIntensiveWorkspace
+              fontSizePx={Math.round(17 * (settings.fontSizeScale || 1))}
+              fontFamily={settings.readingFontFamily || 'serif'}
+              initialBvid={videoTarget?.bvid}
+              initialPage={videoTarget?.page}
+              onBack={() => {
+                setShowVideoStudio(false);
+                setVideoTarget(null);
+              }}
+            />
+          </ErrorBoundary>
+        )}
+        {showQuickSearch && (
+          <QuickSearchModal
+            papers={allPapers}
+            onOpenPaper={(paperId) => setActiveSession({ paperId })}
+            onOpenGrammar={() => setShowStudyNotes(true)}
+            onOpenVideo={(bvid, page) => {
+              setVideoTarget({ bvid, page });
+              setShowVideoStudio(true);
             }}
+            onOpenWord={(lemma) => {
+              setDossierInitialQuery(lemma);
+              setShowDossier(true);
+            }}
+            onClose={() => setShowQuickSearch(false)}
           />
         )}
         {showKbBridge && (

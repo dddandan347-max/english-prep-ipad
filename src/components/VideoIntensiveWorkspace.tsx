@@ -30,6 +30,11 @@ import { WordDetailPopover } from './WordDetailPopover';
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
 import type { ReadingFontKey } from '@/config/readingFonts';
+import {
+  formatClock,
+  matchParagraphTimestamps,
+  type TranscriptSegment,
+} from '@/services/videoTimeline';
 
 interface VideoIntensiveWorkspaceProps {
   fontSizePx?: number;
@@ -47,66 +52,11 @@ const EMPTY_BLIND = new Set<string>();
 const EMPTY_EVIDENCE = new Set<number>();
 const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
-interface TranscriptSegment {
-  startSec: number;
-  endSec: number;
-  text: string;
-}
-
 interface VideoSnapshot {
   id: string;
   timeSec: number;
   dataUrl: string;
   createdAt: number;
-}
-
-function formatClock(sec: number): string {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
-}
-
-function tokenizeEnglishWords(text: string): string[] {
-  return (text.toLowerCase().match(/[a-z]{4,}/g) || []).slice(0, 14);
-}
-
-function matchParagraphTimestamps(
-  paragraphs: string[],
-  segments: TranscriptSegment[]
-): Array<{ paraIdx: number; startSec: number | null }> {
-  if (segments.length === 0 || paragraphs.length === 0) {
-    return paragraphs.map((_, paraIdx) => ({ paraIdx, startSec: null }));
-  }
-  const segTokens = segments.map((seg) => new Set(tokenizeEnglishWords(seg.text)));
-  let minSegIdx = 0;
-  return paragraphs.map((para, paraIdx) => {
-    const words = tokenizeEnglishWords(para);
-    if (words.length === 0) return { paraIdx, startSec: null };
-    let bestScore = 0;
-    let bestIdx = -1;
-    for (let i = minSegIdx; i < segments.length; i++) {
-      let score = 0;
-      const windowEnd = Math.min(segments.length - 1, i + 2);
-      for (const w of words) {
-        for (let j = i; j <= windowEnd; j++) {
-          if (segTokens[j].has(w)) {
-            score++;
-            break;
-          }
-        }
-      }
-      if (score > bestScore) {
-        bestScore = score;
-        bestIdx = i;
-      }
-    }
-    if (bestIdx >= 0 && bestScore >= 2) {
-      minSegIdx = bestIdx;
-      return { paraIdx, startSec: Math.floor(segments[bestIdx].startSec) };
-    }
-    return { paraIdx, startSec: null };
-  });
 }
 
 export const VideoIntensiveWorkspace: React.FC<VideoIntensiveWorkspaceProps> = ({
@@ -494,6 +444,29 @@ export const VideoIntensiveWorkspace: React.FC<VideoIntensiveWorkspaceProps> = (
     }));
     showToast('⚡ 已加入后台 1080P 全集批量缓存队列');
   };
+
+  // Keyboard shortcuts: Space play/pause, Left/Right seek 5s (disabled while typing)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const v = videoRef.current;
+      if (!v || playerMode !== 'native') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (v.paused) void v.play().catch(() => {});
+        else v.pause();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        v.currentTime = Math.max(0, v.currentTime - 5);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        v.currentTime = Math.min(v.duration || v.currentTime + 5, v.currentTime + 5);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [playerMode]);
 
   // Seed prebuilt episode notes/skeleton into IntensiveReadingView via local intensiveCache fallback if needed
   useEffect(() => {

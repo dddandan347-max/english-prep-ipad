@@ -1115,10 +1115,19 @@ function attachMediaMiddlewares(
       res.setHeader('Cache-Control', 'public, max-age=604800');
 
       if (rangeHeader) {
-        const parts = rangeHeader.replace(/bytes=/, '').split('-');
-        const start = Math.max(0, Number.parseInt(parts[0], 10) || 0);
-        const end = parts[1] ? Math.min(total - 1, Number.parseInt(parts[1], 10)) : total - 1;
-        if (start >= total || end < start) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+        let start = 0;
+        let end = total - 1;
+        if (match) {
+          if (match[1] === '' && match[2] !== '') {
+            const suffix = Number.parseInt(match[2], 10);
+            start = Math.max(0, total - suffix);
+          } else {
+            start = match[1] ? Number.parseInt(match[1], 10) : 0;
+            end = match[2] ? Math.min(total - 1, Number.parseInt(match[2], 10)) : total - 1;
+          }
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start >= total || end < start) {
           res.statusCode = 416;
           res.setHeader('Content-Range', `bytes */${total}`);
           res.end();
@@ -1131,7 +1140,12 @@ function attachMediaMiddlewares(
           res.end();
           return;
         }
-        fs.createReadStream(mp4Out, { start, end }).pipe(res);
+        const stream = fs.createReadStream(mp4Out, { start, end });
+        res.on('close', () => stream.destroy());
+        stream.on('error', () => {
+          if (!res.writableEnded) res.end();
+        });
+        stream.pipe(res);
         return;
       }
 
@@ -1141,7 +1155,12 @@ function attachMediaMiddlewares(
         res.end();
         return;
       }
-      fs.createReadStream(mp4Out).pipe(res);
+      const stream = fs.createReadStream(mp4Out);
+      res.on('close', () => stream.destroy());
+      stream.on('error', () => {
+        if (!res.writableEnded) res.end();
+      });
+      stream.pipe(res);
       return;
     }
 

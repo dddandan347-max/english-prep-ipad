@@ -3,6 +3,11 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  formatClock,
+  matchParagraphTimestamps,
+  parseSourceJumpTarget,
+} from '../src/services/videoTimeline.ts';
+import {
   cleanWordToken,
   lemmatizeWord,
   splitParagraphIntoSentences,
@@ -507,4 +512,46 @@ test('prebuilt BV1xV4y1N7hZ video course provides 28 episodes with intensive rea
     assert.ok(ep.notesBySentenceKey && Object.keys(ep.notesBySentenceKey).length > 0, `empty notesBySentenceKey in p${ep.page}`);
     assert.ok(ep.skeleton && ep.skeleton.mainIdea?.trim(), `empty skeleton.mainIdea in p${ep.page}`);
   }
+});
+
+test('videoTimeline formats clocks, aligns monotonic timestamps, and parses source jump targets', () => {
+  assert.equal(formatClock(0), '00:00');
+  assert.equal(formatClock(125.9), '02:05');
+  assert.equal(formatClock(-5), '00:00');
+
+  const aligned = matchParagraphTimestamps(
+    ['Universities expand meritocratic admissions across rural regions.'],
+    [
+      { startSec: 10, endSec: 15, text: '欢迎来到第一段讲解' },
+      { startSec: 45, endSec: 52, text: 'universities expand meritocratic admissions' },
+    ]
+  );
+  assert.equal(aligned.length, 1);
+  assert.equal(aligned[0].startSec, 45);
+
+  assert.deepEqual(parseSourceJumpTarget('【精读合集】外刊 · P12'), {
+    kind: 'video',
+    bvid: 'BV1xV4y1N7hZ',
+    page: 12,
+  });
+  assert.deepEqual(parseSourceJumpTarget('BV1xV4y1N7hZ · P5'), {
+    kind: 'video',
+    bvid: 'BV1xV4y1N7hZ',
+    page: 5,
+  });
+  assert.deepEqual(parseSourceJumpTarget('2023 考研二 Text 1'), {
+    kind: 'paper',
+    paperId: undefined,
+    yearHint: 2023,
+    sectionId: undefined,
+  });
+});
+
+test('precache-manifest.json includes offline video courses and excludes sw.js', () => {
+  const manifestPath = path.join(process.cwd(), 'dist', 'precache-manifest.json');
+  assert.ok(fs.existsSync(manifestPath), 'missing dist/precache-manifest.json');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
+  assert.ok(manifest.files.includes('./video-courses/BV1xV4y1N7hZ.json'));
+  assert.ok(!manifest.files.includes('./sw.js'));
 });
