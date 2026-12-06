@@ -1,6 +1,18 @@
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowLeft, Eye, EyeOff, Plus, Search, Trash2, Volume2, PenLine } from 'lucide-react';
+import {
+  ArrowLeft,
+  BookOpen,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  EyeOff,
+  Plus,
+  Search,
+  Trash2,
+  Volume2,
+  PenLine,
+} from 'lucide-react';
 import { db } from '@/db/database';
 import {
   BUILTIN_WRITING_NOTES,
@@ -8,6 +20,7 @@ import {
   type WritingNoteCategory,
   type WritingReciteNote,
 } from '@/data/writingNotes';
+import { WritingNoteDetail } from '@/components/WritingNoteDetail';
 import { playSentencePronunciation, stopAllSpeech } from '@/services/speechService';
 
 interface WritingNotesModalProps {
@@ -32,6 +45,13 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
   const [draftEn, setDraftEn] = useState('');
   const [draftZh, setDraftZh] = useState('');
   const [draftTip, setDraftTip] = useState('');
+  const [draftDetail, setDraftDetail] = useState('');
+  const [expandAll, setExpandAll] = useState(false);
+  const [detailOpen, setDetailOpen] = useState<Record<string, boolean>>({});
+
+  const isDetailOpen = (id: string) => detailOpen[id] ?? expandAll;
+  const toggleDetail = (id: string) =>
+    setDetailOpen((prev) => ({ ...prev, [id]: !(prev[id] ?? expandAll) }));
 
   const storedCustomRows = useLiveQuery(
     () => db.grammarNotes.where('id').startsWith(CUSTOM_PREFIX).toArray(),
@@ -54,6 +74,8 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
             enTemplate: parsed.enTemplate || '',
             zhMeaning: parsed.zhMeaning || '',
             usageTip: parsed.usageTip || '',
+            detail: parsed.detail || '',
+            source: parsed.source || '',
           };
         } catch {
           return {
@@ -83,7 +105,9 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
         n.title.toLowerCase().includes(q) ||
         n.tag.toLowerCase().includes(q) ||
         n.enTemplate.toLowerCase().includes(q) ||
-        n.zhMeaning.toLowerCase().includes(q)
+        n.zhMeaning.toLowerCase().includes(q) ||
+        (n.detail || '').toLowerCase().includes(q) ||
+        (n.source || '').toLowerCase().includes(q)
     );
   }, [allNotes, activeCat, searchQuery]);
 
@@ -96,6 +120,7 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
       enTemplate: draftEn.trim(),
       zhMeaning: draftZh.trim(),
       usageTip: draftTip.trim(),
+      detail: draftDetail.trim(),
     };
     await db.grammarNotes.put({
       id,
@@ -106,6 +131,7 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
     setDraftEn('');
     setDraftZh('');
     setDraftTip('');
+    setDraftDetail('');
     setShowAddForm(false);
     setActiveCat('custom');
   };
@@ -175,11 +201,26 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
           <div>
             <h3 className="text-base font-extrabold">✍️ 作文高分背诵笔记本</h3>
             <p className="text-[11px] text-[var(--text-secondary)]">
-              考研英一图画 / 英二图表 / 大小作文 / 六级高分句架 · 共 {visibleNotes.length} 条素材，支持挖空背诵与真人语音跟读
+              考研英一图画 / 英二图表 / 大小作文 / 六级高分句架 · 共 {visibleNotes.length} 条素材，支持挖空背诵、真人语音跟读与详解
             </p>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setExpandAll((v) => !v);
+              setDetailOpen({});
+            }}
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold transition-colors ${
+              expandAll
+                ? 'bg-indigo-600 text-white'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)]'
+            }`}
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            <span>{expandAll ? '收起全部详解' : '展开全部详解'}</span>
+          </button>
           <button
             type="button"
             onClick={() => {
@@ -231,7 +272,7 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="搜素材标题 / 句型 / 中文…"
+            placeholder="搜标题 / 句型 / 中文 / 详解内容…"
             className="w-56 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] py-1 pr-2.5 pl-7 text-xs focus:border-indigo-500 focus:outline-none"
           />
         </div>
@@ -283,6 +324,13 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
                 placeholder="适用场景/注意事项（可选）"
                 className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 focus:outline-none"
               />
+              <textarea
+                rows={4}
+                value={draftDetail}
+                onChange={(e) => setDraftDetail(e.target.value)}
+                placeholder="详解（可选，支持 Markdown：### 标题 / | 表格 | / > 引用 / - 列表 / ``` 英文范文 ```）"
+                className="w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1.5 focus:outline-none"
+              />
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -307,10 +355,12 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
               暂无匹配的作文素材，点击右上角「记一条背诵模板」即可添加。
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
               {visibleNotes.map((note) => {
                 const isCustom = note.id.startsWith(CUSTOM_PREFIX);
                 const isSpeaking = speakingId === note.id;
+                const hasDetail = Boolean(note.detail && note.detail.trim());
+                const detailExpanded = hasDetail && isDetailOpen(note.id);
                 return (
                   <div
                     key={note.id}
@@ -327,6 +377,26 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
                           </h4>
                         </div>
                         <div className="flex items-center gap-1.5">
+                          {hasDetail && (
+                            <button
+                              type="button"
+                              onClick={() => toggleDetail(note.id)}
+                              className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 font-semibold ${
+                                detailExpanded
+                                  ? 'bg-indigo-600 text-white'
+                                  : 'border border-indigo-500/35 bg-indigo-500/10 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300'
+                              }`}
+                              title={detailExpanded ? '收起详解' : '点开看方法论 / 范文详解'}
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              <span>{detailExpanded ? '收起详解' : '详解'}</span>
+                              {detailExpanded ? (
+                                <ChevronUp className="h-3 w-3" />
+                              ) : (
+                                <ChevronDown className="h-3 w-3" />
+                              )}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => toggleSpeak(note.id, note.enTemplate)}
@@ -370,6 +440,22 @@ export const WritingNotesModal: React.FC<WritingNotesModalProps> = ({
                         </div>
                       )}
                     </div>
+
+                    {detailExpanded && (
+                      <div className="space-y-2 rounded-xl border border-indigo-500/25 bg-[var(--bg-card)]/55 p-3.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                            📖 详解
+                          </span>
+                          {note.source && (
+                            <span className="text-[10px] text-[var(--text-secondary)]">
+                              来源：{note.source}
+                            </span>
+                          )}
+                        </div>
+                        <WritingNoteDetail text={note.detail || ''} />
+                      </div>
+                    )}
                   </div>
                 );
               })}

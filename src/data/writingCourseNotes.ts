@@ -940,9 +940,7 @@ Since only 41% can book a hospital appointment online,
 ❌ \`Mobile reading rose and paper reading fell, and it is becoming more and more popular.\`
 → \`it\` 离 \`paper reading\` 最近，读者会先把它和纸质书连起来，可写的人想说的是手机阅读。
 
-✅ \`\`\`
-Mobile reading is becoming more popular: the share of adults who read on phones rose from 62% to 78%.
-\`\`\`
+✅ \`Mobile reading is becoming more popular: the share of adults who read on phones rose from 62% to 78%.\`
 
 ### they 有歧义 → 换成具体的量
 
