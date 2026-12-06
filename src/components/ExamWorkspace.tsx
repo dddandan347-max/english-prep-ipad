@@ -1110,10 +1110,26 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 <span>{currentAttempt.mode === 'strict' ? '模考' : '自由练'}</span>
               </button>
 
-              {currentAttempt.mode === 'practice' && (
+              {currentSection.type !== 'writing' && (
                 <button
                   type="button"
-                  onClick={() => setIntensiveMode((v) => !v)}
+                  title={
+                    currentAttempt.mode === 'strict'
+                      ? '切换为自由练并进入逐句精读/精听'
+                      : undefined
+                  }
+                  onClick={() => {
+                    if (currentAttempt.mode === 'strict') {
+                      if (persistedIdsRef.current.has(currentAttempt.id)) {
+                        void db.attempts.update(currentAttempt.id, { mode: 'practice' });
+                      } else {
+                        setDraftAttempt((prev) => ({ ...prev, mode: 'practice' }));
+                      }
+                      setIntensiveMode(true);
+                    } else {
+                      setIntensiveMode((v) => !v);
+                    }
+                  }}
                   className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
                     intensiveMode
                       ? 'bg-indigo-600 text-white'

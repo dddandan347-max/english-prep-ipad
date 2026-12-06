@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import { GitBranch, List, Volume2 } from 'lucide-react';
 import type { SentenceClausePart } from '@/types/vocab';
 
@@ -46,7 +46,7 @@ interface SentenceStructureDiagramProps {
  * 默认以「顶部主干横轴（主谓宾骨架）+ 下方垂直树干分支修饰（定状补/同位/非谓语/插入）」展现；
  * 点击任意 [成分标签] 直接打开对应语法笔记；点击片段可单独朗读；支持一键切换树形结构图 / 紧凑列表。
  */
-export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> = ({
+export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> = memo(({
   mainTrunk,
   clauses,
   trunkOnlyMode = false,
@@ -55,7 +55,7 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
   defaultView = 'diagram',
 }) => {
   const [viewMode, setViewMode] = useState<'diagram' | 'list'>(defaultView);
-  const { trunks, branches } = splitClausesForDiagram(clauses);
+  const { trunks, branches } = useMemo(() => splitClausesForDiagram(clauses), [clauses]);
 
   const handleSegmentClick = (seg: string, idx: number) => {
     onSpeakSegment?.(seg, idx);
@@ -163,24 +163,24 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
 
             {/* 修饰分支树 */}
             {branches.length > 0 && (
-              <div className="ml-3 border-l-2 border-indigo-400/45 pl-3 space-y-1.5">
+              <div className="ml-3 space-y-1.5 pl-3">
                 {branches.map(({ clause, origIdx }, bIdx) => {
                   const cardCls = CLAUSE_COLOR_CLASSES[clause.color] || CLAUSE_COLOR_CLASSES.amber;
                   const badgeCls = BRANCH_BADGE_CLASSES[clause.color] || BRANCH_BADGE_CLASSES.amber;
                   const isLast = bIdx === branches.length - 1;
                   return (
                     <div key={origIdx} className="relative">
-                      {/* 树枝连线 */}
+                      {/* 树枝竖线与横线（不依赖背景色遮罩） */}
+                      <span
+                        aria-hidden
+                        className={`pointer-events-none absolute -left-3 top-0 w-0 border-l-2 border-indigo-400/45 ${
+                          isLast ? 'h-4' : '-bottom-1.5'
+                        }`}
+                      />
                       <span
                         aria-hidden
                         className="pointer-events-none absolute -left-3 top-3.5 w-3 border-t-2 border-indigo-400/45"
                       />
-                      {isLast && (
-                        <span
-                          aria-hidden
-                          className="pointer-events-none absolute -left-[14px] top-4 bottom-0 w-1 bg-[var(--bg-panel)]"
-                        />
-                      )}
                       <div
                         role="button"
                         tabIndex={0}
@@ -281,4 +281,4 @@ export const SentenceStructureDiagram: React.FC<SentenceStructureDiagramProps> =
         ))}
     </div>
   );
-};
+});

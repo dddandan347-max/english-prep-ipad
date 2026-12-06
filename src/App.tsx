@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookOpen,
@@ -16,7 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { BUILTIN_PAPERS, loadBuiltinPapersByCategory } from './data';
+import { loadBuiltinPapersByCategory } from './data';
 import {
   db,
   DEFAULT_SETTINGS,
@@ -27,15 +27,34 @@ import {
 } from './db/database';
 import type { ExamAttempt, ExamCategory, ExamPaper, SectionType } from './types/exam';
 import type { AppSettings } from './types/anki';
-import { ExamWorkspace } from './components/ExamWorkspace';
-import { AnkiBasketDrawer } from './components/AnkiBasketDrawer';
-import { AnalyticsModal } from './components/AnalyticsModal';
-import { ImportPaperModal } from './components/ImportPaperModal';
-import { SettingsModal } from './components/SettingsModal';
-import { WordDossierPage } from './components/WordDossierPage';
-import { StudyNotesModal } from './components/StudyNotesModal';
+import { fetchKbHealth } from './services/kbBridgeService';
 import { startAutoSync } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
+
+const ExamWorkspace = lazy(() =>
+  import('./components/ExamWorkspace').then((m) => ({ default: m.ExamWorkspace }))
+);
+const AnkiBasketDrawer = lazy(() =>
+  import('./components/AnkiBasketDrawer').then((m) => ({ default: m.AnkiBasketDrawer }))
+);
+const AnalyticsModal = lazy(() =>
+  import('./components/AnalyticsModal').then((m) => ({ default: m.AnalyticsModal }))
+);
+const ImportPaperModal = lazy(() =>
+  import('./components/ImportPaperModal').then((m) => ({ default: m.ImportPaperModal }))
+);
+const SettingsModal = lazy(() =>
+  import('./components/SettingsModal').then((m) => ({ default: m.SettingsModal }))
+);
+const WordDossierPage = lazy(() =>
+  import('./components/WordDossierPage').then((m) => ({ default: m.WordDossierPage }))
+);
+const StudyNotesModal = lazy(() =>
+  import('./components/StudyNotesModal').then((m) => ({ default: m.StudyNotesModal }))
+);
+const KbBridgeModal = lazy(() =>
+  import('./components/KbBridgeModal').then((m) => ({ default: m.KbBridgeModal }))
+);
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -90,7 +109,14 @@ export const App: React.FC = () => {
   const [showImport, setShowImport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [showDossier, setShowDossier] = useState(false);
+  const [dossierInitialQuery, setDossierInitialQuery] = useState('');
   const [showStudyNotes, setShowStudyNotes] = useState(false);
+  const [showKbBridge, setShowKbBridge] = useState(false);
+  const [pendingDeepLink, setPendingDeepLink] = useState<{
+    paperId: string;
+    sectionId?: string;
+    viewMode?: 'exam' | 'review_notes' | 'intensive';
+  } | null>(null);
   const [historyPaperId, setHistoryPaperId] = useState<string | null>(null);
   const [bookshelfDeleteTarget, setBookshelfDeleteTarget] = useState<{
     attempt: ExamAttempt;
@@ -102,6 +128,34 @@ export const App: React.FC = () => {
   useEffect(() => {
     void getAppSettings().then(setSettings);
     void cleanupEmptyDuplicateAttempts();
+    void fetchKbHealth();
+    // 支持从知识库带参数直达词档 / 笔记 / 某篇真题复盘
+    try {
+      const usp = new URLSearchParams(window.location.search);
+      const view = usp.get('view');
+      const q = usp.get('q') || '';
+      const paper = usp.get('paper') || '';
+      const section = usp.get('section') || undefined;
+      const mode = usp.get('mode');
+      if (view === 'dossier') {
+        setDossierInitialQuery(q);
+        setShowDossier(true);
+      } else if (view === 'notes') {
+        setShowStudyNotes(true);
+      } else if (paper) {
+        if (paper.startsWith('cet6')) setActiveCategory('cet6');
+        else if (paper.startsWith('kaoyan2')) setActiveCategory('kaoyan2');
+        else if (paper.startsWith('ielts')) setActiveCategory('ielts');
+        else setActiveCategory('kaoyan1');
+        setPendingDeepLink({
+          paperId: paper,
+          sectionId: section,
+          viewMode: mode === 'review_notes' || mode === 'intensive' ? mode : 'exam',
+        });
+      }
+    } catch {
+      /* ignore URL parsing errors */
+    }
     // #89 Server connection status indicator
     void fetch('./api/health')
       .then((r) => setServerOnline(r.ok))
@@ -140,6 +194,20 @@ export const App: React.FC = () => {
     });
   }, [activeCategory, lazyPapersByCat]);
 
+  useEffect(() => {
+    if (!pendingDeepLink) return;
+    const list = lazyPapersByCat[activeCategory] || [];
+    const hit = list.find((p) => p.id === pendingDeepLink.paperId);
+    if (hit) {
+      setActiveSession({
+        paperId: hit.id,
+        sectionId: pendingDeepLink.sectionId,
+        viewMode: pendingDeepLink.viewMode,
+      });
+      setPendingDeepLink(null);
+    }
+  }, [pendingDeepLink, lazyPapersByCat, activeCategory]);
+
 
   const customPapers = useLiveQuery(() => db.customPapers.toArray(), [], []);
   const allAttempts = useLiveQuery(() => db.attempts.toArray(), [], []);
@@ -154,7 +222,7 @@ export const App: React.FC = () => {
   const wordDossierCount = useLiveQuery(() => db.wordNotes.count(), [], 0);
 
   const allPapers: ExamPaper[] = useMemo(() => {
-    const builtin = lazyPapersByCat[activeCategory]?.length ? lazyPapersByCat[activeCategory] : BUILTIN_PAPERS;
+    const builtin = lazyPapersByCat[activeCategory] || [];
     const map = new Map<string, ExamPaper>();
     for (const p of builtin) map.set(p.id, p);
     for (const cp of customPapers || []) map.set(cp.id, cp);
@@ -326,17 +394,39 @@ export const App: React.FC = () => {
         </div>
       )}
       {openPaper && activeSession ? (
-        <ExamWorkspace
-          paper={openPaper}
-          initialSectionId={activeSession.sectionId}
-          initialAttemptId={activeSession.attemptId}
-          initialViewMode={activeSession.viewMode}
-          settings={settings}
-          onUpdateSettings={(patch) => void handleSaveSettings(patch)}
-          onBack={() => setActiveSession(null)}
-        />
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center text-xs font-medium text-[var(--text-secondary)]">
+              正在打开做题工作台…
+            </div>
+          }
+        >
+          <ExamWorkspace
+            paper={openPaper}
+            initialSectionId={activeSession.sectionId}
+            initialAttemptId={activeSession.attemptId}
+            initialViewMode={activeSession.viewMode}
+            settings={settings}
+            onUpdateSettings={(patch) => void handleSaveSettings(patch)}
+            onBack={() => setActiveSession(null)}
+          />
+        </Suspense>
       ) : showDossier ? (
-        <WordDossierPage onBack={() => setShowDossier(false)} />
+        <Suspense
+          fallback={
+            <div className="flex h-full w-full items-center justify-center text-xs font-medium text-[var(--text-secondary)]">
+              正在加载生词档案…
+            </div>
+          }
+        >
+          <WordDossierPage
+            initialQuery={dossierInitialQuery}
+            onBack={() => {
+              setShowDossier(false);
+              setDossierInitialQuery('');
+            }}
+          />
+        </Suspense>
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
           {/* Calm Minimal Bookshelf Header */}
@@ -411,6 +501,15 @@ export const App: React.FC = () => {
               >
                 <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
                 <span>攻略笔记</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowKbBridge(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 active:scale-95 dark:text-emerald-300"
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>知识库</span>
               </button>
 
               <button
@@ -750,37 +849,42 @@ export const App: React.FC = () => {
       )}
 
       {/* Drawers & Modals */}
-      {showAnkiDrawer && <AnkiBasketDrawer onClose={() => setShowAnkiDrawer(false)} />}
-      {showAnalytics && (
-        <AnalyticsModal
-          papers={allPapers}
-          onClose={() => setShowAnalytics(false)}
-          onJumpToAttempt={(paperId, sectionId, attemptId) =>
-            setActiveSession({
-              paperId,
-              sectionId,
-              attemptId,
-              viewMode: 'review_notes',
-            })
-          }
-        />
-      )}
-      {showImport && (
-        <ImportPaperModal
-          onClose={() => setShowImport(false)}
-          onImported={() => setShowImport(false)}
-        />
-      )}
-      {showSettings && (
-        <SettingsModal
-          settings={settings}
-          onSave={handleSaveSettings}
-          onClose={() => setShowSettings(false)}
-        />
-      )}
-      {showStudyNotes && (
-        <StudyNotesModal onClose={() => setShowStudyNotes(false)} />
-      )}
+      <Suspense fallback={null}>
+        {showAnkiDrawer && <AnkiBasketDrawer onClose={() => setShowAnkiDrawer(false)} />}
+        {showAnalytics && (
+          <AnalyticsModal
+            papers={allPapers}
+            onClose={() => setShowAnalytics(false)}
+            onJumpToAttempt={(paperId, sectionId, attemptId) =>
+              setActiveSession({
+                paperId,
+                sectionId,
+                attemptId,
+                viewMode: 'review_notes',
+              })
+            }
+          />
+        )}
+        {showImport && (
+          <ImportPaperModal
+            onClose={() => setShowImport(false)}
+            onImported={() => setShowImport(false)}
+          />
+        )}
+        {showSettings && (
+          <SettingsModal
+            settings={settings}
+            onSave={handleSaveSettings}
+            onClose={() => setShowSettings(false)}
+          />
+        )}
+        {showStudyNotes && (
+          <StudyNotesModal onClose={() => setShowStudyNotes(false)} />
+        )}
+        {showKbBridge && (
+          <KbBridgeModal onClose={() => setShowKbBridge(false)} />
+        )}
+      </Suspense>
 
       {/* Attempt History & Delete / Review Version Modal */}
       {historyPaperId && (() => {

@@ -567,6 +567,56 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
     };
   }, [sectionSynonyms]);
 
+  const sentenceMetaByKey = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        tokens: string[];
+        gTags: string[];
+        matchedSyns: ReturnType<typeof matchedSynonymsBySentence>;
+        detectedTraps: { word: string; lemma: string; badge: string }[];
+        hasBlindWord: boolean;
+      }
+    >();
+    for (const item of flatSentences) {
+      const note = notesMap[item.key];
+      const gTags = extractGrammarTags(note);
+      const matchedSyns = matchedSynonymsBySentence(item.sentence);
+      const detectedTraps: { word: string; lemma: string; badge: string }[] = [];
+      const seenTrap = new Set<string>();
+      let hasBlindWord = false;
+      const tokens = item.sentence.split(/(\s+)/);
+      for (const tok of tokens) {
+        const cleaned = cleanWordToken(tok);
+        if (!cleaned || cleaned.length < 3) continue;
+        const { lemma, entry } = lookupLocalVocab(cleaned);
+        const isBlind = blindMarkedLemmas.has(lemma);
+        if (isBlind) hasBlindWord = true;
+        if (seenTrap.has(lemma)) continue;
+        if (isBlind) {
+          seenTrap.add(lemma);
+          detectedTraps.push({ word: cleaned, lemma, badge: '考场盲标生词' });
+        } else if (entry?.polysemy) {
+          seenTrap.add(lemma);
+          detectedTraps.push({
+            word: cleaned,
+            lemma,
+            badge: `熟词僻义：${entry.polysemy.examMeaning}`,
+          });
+        } else if (entry?.confusables && entry.confusables.length > 0) {
+          seenTrap.add(lemma);
+          detectedTraps.push({
+            word: cleaned,
+            lemma,
+            badge: `易混：${entry.confusables.map((c) => c.word).slice(0, 2).join('/')}`,
+          });
+        }
+      }
+      map.set(item.key, { tokens, gTags, matchedSyns, detectedTraps, hasBlindWord });
+    }
+    return map;
+  }, [flatSentences, notesMap, matchedSynonymsBySentence, blindMarkedLemmas]);
+
   const handleAnalyzeSingleSentence = async (sKey: string, sentence: string) => {
     setSingleAnalyzeLoadingKey(sKey);
     try {
@@ -1070,8 +1120,7 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
             const status = masteryMap.get(`${section.id}::${sKey}`);
             if (status === 'vocab_hard' || status === 'syntax_hard') return true;
             if (isEvidencePara) return true;
-            const toks = sentence.match(/[A-Za-z][A-Za-z'-]{2,}/g) || [];
-            return toks.some((t) => blindMarkedLemmas.has(lookupLocalVocab(t).lemma));
+            return Boolean(sentenceMetaByKey.get(sKey)?.hasBlindWord);
           });
 
         if ((onlyHardFilter || grammarFilter !== 'all') && visibleSentences.length === 0) {
@@ -1128,36 +1177,11 @@ export const IntensiveReadingView: React.FC<IntensiveReadingViewProps> = ({
               const isRevealed = !shouldMask || Boolean(revealedKeys[sKey]);
               const isCurrentlySpeaking = speakingKey === sKey;
               const imResult = imitateResults[sKey] || persistedImitations?.[sKey];
-              const gTags = extractGrammarTags(note);
-              const matchedSyns = matchedSynonymsBySentence(sentence);
-
-              const detectedTraps: { word: string; lemma: string; badge: string }[] = [];
-              const seenTrap = new Set<string>();
-              const tokens = sentence.split(/(\s+)/);
-              for (const tok of tokens) {
-                const cleaned = cleanWordToken(tok);
-                if (!cleaned || cleaned.length < 3) continue;
-                const { lemma, entry } = lookupLocalVocab(cleaned);
-                if (seenTrap.has(lemma)) continue;
-                if (blindMarkedLemmas.has(lemma)) {
-                  seenTrap.add(lemma);
-                  detectedTraps.push({ word: cleaned, lemma, badge: '考场盲标生词' });
-                } else if (entry?.polysemy) {
-                  seenTrap.add(lemma);
-                  detectedTraps.push({
-                    word: cleaned,
-                    lemma,
-                    badge: `熟词僻义：${entry.polysemy.examMeaning}`,
-                  });
-                } else if (entry?.confusables && entry.confusables.length > 0) {
-                  seenTrap.add(lemma);
-                  detectedTraps.push({
-                    word: cleaned,
-                    lemma,
-                    badge: `易混：${entry.confusables.map((c) => c.word).slice(0, 2).join('/')}`,
-                  });
-                }
-              }
+              const meta = sentenceMetaByKey.get(sKey);
+              const tokens = meta?.tokens || sentence.split(/(\s+)/);
+              const gTags = meta?.gTags || [];
+              const matchedSyns = meta?.matchedSyns || [];
+              const detectedTraps = meta?.detectedTraps || [];
 
               const cardBorder = isCurrentlySpeaking
                 ? 'border-blue-500 ring-2 ring-blue-500/35 bg-blue-500/[0.06]'
