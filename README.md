@@ -3,10 +3,13 @@
 专为 **iPad + Apple Pencil** 设计的 **考研英语（一）& 大学英语六级** 刷题网站。网站跑在你自己的 Windows 电脑上，iPad 通过 **Tailscale** 访问，不经过任何公网服务器。
 
 ## 运行方式
-- 电脑开机登录后会自动运行 `scripts/start-server.ps1`：检测到代码有改动就重新构建，然后在 `127.0.0.1:4173` 提供网页。
+- 登录 Windows 后 15 秒，计划任务 **EngPrepProServer** 会以无窗口方式拉起 `scripts/server-daemon.mjs`，由它启动并守护 `vite preview`（`127.0.0.1:4173`）。全程没有黑框、没有弹窗，也不占任务栏。
+- 守护进程每 15 秒探测一次 `/api/health`，连续 3 次失败会自动杀掉并重启服务；日志 `.cache/daemon.log`，状态 `.cache/supervisor.status.json`。
 - `tailscale serve` 把它转成 HTTPS，只有你 tailnet 里的设备能访问：
   `https://desktop-tbrodhp.tail53cb8c.ts.net/`
-- 手动启动：`powershell -ExecutionPolicy Bypass -File scripts\start-server.ps1`
+- 查看状态：`powershell -ExecutionPolicy Bypass -File scripts\server-status.ps1`
+- 手动启动：双击 `scripts\start-server-silent.vbs`（静默，不弹窗）；停止：`Stop-ScheduledTask EngPrepProServer` 后再结束 node 进程。
+- 只改前端时 `npm run build` 即可，服务不用重启（直接读 `dist`）；改了 `server/localMediaPlugin.ts` 才需要重启守护进程。
 
 ## 在 iPad 上使用
 1. iPad 打开 Tailscale App 并保持连接。

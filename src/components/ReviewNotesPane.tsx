@@ -19,6 +19,7 @@ import type { InkStroke } from '@/types/ink';
 import type { SynonymPairExtraction } from '@/types/vocab';
 import { renderStrokePath } from './InkAnchorOverlay';
 import { shareOrDownloadFile } from '@/services/fileShare';
+import { sendToKbInbox } from '@/services/kbBridgeService';
 import {
   loadPrebuiltSection,
   type PrebuiltSectionData,
@@ -83,6 +84,7 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
 }) => {
   const [editingNoteQid, setEditingNoteQid] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState('');
+  const [kbSentQids, setKbSentQids] = useState<Record<string, string>>({});
 
   const intensiveCache = useLiveQuery(
     () => db.intensiveCache.get(section.id),
@@ -740,6 +742,37 @@ export const ReviewNotesPane: React.FC<ReviewNotesPaneProps> = ({
                             <MessageSquarePlus className="h-3 w-3" /> {customNote ? '修改' : '写心得'}
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={kbSentQids[q.id] === 'saving' || kbSentQids[q.id] === 'ok'}
+                          onClick={() => {
+                            setKbSentQids((prev) => ({ ...prev, [q.id]: 'saving' }));
+                            const tags = (attempt.errorTags?.[q.id] || []).map((t) => `#${t}`).join(' ');
+                            const msg = [
+                              `英语错题【${paper.title} · ${section.title} · #${q.number}】`,
+                              `题干：${q.stem}`,
+                              isObj ? `作答：${userAns || '未填'} / 正解：${q.answer}` : '',
+                              tags ? `标签：${tags}` : '',
+                              customNote ? `个人心得：${customNote}` : '',
+                              q.analysis ? `解析：${q.analysis}` : '',
+                            ].filter(Boolean).join('\n');
+                            void sendToKbInbox(msg, '短短英语·复盘')
+                              .then(() => setKbSentQids((prev) => ({ ...prev, [q.id]: 'ok' })))
+                              .catch(() => {
+                                setKbSentQids((prev) => ({ ...prev, [q.id]: 'err' }));
+                                window.setTimeout(() => setKbSentQids((prev) => ({ ...prev, [q.id]: '' })), 2400);
+                              });
+                          }}
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-70 dark:text-emerald-300"
+                        >
+                          {kbSentQids[q.id] === 'ok'
+                            ? '✓ 已入库'
+                            : kbSentQids[q.id] === 'saving'
+                            ? '发送中…'
+                            : kbSentQids[q.id] === 'err'
+                            ? '未连库'
+                            : '📥 存知识库'}
+                        </button>
                       </div>
                     )}
                   </div>

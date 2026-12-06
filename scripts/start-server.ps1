@@ -51,10 +51,12 @@ $viteBin = Join-Path $root "node_modules\vite\bin\vite.js"
 if ($Daemon) {
   $cacheDir = Join-Path $root ".cache"
   New-Item -ItemType Directory -Force $cacheDir | Out-Null
-  Start-Process -FilePath $nodeExe -ArgumentList @($viteBin, "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort") `
+
+  # 与开机计划任务走同一条路径：守护进程负责拉起并看住 vite preview。
+  Start-Process -FilePath $nodeExe -ArgumentList @((Join-Path $root "scripts\server-daemon.mjs")) `
     -WorkingDirectory $root -WindowStyle Hidden `
-    -RedirectStandardOutput (Join-Path $cacheDir "server.log") `
-    -RedirectStandardError (Join-Path $cacheDir "server.err.log") | Out-Null
+    -RedirectStandardOutput (Join-Path $cacheDir "daemon.stdout.log") `
+    -RedirectStandardError (Join-Path $cacheDir "daemon.stderr.log") | Out-Null
   exit 0
 }
 

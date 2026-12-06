@@ -5,6 +5,11 @@ import { db } from '@/db/database';
 import type { ExamPaper, ErrorReasonTag } from '@/types/exam';
 import { generateWeeklyWeaknessReport } from '@/services/deepseekService';
 import { shareOrDownloadFile } from '@/services/fileShare';
+import {
+  getQuestionTypeMeta,
+  type QuestionTypeId,
+} from '@/services/questionTypes';
+import { QuestionTypeBadge, resolveFrom, useTypeOverrides } from './QuestionTypeChip';
 
 interface AnalyticsModalProps {
   papers: ExamPaper[];
@@ -20,9 +25,11 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
   const attempts = useLiveQuery(() => db.attempts.toArray(), [], []);
   const ankiItems = useLiveQuery(() => db.ankiQueue.toArray(), [], []);
   const strokesCount = useLiveQuery(() => db.inkStrokes.count(), [], 0);
+  const typeOverrides = useTypeOverrides();
   const [aiReport, setAiReport] = useState<string | null>(null);
   const [aiReportLoading, setAiReportLoading] = useState(false);
   const [aiReportError, setAiReportError] = useState<string | null>(null);
+  const [expandedType, setExpandedType] = useState<QuestionTypeId | null>(null);
 
   // #100 90-day study activity heatmap counts
   const heatmapDays = useMemo(() => {
@@ -51,7 +58,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       <div style="border:1px solid #d6d3d1;border-radius:10px;padding:12px 14px;margin-bottom:12px;break-inside:avoid;">
         <div style="display:flex;justify-content:space-between;font-size:12px;color:#57534e;margin-bottom:4px;">
           <b>${i + 1}. ${w.paperTitle} · #${w.qNumber}</b>
-          <span>误选 <b style="color:#dc2626">${w.userAns}</b> / 正解 <b style="color:#059669">${w.rightAns}</b> ${w.tags.map((t) => `#${t}`).join(' ')}</span>
+          <span>[${getQuestionTypeMeta(w.type).label}] 误选 <b style="color:#dc2626">${w.userAns}</b> / 正解 <b style="color:#059669">${w.rightAns}</b> ${w.tags.map((t) => `#${t}`).join(' ')}</span>
         </div>
         <div style="font-size:13px;line-height:1.6;">${w.stem}</div>
       </div>`
@@ -83,7 +90,14 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       userAns: string;
       rightAns: string;
       tags: ErrorReasonTag[];
+      type: QuestionTypeId;
     }[] = [];
+
+    // 题型维度战绩：这类题做了多少、错多少、错的时候常见的错因是什么
+    const typeAgg = new Map<
+      QuestionTypeId,
+      { total: number; wrong: number; tags: Record<string, number> }
+    >();
 
     for (const att of submitted) {
       totalSeconds += att.elapsedSeconds || 0;
@@ -104,9 +118,15 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
           if (q.options?.length || sec.wordBank?.length) {
             objTotal++;
             const u = (att.userAnswers[q.id] || '').trim().toUpperCase();
-            if (u === q.answer.trim().toUpperCase()) {
+            const ok = u === q.answer.trim().toUpperCase();
+            const qType = resolveFrom(q.id, q.stem, sec.type, typeOverrides).type;
+            const agg = typeAgg.get(qType) || { total: 0, wrong: 0, tags: {} };
+            agg.total += 1;
+            if (ok) {
               objCorrect++;
             } else {
+              agg.wrong += 1;
+              for (const t of tags) agg.tags[t] = (agg.tags[t] || 0) + 1;
               wrongRecords.push({
                 paperTitle: `${paper.year} ${paper.category === 'kaoyan1' ? '考研英一' : '六级'} · ${sec.title}`,
                 paperId: paper.id,
@@ -117,14 +137,36 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                 userAns: u || '未答',
                 rightAns: q.answer,
                 tags,
+                type: qType,
               });
             }
+            typeAgg.set(qType, agg);
           }
         }
       }
     }
 
     const sortedTags = Object.entries(tagCounter).sort((a, b) => b[1] - a[1]);
+
+    // 正确率升序 = 最该补的排最前。样本不足 3 题的丢到后面，免得 1 题 0% 抢头条。
+    const typeStats = [...typeAgg.entries()]
+      .map(([type, v]) => ({
+        type,
+        total: v.total,
+        wrong: v.wrong,
+        correct: v.total - v.wrong,
+        accuracy: v.total > 0 ? Math.round(((v.total - v.wrong) / v.total) * 100) : 0,
+        topTags: Object.entries(v.tags)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 2)
+          .map(([t]) => t as ErrorReasonTag),
+      }))
+      .sort((a, b) => {
+        const aReady = a.total >= 3;
+        const bReady = b.total >= 3;
+        if (aReady !== bReady) return aReady ? -1 : 1;
+        return a.accuracy - b.accuracy || b.total - a.total;
+      });
 
     return {
       submittedCount: submitted.length,
@@ -133,9 +175,10 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
       objTotal,
       objCorrect,
       sortedTags,
+      typeStats,
       wrongRecords: wrongRecords.slice(0, 25),
     };
-  }, [attempts, papers]);
+  }, [attempts, papers, typeOverrides]);
 
   return (
     <div
@@ -270,6 +313,109 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
             )}
           </div>
 
+          {/* 题型战绩：按题型分组看正确率，点开就是这类题的做法 */}
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-bold">📊 题型战绩（正确率升序 · 点开看这类题怎么做）</h4>
+              <span className="text-[11px] text-[var(--text-secondary)]">
+                {stats.typeStats.length} 类题型 · 共 {stats.objTotal} 题
+              </span>
+            </div>
+            {stats.typeStats.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                交过一次卷之后，这里会按题型拆开算正确率——哪类题在拖分，一眼能看出来。
+              </p>
+            ) : (
+              <div className="space-y-1.5">
+                {stats.typeStats.map((row) => {
+                  const meta = getQuestionTypeMeta(row.type);
+                  const open = expandedType === row.type;
+                  return (
+                    <div
+                      key={row.type}
+                      className="overflow-hidden rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setExpandedType(open ? null : row.type)}
+                        className="flex w-full items-center gap-3 px-3 py-2 text-left"
+                      >
+                        <QuestionTypeBadge type={row.type} className="w-[68px] justify-center" />
+                        <div className="min-w-0 flex-1">
+                          <div className="h-2 w-full overflow-hidden rounded-full bg-stone-500/15">
+                            <div
+                              style={{ width: `${row.accuracy}%` }}
+                              className={`h-full rounded-full ${
+                                row.accuracy >= 75
+                                  ? 'bg-emerald-500'
+                                  : row.accuracy >= 50
+                                  ? 'bg-amber-500'
+                                  : 'bg-rose-500'
+                              }`}
+                            />
+                          </div>
+                          {row.topTags.length > 0 && (
+                            <div className="mt-1 flex flex-wrap gap-1 text-[10px] text-[var(--text-secondary)]">
+                              <span>错的时候多半是</span>
+                              {row.topTags.map((t) => (
+                                <span key={t} className="font-semibold text-rose-600">
+                                  #{t}
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div className="shrink-0 text-right">
+                          <div
+                            className={`text-sm font-extrabold ${
+                              row.accuracy >= 75
+                                ? 'text-emerald-600'
+                                : row.accuracy >= 50
+                                ? 'text-amber-600'
+                                : 'text-rose-600'
+                            }`}
+                          >
+                            {row.accuracy}%
+                          </div>
+                          <div className="text-[10px] text-[var(--text-secondary)]">
+                            {row.correct}/{row.total}
+                          </div>
+                        </div>
+                      </button>
+
+                      {open && (
+                        <div className="space-y-2 border-t border-[var(--border-subtle)] px-3 py-2.5">
+                          <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
+                            {meta.essence}
+                          </p>
+                          <ol className="space-y-1">
+                            {meta.tactic.map((step, i) => (
+                              <li key={i} className="flex gap-2 text-[11px] leading-relaxed">
+                                <span className="shrink-0 font-mono font-bold text-blue-600 dark:text-blue-400">
+                                  {i + 1}.
+                                </span>
+                                <span>{step}</span>
+                              </li>
+                            ))}
+                          </ol>
+                          <p className="rounded-lg bg-rose-500/10 px-2 py-1.5 text-[11px] leading-relaxed text-rose-700 dark:text-rose-300">
+                            <b>常见坑：</b>
+                            {meta.trap}
+                          </p>
+                          {row.total < 3 && (
+                            <p className="text-[10px] text-[var(--text-secondary)]">
+                              这类只做了 {row.total} 题，百分比先别当真。
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
           {/* #58 AI Weekly Weakness Diagnostic Report */}
           <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.06] p-4 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -338,6 +484,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({
                         <span className="rounded bg-blue-500/15 px-2 py-0.5 font-bold text-blue-700 dark:text-blue-300">
                           {wr.paperTitle} · #{wr.qNumber}
                         </span>
+                        <QuestionTypeBadge type={wr.type} />
                         {wr.tags.map((t) => (
                           <span
                             key={t}

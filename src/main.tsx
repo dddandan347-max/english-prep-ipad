@@ -25,7 +25,10 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker
       .register('./sw.js', { updateViaCache: 'none' })
       .then((reg) => {
-        void reg.update();
+        // 离线时 update 必然失败，不能让它变成未捕获的 rejection（会弹一行报错）
+        void reg.update().catch(() => {
+          /* 电脑不在线 / 断网，属正常 */
+        });
         // #84 Notify UI when an updated service worker has finished installing
         reg.addEventListener('updatefound', () => {
           const nw = reg.installing;

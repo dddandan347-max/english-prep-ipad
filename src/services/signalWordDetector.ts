@@ -13,14 +13,14 @@ const CAUSE_WORDS = new Set([
   'owing', 'due', 'attributable', 'stems', 'stem',
 ]);
 
-const POSITIVE_ATTITUDE_WORDS = new Set([
+export const POSITIVE_ATTITUDE_WORDS = new Set([
   'promising', 'vital', 'crucial', 'essential', 'compelling', 'valid', 'sound',
   'remarkable', 'unprecedented', 'beneficial', 'effective', 'efficient', 'reliable',
   'robust', 'encouraging', 'justified', 'warranted', 'indispensable', 'profound',
   'authentic', 'ingenious', 'laudable', 'favorable', 'optimistic', 'prudent',
 ]);
 
-const NEGATIVE_ATTITUDE_WORDS = new Set([
+export const NEGATIVE_ATTITUDE_WORDS = new Set([
   'flawed', 'dubious', 'skeptical', 'sceptical', 'questionable', 'misleading',
   'superficial', 'exaggerated', 'futile', 'elusive', 'undermine', 'undermines',
   'undermined', 'overlook', 'overlooks', 'overlooked', 'fail', 'fails', 'failed',

@@ -16,6 +16,44 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
     <title>短短英语 · iPad 考研英一 & 六级沉浸备考</title>
+    <!-- 启动探针：只在真的白屏（#root 12 秒仍为空）时把失败原因印出来，正常使用零打扰 -->
+    <script>
+      (function () {
+        var buffer = [];
+        function record(kind, detail) {
+          if (buffer.length < 12) buffer.push('[' + kind + '] ' + detail);
+        }
+        window.addEventListener(
+          'error',
+          function (e) {
+            if (e.target && e.target !== window && e.target.tagName) {
+              record('资源加载失败', e.target.tagName + ' → ' + (e.target.src || e.target.href || '?'));
+              return;
+            }
+            record('脚本异常', (e.message || '未知') + ' @ ' + (e.filename || '?') + ':' + (e.lineno || 0));
+          },
+          true
+        );
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          record('未处理 Promise', r && r.message ? r.message : String(r));
+        });
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (!root || root.childElementCount > 0) return;
+          var el = document.createElement('div');
+          el.style.cssText =
+            'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:10px 12px;' +
+            'background:#fff1f2;color:#9f1239;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;' +
+            'white-space:pre-wrap;word-break:break-all;border-bottom:2px solid #f43f5e';
+          el.textContent =
+            '[启动失败] 12 秒后 #root 仍是空的：离线包没下全，或 JS 被拦截。\n' +
+            '先连上电脑的网络打开一次本页，等右下角设置里显示「离线就绪」再断网。\n\n' +
+            buffer.join('\n');
+          (document.body || document.documentElement).appendChild(el);
+        }, 12000);
+      })();
+    </script>
   </head>
   <body class="antialiased overflow-hidden select-none">
     <div id="root"></div>

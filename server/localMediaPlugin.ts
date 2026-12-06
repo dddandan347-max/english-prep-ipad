@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import crypto from 'node:crypto';
@@ -326,6 +327,40 @@ async function readRequestBody(req: IncomingMessage, maxBytes = 32 * 1024 * 1024
   return Buffer.concat(chunks).toString('utf8');
 }
 
+function requestKbJson(
+  method: 'GET' | 'POST',
+  apiPath: string,
+  body?: string,
+  timeoutMs = 2500
+): Promise<{ status: number; raw: string }> {
+  const port = Number(process.env.KB_PORT || 8899);
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: apiPath,
+        method,
+        timeout: timeoutMs,
+        headers: body !== undefined
+          ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(body, 'utf8') }
+          : undefined,
+      },
+      (resp) => {
+        const chunks: Buffer[] = [];
+        resp.on('data', (c) => chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c)));
+        resp.on('end', () => resolve({ status: resp.statusCode || 200, raw: Buffer.concat(chunks).toString('utf8') }));
+      }
+    );
+    req.on('timeout', () => {
+      req.destroy(new Error('Knowledge base timeout'));
+    });
+    req.on('error', reject);
+    if (body !== undefined) req.write(body);
+    req.end();
+  });
+}
+
 function attachMediaMiddlewares(
   middlewares: { use: (fn: (req: IncomingMessage, res: ServerResponse, next: () => void) => void) => void },
   cacheDir: string
@@ -412,8 +447,35 @@ function attachMediaMiddlewares(
     }
 
     // #82 PC <-> iPad Tailscale Sync Endpoint
+    // iPad 端在联网时自动推送全量快照到这里；电脑侧保留 latest 一份 + 40 份时间戳归档，
+    // 于是「电脑开机→iPad 推过来→磁盘上留下可回溯的历史」这条链路不需要任何公网服务。
     if (parsed.pathname === '/api/sync') {
       const syncPath = path.join(backupDir, 'sync-state.json');
+      const archiveDir = path.join(backupDir, 'sync');
+      const MAX_ARCHIVES = 40;
+      const COUNT_KEYS = [
+        'customPapers',
+        'attempts',
+        'inkStrokes',
+        'ankiQueue',
+        'sentenceMastery',
+        'intensiveCache',
+        'sentenceXrayCache',
+        'synonymCache',
+        'structureCache',
+      ];
+
+      const readCounts = (raw: unknown): Record<string, number> => {
+        const counts: Record<string, number> = {};
+        const data = (raw as { data?: Record<string, unknown> } | null)?.data;
+        if (!data) return counts;
+        for (const key of COUNT_KEYS) {
+          const value = data[key];
+          if (Array.isArray(value)) counts[key] = value.length;
+        }
+        return counts;
+      };
+
       if (req.method === 'GET') {
         void (async () => {
           if (!fs.existsSync(syncPath)) {
@@ -422,6 +484,29 @@ function attachMediaMiddlewares(
             res.end(JSON.stringify({ empty: true }));
             return;
           }
+
+          // 轻量摘要：iPad 每次打开只取这个，避免把几 MB 的全量快照拉进内存
+          if (parsed.searchParams.get('meta') === '1') {
+            const stat = await fsp.stat(syncPath);
+            let counts: Record<string, number> = {};
+            try {
+              counts = readCounts(JSON.parse(await fsp.readFile(syncPath, 'utf8')));
+            } catch {
+              counts = {};
+            }
+            res.statusCode = 200;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(
+              JSON.stringify({
+                ok: true,
+                syncedAt: stat.mtime.toISOString(),
+                bytes: stat.size,
+                counts,
+              })
+            );
+            return;
+          }
+
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json');
           res.end(await fsp.readFile(syncPath, 'utf8'));
@@ -429,14 +514,39 @@ function attachMediaMiddlewares(
         return;
       }
       if (req.method === 'POST') {
-        void readRequestBody(req)
+        void readRequestBody(req, 64 * 1024 * 1024)
           .then(async (body) => {
-            JSON.parse(body);
+            const parsedBody = JSON.parse(body); // validate before touching disk
             await fsp.mkdir(backupDir, { recursive: true });
-            await fsp.writeFile(syncPath, body, 'utf8');
+
+            // 先写临时文件再原子改名：并发推送时读者永远不会看到半截 JSON
+            const tmpPath = `${syncPath}.${Date.now()}.tmp`;
+            await fsp.writeFile(tmpPath, body, 'utf8');
+            await fsp.rename(tmpPath, syncPath);
+
+            const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+            const archiveName = `sync_${stamp}.json`;
+            await fsp.mkdir(archiveDir, { recursive: true });
+            await fsp.writeFile(path.join(archiveDir, archiveName), body, 'utf8');
+            const archives = (await fsp.readdir(archiveDir))
+              .filter((n) => n.startsWith('sync_') && n.endsWith('.json'))
+              .sort();
+            while (archives.length > MAX_ARCHIVES) {
+              const oldest = archives.shift();
+              if (oldest) await fsp.rm(path.join(archiveDir, oldest), { force: true });
+            }
+
             res.statusCode = 200;
             res.setHeader('Content-Type', 'application/json');
-            res.end(JSON.stringify({ ok: true, syncedAt: new Date().toISOString() }));
+            res.end(
+              JSON.stringify({
+                ok: true,
+                syncedAt: new Date().toISOString(),
+                bytes: Buffer.byteLength(body, 'utf8'),
+                archive: archiveName,
+                counts: readCounts(parsedBody),
+              })
+            );
           })
           .catch((err) => {
             res.statusCode = 400;
@@ -603,6 +713,87 @@ function attachMediaMiddlewares(
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'Audio transcription failed' }));
       });
+      return;
+    }
+
+    // 知识库 ⇄ 短短英语 同源桥接代理（转发本机 127.0.0.1:8899，iPad Tailscale 下零跨域）
+    if (parsed.pathname === '/api/kb/health') {
+      void requestKbJson('GET', '/api/sync/ops?summary=1', undefined, 1500)
+        .then((r) => {
+          let env: { tsHttpsUrl?: string; tsIpUrl?: string } = {};
+          try {
+            const j = JSON.parse(r.raw) as { env?: { tsHttpsUrl?: string; tsIpUrl?: string } };
+            env = j.env || {};
+          } catch {
+            env = {};
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ online: r.status === 200, tsHttpsUrl: env.tsHttpsUrl || '', tsIpUrl: env.tsIpUrl || '' }));
+        })
+        .catch(() => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ online: false }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/kb/search') {
+      const q = parsed.searchParams.get('q') || '';
+      void requestKbJson('GET', `/api/search?q=${encodeURIComponent(q)}&mode=full`, undefined, 3000)
+        .then((r) => {
+          let hits: Array<{ r: string; t?: string; d?: string; snip?: string }> = [];
+          try {
+            const j = JSON.parse(r.raw) as {
+              res?: Array<{ r: string; t?: string; d?: string; snip?: string }>;
+              hits?: Array<{ r: string; t?: string; d?: string; snip?: string }>;
+            };
+            const arr = Array.isArray(j.res) ? j.res : Array.isArray(j.hits) ? j.hits : [];
+            hits = arr.slice(0, 40);
+          } catch {
+            hits = [];
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ online: r.status === 200, hits }));
+        })
+        .catch(() => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ online: false, hits: [] }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/kb/capture' && req.method === 'POST') {
+      void readRequestBody(req, 512 * 1024)
+        .then((body) => requestKbJson('POST', '/api/capture/add', body, 4000))
+        .then((r) => {
+          res.statusCode = r.status;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(r.raw);
+        })
+        .catch((err) => {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '知识库未连接' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/kb/sync_vault' && req.method === 'POST') {
+      void requestKbJson('POST', '/api/english/sync_vault', '{}', 8000)
+        .then((r) => {
+          res.statusCode = r.status;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(r.raw);
+        })
+        .catch((err) => {
+          res.statusCode = 502;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '知识库未连接' }));
+        });
       return;
     }
 
