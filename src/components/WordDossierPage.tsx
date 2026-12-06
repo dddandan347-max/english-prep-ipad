@@ -39,10 +39,15 @@ const FILTERS: { key: FilterKey; label: string }[] = [
 
 interface WordDossierPageProps {
   initialQuery?: string;
+  onJumpToSource?: (sourceLabel: string, paperId?: string, sectionId?: string) => void;
   onBack: () => void;
 }
 
-export const WordDossierPage: React.FC<WordDossierPageProps> = ({ initialQuery = '', onBack }) => {
+export const WordDossierPage: React.FC<WordDossierPageProps> = ({
+  initialQuery = '',
+  onJumpToSource,
+  onBack,
+}) => {
   const notes = useLiveQuery(() => db.wordNotes.toArray(), [], [] as WordNote[]);
   const occurrences = useLiveQuery(() => db.wordOccurrences.toArray(), [], [] as WordOccurrence[]);
 
@@ -313,9 +318,20 @@ export const WordDossierPage: React.FC<WordDossierPageProps> = ({ initialQuery =
                                 className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 text-xs leading-relaxed"
                               >
                                 <div className="mb-1 flex items-center gap-1.5">
-                                  <span className="rounded bg-blue-500/15 px-1.5 py-0.5 font-semibold text-blue-700 dark:text-blue-300">
-                                    {occ.sourceLabel}
-                                  </span>
+                                  {onJumpToSource ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => onJumpToSource(occ.sourceLabel, occ.paperId, occ.sectionId)}
+                                      title="点击跳回该外刊或真题原句"
+                                      className="rounded bg-blue-500/15 px-1.5 py-0.5 font-semibold text-blue-700 hover:bg-blue-500/25 hover:underline dark:text-blue-300"
+                                    >
+                                      {occ.sourceLabel} ↗
+                                    </button>
+                                  ) : (
+                                    <span className="rounded bg-blue-500/15 px-1.5 py-0.5 font-semibold text-blue-700 dark:text-blue-300">
+                                      {occ.sourceLabel}
+                                    </span>
+                                  )}
                                   <button
                                     type="button"
                                     onClick={() => void removeOccurrence(occ.id)}

@@ -575,10 +575,11 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
           setLivePoints(snapped);
           return;
         }
-        if (next.length >= 5) {
+        if (next.length >= 4) {
           const first = next[0];
+          const minHoldDist = inkConfig.tool === 'highlighter' ? 16 : 24;
           const distPx = Math.hypot((nx - first.x) * boxSize.w, (ny - first.y) * boxSize.h);
-          if (distPx >= 24) {
+          if (distPx >= minHoldDist) {
             holdTimerRef.current = window.setTimeout(() => {
               const cur = livePointsRef.current;
               if (!cur || cur.length < 2) return;
@@ -589,7 +590,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
               for (let i = 1; i < cur.length; i++) {
                 pathPx += Math.hypot((cur[i].x - cur[i - 1].x) * boxSize.w, (cur[i].y - cur[i - 1].y) * boxSize.h);
               }
-              if (directPx < 24 || pathPx / directPx > 1.4) return;
+              if (directPx < minHoldDist || pathPx / directPx > 1.45) return;
               const dxPx = Math.abs(end.x - start.x) * boxSize.w;
               const dyPx = Math.abs(end.y - start.y) * boxSize.h;
               const straight = [

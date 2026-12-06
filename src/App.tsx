@@ -121,6 +121,7 @@ export const App: React.FC = () => {
   const [showStudyNotes, setShowStudyNotes] = useState(false);
   const [showWritingNotes, setShowWritingNotes] = useState(false);
   const [showVideoStudio, setShowVideoStudio] = useState(false);
+  const [videoTarget, setVideoTarget] = useState<{ bvid?: string; page?: number } | null>(null);
   const [showKbBridge, setShowKbBridge] = useState(false);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
@@ -431,6 +432,30 @@ export const App: React.FC = () => {
         >
           <WordDossierPage
             initialQuery={dossierInitialQuery}
+            onJumpToSource={(sourceLabel, paperId, sectionId) => {
+              const bvMatch = sourceLabel.match(/BV[0-9A-Za-z]+/);
+              const pMatch = sourceLabel.match(/P(\d+)/);
+              if (bvMatch || sourceLabel.includes('精读合集')) {
+                setShowDossier(false);
+                setVideoTarget({
+                  bvid: bvMatch?.[0] || 'BV1xV4y1N7hZ',
+                  page: pMatch ? Number(pMatch[1]) : 2,
+                });
+                setShowVideoStudio(true);
+                return;
+              }
+              const targetPaper =
+                (paperId && allPapers.find((p) => p.id === paperId)) ||
+                allPapers.find((p) => sourceLabel.includes(String(p.year)));
+              if (targetPaper) {
+                setShowDossier(false);
+                setActiveSession({
+                  paperId: targetPaper.id,
+                  sectionId: sectionId || targetPaper.sections[0]?.id,
+                  viewMode: 'intensive',
+                });
+              }
+            }}
             onBack={() => {
               setShowDossier(false);
               setDossierInitialQuery('');
@@ -916,7 +941,12 @@ export const App: React.FC = () => {
           <VideoIntensiveWorkspace
             fontSizePx={Math.round(17 * (settings.fontSizeScale || 1))}
             fontFamily={settings.readingFontFamily || 'serif'}
-            onBack={() => setShowVideoStudio(false)}
+            initialBvid={videoTarget?.bvid}
+            initialPage={videoTarget?.page}
+            onBack={() => {
+              setShowVideoStudio(false);
+              setVideoTarget(null);
+            }}
           />
         )}
         {showKbBridge && (

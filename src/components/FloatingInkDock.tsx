@@ -1,12 +1,15 @@
 import React, { useState } from 'react';
-import { Eraser, Highlighter, PenTool, Undo2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Eraser, Eye, EyeOff, Highlighter, MoveHorizontal, PenTool, Undo2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ActiveInkConfig } from './InkAnchorOverlay';
+
+type DockPos = 'bottom-left' | 'bottom-center' | 'bottom-right';
 
 interface FloatingInkDockProps {
   inkConfig: ActiveInkConfig;
   canUndo: boolean;
   onChangeInk: (updater: (prev: ActiveInkConfig) => ActiveInkConfig) => void;
   onUndo: () => void;
+  onToggleInkVisible?: () => void;
 }
 
 const PEN_PRESETS = [
@@ -20,11 +23,43 @@ export const FloatingInkDock: React.FC<FloatingInkDockProps> = ({
   canUndo,
   onChangeInk,
   onUndo,
+  onToggleInkVisible,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [dockPos, setDockPos] = useState<DockPos>(() => {
+    try {
+      const saved = localStorage.getItem('engprep_ink_dock_pos');
+      if (saved === 'bottom-left' || saved === 'bottom-center' || saved === 'bottom-right') return saved;
+    } catch {
+      // ignore
+    }
+    return 'bottom-left';
+  });
+
+  const cycleDockPos = () => {
+    const order: DockPos[] = ['bottom-left', 'bottom-center', 'bottom-right'];
+    const next = order[(order.indexOf(dockPos) + 1) % order.length];
+    setDockPos(next);
+    try {
+      localStorage.setItem('engprep_ink_dock_pos', next);
+    } catch {
+      // ignore
+    }
+  };
+
+  const posClass =
+    dockPos === 'bottom-right'
+      ? 'bottom-4 right-4'
+      : dockPos === 'bottom-center'
+      ? 'bottom-4 left-1/2 -translate-x-1/2'
+      : 'bottom-4 left-4';
+
+  const inkVisible = inkConfig.showExamLayer || inkConfig.showReviewLayer;
 
   return (
-    <div className="fixed bottom-4 left-4 z-30 flex items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 p-1 shadow-lg backdrop-blur-xs">
+    <div
+      className={`fixed ${posClass} z-30 flex items-center gap-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 p-1 shadow-lg backdrop-blur-xs transition-all`}
+    >
       {!collapsed && (
         <>
           {PEN_PRESETS.map((p) => {
@@ -103,6 +138,38 @@ export const FloatingInkDock: React.FC<FloatingInkDockProps> = ({
               <Undo2 className="h-3.5 w-3.5" />
             </button>
           )}
+
+          <button
+            type="button"
+            title={inkVisible ? '一键隐藏全部笔迹（重做对比）' : '显示全部笔迹'}
+            onClick={() => {
+              if (onToggleInkVisible) {
+                onToggleInkVisible();
+              } else {
+                onChangeInk((c) => ({
+                  ...c,
+                  showExamLayer: !inkVisible,
+                  showReviewLayer: !inkVisible,
+                }));
+              }
+            }}
+            className={`flex h-7 w-7 items-center justify-center rounded-xl transition-colors ${
+              inkVisible
+                ? 'text-[var(--text-secondary)] hover:bg-[var(--bg-card)]'
+                : 'bg-amber-500/20 text-amber-700 ring-1 ring-amber-500/50 dark:text-amber-300'
+            }`}
+          >
+            {inkVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            title="切换工具栏停靠位置（左/中/右，适配左撇子与单手）"
+            onClick={cycleDockPos}
+            className="flex h-7 w-7 items-center justify-center rounded-xl text-[var(--text-secondary)] hover:bg-[var(--bg-card)]"
+          >
+            <MoveHorizontal className="h-3.5 w-3.5" />
+          </button>
         </>
       )}
 

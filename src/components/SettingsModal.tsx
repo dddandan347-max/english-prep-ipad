@@ -32,6 +32,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
   const [restoreMode, setRestoreMode] = useState<'merge' | 'overwrite'>('merge');
   const [storageQuota, setStorageQuota] = useState<{ usageMb: number; quotaMb: number } | null>(null);
   const [cacheStats, setCacheStats] = useState<{ count: number; totalBytes: number } | null>(null);
+  const [cacheBuckets, setCacheBuckets] = useState<Record<
+    string,
+    { label: string; count: number; totalBytes: number }
+  > | null>(null);
   const [autoSync, setAutoSync] = useState<SyncStatus | null>(() => readSyncStatus());
   const [offlinePack, setOfflinePack] = useState<{ files: number; version: string } | null>(null);
   const [checkingOffline, setCheckingOffline] = useState(false);
@@ -73,6 +77,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d && typeof d.count === 'number') setCacheStats(d);
+      })
+      .catch(() => {});
+    void fetch('./api/cache/stats')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok && d.buckets) setCacheBuckets(d.buckets);
       })
       .catch(() => {});
     if (navigator.storage?.estimate) {
@@ -1056,6 +1066,52 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
                 清理音频缓存
               </button>
             </div>
+
+            {cacheBuckets && (
+              <div className="space-y-2 border-t border-[var(--border-subtle)] pt-3 text-xs">
+                <div className="font-semibold">🗂️ 本地服务端各模块磁盘缓存管理</div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {Object.entries(cacheBuckets).map(([key, info]) => {
+                    const mb = (info.totalBytes / 1024 / 1024).toFixed(1);
+                    return (
+                      <div
+                        key={key}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate font-semibold">{info.label}</div>
+                          <div className="text-[11px] text-[var(--text-secondary)]">
+                            {info.count} 个文件 · {mb} MB
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={info.count === 0}
+                          onClick={() => {
+                            void fetch('./api/cache/clear', {
+                              method: 'POST',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ bucket: key }),
+                            })
+                              .then((r) => r.json())
+                              .then(() => {
+                                setCacheBuckets((prev) =>
+                                  prev ? { ...prev, [key]: { ...info, count: 0, totalBytes: 0 } } : prev
+                                );
+                                setStatusMsg(`🧹 已清理「${info.label}」`);
+                              })
+                              .catch(() => {});
+                          }}
+                          className="shrink-0 rounded-lg border border-rose-500/30 px-2.5 py-1 text-[11px] font-semibold text-rose-600 hover:bg-rose-500/10 disabled:opacity-40"
+                        >
+                          清理
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </section>
 
           {statusMsg && (

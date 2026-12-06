@@ -37,6 +37,27 @@ const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: numbe
 const videoExtractJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; rawText: string; segments: Array<{ startSec: number; endSec: number; text: string }> }>>();
 const videoDownloadJobs = new Map<string, Promise<string>>();
 const videoDownloadErrors = new Map<string, string>();
+const videoBatchJobs = new Map<
+  string,
+  { running: boolean; total: number; cachedCount: number; currentPage: number | null; error: string | null }
+>();
+
+async function dirStats(dirPath: string): Promise<{ count: number; totalBytes: number }> {
+  try {
+    const entries = await fsp.readdir(dirPath, { withFileTypes: true });
+    let count = 0;
+    let totalBytes = 0;
+    for (const ent of entries) {
+      if (!ent.isFile()) continue;
+      const st = await fsp.stat(path.join(dirPath, ent.name));
+      count++;
+      totalBytes += st.size;
+    }
+    return { count, totalBytes };
+  } catch {
+    return { count: 0, totalBytes: 0 };
+  }
+}
 
 function startVideoMp4Download(cleanBv: string, pNum: number): Promise<string> {
   const mp4Dir = path.resolve(process.cwd(), '.cache/video-mp4');
@@ -1121,6 +1142,172 @@ function attachMediaMiddlewares(
         return;
       }
       fs.createReadStream(mp4Out).pipe(res);
+      return;
+    }
+
+    if (parsed.pathname === '/api/video/transcript' && req.method === 'GET') {
+      const cleanBv = String(parsed.searchParams.get('bvid') || '').match(/BV[0-9A-Za-z]+/)?.[0];
+      const pNum = Math.max(1, Number(parsed.searchParams.get('page')) || 1);
+      if (!cleanBv) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+        return;
+      }
+      const outJson = path.resolve(process.cwd(), '.cache/video-transcripts', `${cleanBv}_p${pNum}.json`);
+      if (!fs.existsSync(outJson)) {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, segments: [] }));
+        return;
+      }
+      void fsp.readFile(outJson, 'utf8').then((raw) => {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(raw);
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/video/batch-status' && req.method === 'GET') {
+      const cleanBv = String(parsed.searchParams.get('bvid') || '').match(/BV[0-9A-Za-z]+/)?.[0];
+      const total = Math.max(1, Number(parsed.searchParams.get('total')) || 1);
+      if (!cleanBv) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+        return;
+      }
+      const mp4Dir = path.resolve(process.cwd(), '.cache/video-mp4');
+      let cachedCount = 0;
+      for (let p = 1; p <= total; p++) {
+        if (fs.existsSync(path.join(mp4Dir, `${cleanBv}_p${p}.mp4`))) cachedCount++;
+      }
+      const st = videoBatchJobs.get(cleanBv);
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.end(
+        JSON.stringify({
+          ok: true,
+          running: Boolean(st?.running),
+          total,
+          cachedCount,
+          currentPage: st?.currentPage ?? null,
+          error: st?.error ?? null,
+        })
+      );
+      return;
+    }
+
+    if (parsed.pathname === '/api/video/batch-cache' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024)
+        .then((body) => {
+          const { bvid, pages } = JSON.parse(body) as { bvid?: string; pages?: number[] };
+          const cleanBv = String(bvid || '').match(/BV[0-9A-Za-z]+/)?.[0];
+          const pageList = Array.isArray(pages) && pages.length > 0 ? pages.map((n) => Math.max(1, Number(n) || 1)) : [1];
+          if (!cleanBv) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '无效的 BV 号' }));
+            return;
+          }
+          const cur = videoBatchJobs.get(cleanBv);
+          if (!cur?.running) {
+            const state = {
+              running: true,
+              total: pageList.length,
+              cachedCount: 0,
+              currentPage: null as number | null,
+              error: null as string | null,
+            };
+            videoBatchJobs.set(cleanBv, state);
+            void (async () => {
+              const mp4Dir = path.resolve(process.cwd(), '.cache/video-mp4');
+              for (const p of pageList) {
+                state.currentPage = p;
+                const target = path.join(mp4Dir, `${cleanBv}_p${p}.mp4`);
+                if (!fs.existsSync(target)) {
+                  try {
+                    await startVideoMp4Download(cleanBv, p);
+                  } catch (err) {
+                    state.error = err instanceof Error ? err.message : `P${p} 下载失败`;
+                  }
+                }
+                if (fs.existsSync(target)) state.cachedCount++;
+              }
+              state.running = false;
+              state.currentPage = null;
+            })();
+          }
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, started: true }));
+        })
+        .catch((err) => {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '请求失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/cache/stats' && req.method === 'GET') {
+      const root = process.cwd();
+      void Promise.all([
+        dirStats(path.resolve(root, '.cache/video-mp4')),
+        dirStats(path.resolve(root, '.cache/video-audio')),
+        dirStats(path.resolve(root, '.cache/video-transcripts')),
+        dirStats(path.resolve(root, '.cache/cet6-audio')),
+        dirStats(path.resolve(root, '.backups/archives')),
+      ]).then(([videoMp4, videoAudio, videoTranscripts, cet6Audio, backups]) => {
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(
+          JSON.stringify({
+            ok: true,
+            buckets: {
+              videoMp4: { label: '1080P 高清视频缓存', ...videoMp4 },
+              videoAudio: { label: '视频提取音频缓存', ...videoAudio },
+              videoTranscripts: { label: 'Whisper 转录时间轴缓存', ...videoTranscripts },
+              cet6Audio: { label: '六级听力音频缓存', ...cet6Audio },
+              backups: { label: '自动备份历史归档', ...backups },
+            },
+          })
+        );
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/cache/clear' && req.method === 'POST') {
+      void readRequestBody(req, 16 * 1024)
+        .then(async (body) => {
+          const { bucket } = JSON.parse(body) as { bucket?: string };
+          const root = process.cwd();
+          const map: Record<string, string> = {
+            videoMp4: path.resolve(root, '.cache/video-mp4'),
+            videoAudio: path.resolve(root, '.cache/video-audio'),
+            videoTranscripts: path.resolve(root, '.cache/video-transcripts'),
+            cet6Audio: path.resolve(root, '.cache/cet6-audio'),
+            backups: path.resolve(root, '.backups/archives'),
+          };
+          const target = bucket ? map[bucket] : undefined;
+          if (!target) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '未知缓存目录' }));
+            return;
+          }
+          await fsp.rm(target, { recursive: true, force: true });
+          await fsp.mkdir(target, { recursive: true });
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, cleared: bucket }));
+        })
+        .catch((err) => {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '清理失败' }));
+        });
       return;
     }
 

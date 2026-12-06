@@ -231,6 +231,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
 
   const isReviewMode = currentAttempt?.status === 'submitted';
   const currentRound = currentAttempt?.round || 1;
+  const [showQuestionFloat, setShowQuestionFloat] = useState(false);
 
   // Apple Pencil Ink Configuration synced with settings
   const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
@@ -1521,6 +1522,21 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                     {highlightSignals ? '开' : '关'}
                   </span>
                 </button>
+                {currentSection && currentSection.questions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuestionFloat((v) => !v);
+                      setShowInkMenu(false);
+                    }}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 hover:bg-[var(--bg-card)]"
+                  >
+                    <span>📌 题目对照浮窗</span>
+                    <span className={showQuestionFloat ? 'font-bold text-indigo-600' : 'text-[var(--text-secondary)]'}>
+                      {showQuestionFloat ? '开' : '关'}
+                    </span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() =>
@@ -3188,6 +3204,41 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               <div className="flex justify-center [&>svg]:h-auto [&>svg]:w-full [&>svg]:max-w-[640px]" dangerouslySetInnerHTML={{ __html: currentSection.imageSvg || '' }} />
             )}
             <p className="text-xs leading-relaxed text-[var(--text-secondary)]">{currentSection.imageDesc}</p>
+          </div>
+        </div>
+      )}
+
+      {/* Floating Question Reference Card (for side-by-side comparison with paper/images) */}
+      {showQuestionFloat && currentSection && currentSection.questions.length > 0 && (
+        <div className="fixed bottom-16 right-4 z-30 flex max-h-[55vh] w-80 max-w-[90vw] flex-col overflow-hidden rounded-2xl border border-indigo-500/35 bg-[var(--bg-panel)]/96 shadow-2xl backdrop-blur-xs">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-indigo-600/10 px-3 py-2 text-xs font-bold">
+            <span>📌 本节题目速览 ({currentSection.questions.length} 题)</span>
+            <button
+              type="button"
+              onClick={() => setShowQuestionFloat(false)}
+              className="rounded p-0.5 hover:bg-stone-500/15"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="ipad-scroll flex-1 space-y-2.5 p-3 text-xs">
+            {currentSection.questions.map((q) => (
+              <div key={q.id} className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2">
+                <div className="font-semibold leading-snug">
+                  <span className="mr-1 font-mono text-indigo-600 dark:text-indigo-300">Q{q.number}.</span>
+                  {q.stem}
+                </div>
+                {q.options && q.options.length > 0 && (
+                  <div className="mt-1 space-y-0.5 text-[11px] text-[var(--text-secondary)]">
+                    {q.options.map((opt) => (
+                      <div key={opt.key} className="leading-snug">
+                        <span className="font-mono font-bold">{opt.key}.</span> {opt.text}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       )}
