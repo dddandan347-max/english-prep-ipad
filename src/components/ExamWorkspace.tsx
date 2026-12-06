@@ -86,6 +86,9 @@ const IntensiveListeningView = lazy(() =>
 const ReviewNotesPane = lazy(() =>
   import('./ReviewNotesPane').then((m) => ({ default: m.ReviewNotesPane }))
 );
+const WritingNotesModal = lazy(() =>
+  import('./WritingNotesModal').then((m) => ({ default: m.WritingNotesModal }))
+);
 import { captureAndRecognizeHandwriting, enhanceHandwritingImage } from '@/services/ocrService';
 import {
   gradeSubjectiveQuestion,
@@ -179,6 +182,7 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
   const [draftAttempt, setDraftAttempt] = useState<ExamAttempt>(() =>
     makeFreshDraft(paper.id, initialSectionId)
   );
+  const [showWritingNotes, setShowWritingNotes] = useState(false);
   const draftAttemptRef = useRef<ExamAttempt>(draftAttempt);
   draftAttemptRef.current = draftAttempt;
 
@@ -1636,12 +1640,14 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             )}
 
             {/* Cartoon / Picture Prompt Box for Kaoyan Writing Part B */}
-            {currentSection.imageDesc && (
+            {(currentSection.imageDesc || currentSection.imageUrl || currentSection.imageSvg) && (
               <div className="rounded-2xl border-2 border-dashed border-amber-500/40 bg-amber-500/[0.06] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
                     {paper.category === 'cet6'
                       ? '📊 六级图表作文（Writing）数据图示：'
+                      : paper.category === 'kaoyan2'
+                      ? '📊 考研英二图表作文（Part B）数据图示：'
                       : '🖼️ 考研英一图画/图表作文（Part B）原题图示：'}
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -1654,6 +1660,13 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                         <Maximize2 className="h-3 w-3" /> 大图查看
                       </button>
                     )}
+                    <button
+                      type="button"
+                      onClick={() => setShowWritingNotes(true)}
+                      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/12 px-2 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-600/20 dark:text-indigo-300"
+                    >
+                      <span>✍️ 作文背诵笔记</span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setDraftPadOpen((v) => !v)}
@@ -1740,6 +1753,43 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                 </div>
               </div>
             )}
+
+            {/* #4 Reading Paragraph & Question Distribution Locator Bar */}
+            {!intensiveMode &&
+              (currentSection.type === 'reading_mcq' || currentSection.type === 'reading_match') &&
+              currentSection.paragraphs.length > 1 && (
+                <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/75 px-3 py-1.5 text-[11px]">
+                  <span className="font-bold text-[var(--text-secondary)]">📍 段落定位标尺：</span>
+                  {currentSection.paragraphs.map((_, pIdx) => {
+                    const hitQs = (isReviewMode || currentAttempt.mode === 'practice')
+                      ? currentSection.questions.filter((q) => q.evidenceParaIndex === pIdx)
+                      : [];
+                    const hasHit = hitQs.length > 0;
+                    const isFocused = highlightedParaIdx === pIdx;
+                    return (
+                      <button
+                        key={pIdx}
+                        type="button"
+                        onClick={() => jumpToEvidenceParagraph(pIdx)}
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-mono font-semibold transition-colors ${
+                          isFocused
+                            ? 'bg-amber-500 text-white shadow-2xs'
+                            : hasHit
+                            ? 'bg-indigo-500/15 text-indigo-700 ring-1 ring-indigo-500/35 hover:bg-indigo-500/25 dark:text-indigo-200'
+                            : 'bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:bg-stone-500/15'
+                        }`}
+                      >
+                        <span>P{pIdx + 1}</span>
+                        {hasHit && (
+                          <span className="text-[10px] font-bold">
+                            ({hitQs.map((q) => `Q${q.number}`).join('/')})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
             {/* Unified Full-Sheet Passage + Pure-Handwriting Margin Pad (drawable between & across paragraphs!) */}
             {intensiveMode && currentSection.type === 'listening' ? (
@@ -3180,6 +3230,22 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
             sectionId={currentSection?.id}
             category={paper.category}
             onClose={() => setXraySentence(null)}
+          />
+        )}
+
+        {/* Standalone Writing Recitation Notes Modal */}
+        {showWritingNotes && (
+          <WritingNotesModal
+            initialCategory={
+              paper.category === 'kaoyan1'
+                ? 'kaoyan1_essay'
+                : paper.category === 'kaoyan2'
+                ? 'kaoyan2_chart'
+                : paper.category === 'cet6'
+                ? 'cet6_essay'
+                : 'all'
+            }
+            onClose={() => setShowWritingNotes(false)}
           />
         )}
       </Suspense>

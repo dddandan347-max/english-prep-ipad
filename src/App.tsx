@@ -52,6 +52,9 @@ const WordDossierPage = lazy(() =>
 const StudyNotesModal = lazy(() =>
   import('./components/StudyNotesModal').then((m) => ({ default: m.StudyNotesModal }))
 );
+const WritingNotesModal = lazy(() =>
+  import('./components/WritingNotesModal').then((m) => ({ default: m.WritingNotesModal }))
+);
 const KbBridgeModal = lazy(() =>
   import('./components/KbBridgeModal').then((m) => ({ default: m.KbBridgeModal }))
 );
@@ -111,6 +114,7 @@ export const App: React.FC = () => {
   const [showDossier, setShowDossier] = useState(false);
   const [dossierInitialQuery, setDossierInitialQuery] = useState('');
   const [showStudyNotes, setShowStudyNotes] = useState(false);
+  const [showWritingNotes, setShowWritingNotes] = useState(false);
   const [showKbBridge, setShowKbBridge] = useState(false);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
@@ -505,6 +509,15 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
+                onClick={() => setShowWritingNotes(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+              >
+                <span className="text-sm leading-none">✍️</span>
+                <span>作文背诵</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowKbBridge(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 active:scale-95 dark:text-emerald-300"
               >
@@ -880,6 +893,9 @@ export const App: React.FC = () => {
         )}
         {showStudyNotes && (
           <StudyNotesModal onClose={() => setShowStudyNotes(false)} />
+        )}
+        {showWritingNotes && (
+          <WritingNotesModal onClose={() => setShowWritingNotes(false)} />
         )}
         {showKbBridge && (
           <KbBridgeModal onClose={() => setShowKbBridge(false)} />

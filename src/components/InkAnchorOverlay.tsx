@@ -716,9 +716,25 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         const last = pts[pts.length - 1];
         const dxPx = Math.abs(last.x - first.x) * boxSize.w;
         const maxDyPx = Math.max(...pts.map((p) => Math.abs(p.y - first.y) * boxSize.h));
-        if (dxPx > 32 && maxDyPx < 18) {
+        if (dxPx > 28 && maxDyPx < 22) {
           isStraightLine = true;
-          const avgY = (first.y + last.y) / 2;
+          let avgY = (first.y + last.y) / 2;
+          // #16 智能文字行吸附垫底：探测笔划中点下方的文字行中心，自动对齐英文行高
+          if (el && typeof document.caretRangeFromPoint === 'function') {
+            const rect = el.getBoundingClientRect();
+            const midClientX = rect.left + ((first.x + last.x) / 2) * rect.width;
+            const midClientY = rect.top + avgY * rect.height;
+            const caretRange = document.caretRangeFromPoint(midClientX, midClientY);
+            if (caretRange && el.contains(caretRange.startContainer)) {
+              const lineRect = caretRange.getBoundingClientRect();
+              if (lineRect.height >= 10 && lineRect.height <= 42) {
+                const lineCenterY = (lineRect.top + lineRect.bottom) / 2;
+                if (Math.abs(lineCenterY - midClientY) < 16) {
+                  avgY = Math.max(0, Math.min(1, (lineCenterY - rect.top) / rect.height));
+                }
+              }
+            }
+          }
           finalPoints = [
             { x: first.x, y: avgY, pressure: 0.5 },
             { x: last.x, y: avgY, pressure: 0.5 },
