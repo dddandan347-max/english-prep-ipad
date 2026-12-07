@@ -551,6 +551,22 @@ export const App: React.FC = () => {
         },
       },
       {
+        id: 'open-anki',
+        title: '> 打开 Anki 制卡篮',
+        subtitle: '查看与导出待复习英语卡片',
+        icon: '🗂️',
+        keywords: ['anki', '制卡', '导出', '英语'],
+        run: () => setShowAnkiDrawer(true),
+      },
+      {
+        id: 'open-dossier',
+        title: '> 打开生词词档',
+        subtitle: '查看英语生词本与原句反查',
+        icon: '📚',
+        keywords: ['词档', '生词', '单词', 'english', 'dossier'],
+        run: () => setShowDossier(true),
+      },
+      {
         id: 'bi-sync',
         title: '> 立即双向同步（PC ↔ iPad）',
         subtitle: '拉取合并电脑端快照并推送本机最新记录',
@@ -736,84 +752,11 @@ export const App: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => setShowDossier(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
-                <span>词档</span>
-                {(wordDossierCount || 0) > 0 && (
-                  <span className="rounded-full bg-indigo-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                    {wordDossierCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowAnkiDrawer(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <Layers className="h-3.5 w-3.5 text-blue-600" />
-                <span>Anki</span>
-                {(unexportedAnkiCount || 0) > 0 && (
-                  <span className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
-                    {unexportedAnkiCount}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowStudyNotes(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
-                <span>攻略笔记</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowWritingNotes(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <span className="text-sm leading-none">✍️</span>
-                <span>作文背诵</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowVideoStudio(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <span className="text-sm leading-none">📺</span>
-                <span>外刊视频</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setShowKbBridge(true)}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 active:scale-95 dark:text-emerald-300"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>知识库</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowAnalytics(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <BarChart3 className="h-3.5 w-3.5 text-emerald-600" />
-                <span>学情</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setShowImport(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-3 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
-              >
-                <FilePlus2 className="h-3.5 w-3.5 text-indigo-600" />
-                <span>导题</span>
               </button>
 
               <ThemeSwitcherButton
@@ -939,6 +882,87 @@ export const App: React.FC = () => {
               </button>
             </div>
           </div>
+
+          {!activeCustomChannel && activeSubject === 'english' && (
+            <div
+              data-testid="english-tools-bar"
+              className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/75 px-5 py-2"
+            >
+              <span className="mr-1 text-[11px] font-bold text-[var(--text-secondary)]">英语专项工具：</span>
+              <button
+                type="button"
+                onClick={() => setShowDossier(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-indigo-500 active:scale-95"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
+                <span>词档</span>
+                {(wordDossierCount || 0) > 0 && (
+                  <span className="rounded-full bg-indigo-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {wordDossierCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAnkiDrawer(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-blue-500 active:scale-95"
+              >
+                <Layers className="h-3.5 w-3.5 text-blue-600" />
+                <span>Anki</span>
+                {(unexportedAnkiCount || 0) > 0 && (
+                  <span className="rounded-full bg-blue-600 px-1.5 py-0.2 text-[10px] font-bold text-white">
+                    {unexportedAnkiCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowStudyNotes(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-indigo-500 active:scale-95"
+              >
+                <BookMarked className="h-3.5 w-3.5 text-indigo-600" />
+                <span>攻略笔记</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowWritingNotes(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-amber-500 active:scale-95"
+              >
+                <span className="text-sm leading-none">✍️</span>
+                <span>作文背诵</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowVideoStudio(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-emerald-500 active:scale-95"
+              >
+                <span className="text-sm leading-none">📺</span>
+                <span>外刊视频</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowAnalytics(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-emerald-500 active:scale-95"
+              >
+                <BarChart3 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>学情</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowImport(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-xs font-semibold hover:border-indigo-500 active:scale-95"
+              >
+                <FilePlus2 className="h-3.5 w-3.5 text-indigo-600" />
+                <span>导题</span>
+              </button>
+            </div>
+          )}
 
           {activeCustomChannel ? (
             <ErrorBoundary>
