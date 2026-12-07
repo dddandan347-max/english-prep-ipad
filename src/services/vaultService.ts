@@ -1,4 +1,55 @@
 import type { FsrsRating } from './fsrsScheduler';
+import {
+  buildOfflineNotesTree,
+  computeOfflineVaultStats,
+  getOfflineNoteBacklinks,
+  hasOfflineVaultMirror,
+  isForceVaultOfflineMode,
+  queryOfflineVaultQuestions,
+  readOfflineVaultNote,
+  recordOfflineNoteSave,
+  recordOfflineQuestionRate,
+  searchOfflineVault,
+  upsertOfflineVaultNotePassive,
+} from './vaultOfflineStore';
+import { db } from '../db/database';
+
+let pcOfflineUntil = 0;
+
+export function resetVaultPcOfflineHint(): void {
+  pcOfflineUntil = 0;
+}
+
+async function fetchPcFast(
+  input: string,
+  init?: RequestInit,
+  timeoutMs = 2400
+): Promise<Response> {
+  if (isForceVaultOfflineMode()) {
+    throw new Error('FORCE_OFFLINE_MODE');
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('OFFLINE_NAVIGATOR');
+  }
+  if (Date.now() < pcOfflineUntil) {
+    throw new Error('PC_OFFLINE_FASTPATH');
+  }
+  const ac = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timer = ac ? window.setTimeout(() => ac.abort(), timeoutMs) : null;
+  try {
+    const res = await fetch(input, ac ? { ...init, signal: ac.signal } : init);
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      pcOfflineUntil = Date.now() + 12000;
+      throw new Error(`HTTP_${res.status}`);
+    }
+    return res;
+  } catch (err) {
+    pcOfflineUntil = Date.now() + 12000;
+    throw err;
+  } finally {
+    if (timer !== null) window.clearTimeout(timer);
+  }
+}
 
 export type VaultSubject = 'math' | 'control' | 'english' | 'other';
 
@@ -92,11 +143,18 @@ export async function fetchVaultTree(
 ): Promise<VaultTreeNode[]> {
   const qs = new URLSearchParams({ subject });
   if (pathPrefix && pathPrefix.trim()) qs.set('pathPrefix', pathPrefix.trim());
-  const res = await fetch(`./api/vault/tree?${qs.toString()}`);
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as { ok: boolean; tree?: VaultTreeNode[]; error?: string };
-  if (!data.ok) throw new Error(data.error || '目录树加载失败');
-  return data.tree || [];
+  try {
+    const res = await fetchPcFast(`./api/vault/tree?${qs.toString()}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { ok: boolean; tree?: VaultTreeNode[]; error?: string };
+    if (!data.ok) throw new Error(data.error || '目录树加载失败');
+    return data.tree || [];
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      return buildOfflineNotesTree(subject, pathPrefix);
+    }
+    throw err;
+  }
 }
 
 export async function fetchVaultNote(params: {
@@ -106,22 +164,36 @@ export async function fetchVaultNote(params: {
   const qs = new URLSearchParams();
   if (params.path) qs.set('path', params.path);
   if (params.link) qs.set('link', params.link);
-  const res = await fetch(`./api/vault/note?${qs.toString()}`);
-  const data = (await res.json()) as VaultNoteResponse;
-  if (!res.ok || !data.ok) {
-    throw new Error(data.error || `HTTP ${res.status}`);
+  try {
+    const res = await fetchPcFast(`./api/vault/note?${qs.toString()}`);
+    const data = (await res.json()) as VaultNoteResponse;
+    if (!res.ok || !data.ok) {
+      if (res.status >= 500) throw new Error(data.error || `HTTP ${res.status}`);
+      return data;
+    }
+    void upsertOfflineVaultNotePassive(data);
+    return data;
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      const offline = await readOfflineVaultNote(params);
+      if (offline.ok) return offline;
+    }
+    throw err;
   }
-  return data;
 }
 
 export async function saveVaultNote(notePath: string, rawContent: string): Promise<void> {
-  const res = await fetch('./api/vault/note', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ path: notePath, content: rawContent }),
-  });
-  const data = (await res.json()) as { ok?: boolean; error?: string };
-  if (!res.ok || !data.ok) throw new Error(data.error || '保存失败');
+  try {
+    const res = await fetchPcFast('./api/vault/note', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: notePath, content: rawContent }),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) throw new Error(data.error || '保存失败');
+  } catch {
+    await recordOfflineNoteSave(notePath, rawContent);
+  }
 }
 
 export async function searchVault(
@@ -130,12 +202,19 @@ export async function searchVault(
   limit = 40
 ): Promise<VaultSearchHit[]> {
   if (!q.trim()) return [];
-  const res = await fetch(
-    `./api/vault/search?q=${encodeURIComponent(q.trim())}&subject=${encodeURIComponent(subject)}&limit=${limit}`
-  );
-  if (!res.ok) return [];
-  const data = (await res.json()) as { ok?: boolean; hits?: VaultSearchHit[] };
-  return data.hits || [];
+  try {
+    const res = await fetchPcFast(
+      `./api/vault/search?q=${encodeURIComponent(q.trim())}&subject=${encodeURIComponent(subject)}&limit=${limit}`
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { ok?: boolean; hits?: VaultSearchHit[] };
+    return data.hits || [];
+  } catch {
+    if (await hasOfflineVaultMirror()) {
+      return searchOfflineVault(q, subject, limit);
+    }
+    return [];
+  }
 }
 
 export async function fetchVaultQuestions(params: {
@@ -163,29 +242,61 @@ export async function fetchVaultQuestions(params: {
   if (params.excludeRel) qs.set('excludeRel', params.excludeRel);
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
-  const res = await fetch(`./api/vault/questions?${qs.toString()}`);
-  const data = (await res.json()) as VaultQuestionsResponse;
-  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  try {
+    const res = await fetchPcFast(`./api/vault/questions?${qs.toString()}`);
+    const data = (await res.json()) as VaultQuestionsResponse;
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      return queryOfflineVaultQuestions(params);
+    }
+    throw err;
+  }
 }
 
 export async function rateVaultQuestion(
   rel: string,
   rating: FsrsRating,
   errorTags?: string[]
-): Promise<{ ok: boolean; updatedFields?: Record<string, string | number> }> {
-  const res = await fetch('./api/vault/questions/rate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rel, rating, errorTags }),
-  });
-  const data = (await res.json()) as {
-    ok?: boolean;
-    updatedFields?: Record<string, string | number>;
-    error?: string;
-  };
-  if (!res.ok || !data.ok) throw new Error(data.error || '评分写入失败');
-  return { ok: true, updatedFields: data.updatedFields };
+): Promise<{ ok: boolean; offlineQueued?: boolean; updatedFields?: Record<string, string | number> }> {
+  try {
+    const res = await fetchPcFast('./api/vault/questions/rate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rel, rating, errorTags }),
+    });
+    const data = (await res.json()) as {
+      ok?: boolean;
+      updatedFields?: Record<string, string | number>;
+      error?: string;
+    };
+    if (!res.ok || !data.ok) throw new Error(data.error || '评分写入失败');
+    if (data.updatedFields) {
+      const existing = await db.vaultQuestions.get(rel).catch(() => undefined);
+      if (existing) {
+        const upd = data.updatedFields;
+        await db.vaultQuestions
+          .put({
+            ...existing,
+            lastRating: String(upd['上次评分'] || rating),
+            lastReview: String(upd['上次复习'] || existing.lastReview),
+            nextReview: String(upd['下次复习'] ?? ''),
+            intervalDays: Number(upd['间隔天'] ?? existing.intervalDays),
+            proficiency: Number(upd['熟练度'] ?? existing.proficiency),
+            reps: Number(upd['复习次数'] ?? existing.reps + 1),
+            errors: Number(upd['错误次数'] ?? existing.errors),
+            ease: Number(upd['ease'] ?? existing.ease),
+            errorTags: Array.isArray(errorTags) ? errorTags : existing.errorTags,
+          })
+          .catch(() => {});
+      }
+    }
+    return { ok: true, updatedFields: data.updatedFields };
+  } catch {
+    const offline = await recordOfflineQuestionRate(rel, rating, errorTags);
+    return { ok: true, offlineQueued: true, updatedFields: offline.updatedFields };
+  }
 }
 
 export async function rescanVaultIndex(): Promise<{
@@ -410,10 +521,17 @@ export interface VaultSubjectStatsResponse {
 export async function fetchVaultStats(
   subject: 'math' | 'control' | 'all'
 ): Promise<VaultSubjectStatsResponse> {
-  const res = await fetch(`./api/vault/stats?subject=${encodeURIComponent(subject)}`);
-  const data = (await res.json()) as VaultSubjectStatsResponse;
-  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+  try {
+    const res = await fetchPcFast(`./api/vault/stats?subject=${encodeURIComponent(subject)}`);
+    const data = (await res.json()) as VaultSubjectStatsResponse;
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      return computeOfflineVaultStats(subject);
+    }
+    throw err;
+  }
 }
 
 export interface NoteBacklinksResponse {
@@ -435,10 +553,17 @@ export interface NoteBacklinksResponse {
 }
 
 export async function fetchNoteBacklinks(notePath: string): Promise<NoteBacklinksResponse> {
-  const res = await fetch(`./api/vault/backlinks?path=${encodeURIComponent(notePath)}`);
-  const data = (await res.json()) as NoteBacklinksResponse;
-  if (!res.ok || !data.ok) throw new Error('反向链接加载失败');
-  return data;
+  try {
+    const res = await fetchPcFast(`./api/vault/backlinks?path=${encodeURIComponent(notePath)}`);
+    const data = (await res.json()) as NoteBacklinksResponse;
+    if (!res.ok || !data.ok) throw new Error('反向链接加载失败');
+    return data;
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      return getOfflineNoteBacklinks(notePath);
+    }
+    throw err;
+  }
 }
 
 export function streamQuestionAiDiagnose(

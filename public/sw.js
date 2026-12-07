@@ -140,9 +140,41 @@ self.addEventListener('fetch', (event) => {
   // 跨域（DeepSeek、Anki 回跳等）一律不插手
   if (url.origin !== self.location.origin) return;
 
-  // #44 Vault 章节离线题包（题目图片 / 关联笔记 / 章节列表）：网络优先，断网时自动回落离线包
+  // #44 & 全库离线：题图/配图走「缓存优先（1ms 秒开，断网零等待）-> 网络补齐」，
+  // 笔记与题单路由走「网络优先（2.5s 超时）-> 离线缓存兜底」（另配 IndexedDB 全库镜像双重兜底）
+  if (url.pathname === '/api/vault/asset') {
+    event.respondWith(
+      (async () => {
+        let vaultCache = null;
+        try {
+          vaultCache = await caches.open(VAULT_OFFLINE_CACHE);
+          const cached = await vaultCache.match(request);
+          if (cached) return cached;
+        } catch {
+          /* ignore */
+        }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 4000) : null;
+        try {
+          const networkRes = await fetch(
+            request,
+            controller ? { signal: controller.signal } : undefined
+          );
+          if (networkRes && networkRes.ok && vaultCache) {
+            vaultCache.put(request, networkRes.clone()).catch(() => {});
+          }
+          return networkRes;
+        } catch {
+          return new Response('Offline Vault Asset Not Cached', { status: 504 });
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+        }
+      })()
+    );
+    return;
+  }
+
   if (
-    url.pathname === '/api/vault/asset' ||
     url.pathname === '/api/vault/note' ||
     url.pathname === '/api/vault/questions'
   ) {
@@ -154,16 +186,17 @@ self.addEventListener('fetch', (event) => {
         } catch {
           /* ignore */
         }
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 2500) : null;
         try {
-          const networkRes = await fetch(request);
+          const networkRes = await fetch(
+            request,
+            controller ? { signal: controller.signal } : undefined
+          );
           if (networkRes && networkRes.ok && vaultCache) {
-            if (url.pathname === '/api/vault/asset') {
+            const alreadyCached = await vaultCache.match(request);
+            if (alreadyCached) {
               vaultCache.put(request, networkRes.clone()).catch(() => {});
-            } else {
-              const alreadyCached = await vaultCache.match(request);
-              if (alreadyCached) {
-                vaultCache.put(request, networkRes.clone()).catch(() => {});
-              }
             }
           }
           return networkRes;
@@ -176,6 +209,8 @@ self.addEventListener('fetch', (event) => {
             status: 504,
             headers: { 'Content-Type': 'application/json; charset=utf-8' },
           });
+        } finally {
+          if (timer !== null) clearTimeout(timer);
         }
       })()
     );

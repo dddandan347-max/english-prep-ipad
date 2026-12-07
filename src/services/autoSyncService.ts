@@ -15,6 +15,12 @@
  */
 
 import { db, exportFullBackupJson, getAppSettings, importFullBackupJson } from '@/db/database';
+import {
+  flushPendingVaultOps,
+  getOfflineVaultMeta,
+  syncFullVaultTextBundle,
+} from './vaultOfflineStore';
+import { resetVaultPcOfflineHint } from './vaultService';
 
 export interface SyncStatus {
   at: number;
@@ -328,6 +334,15 @@ export async function syncBidirectionalNow(options: { forcePush?: boolean } = {}
     };
   }
 
+  resetVaultPcOfflineHint();
+  let flushedOps = 0;
+  try {
+    const flushRes = await flushPendingVaultOps();
+    flushedOps = flushRes.flushed;
+  } catch {
+    /* ignore */
+  }
+
   let pulled = false;
   let attemptsAddedOrMerged = 0;
   let strokesAddedOrMerged = 0;
@@ -370,7 +385,9 @@ export async function syncBidirectionalNow(options: { forcePush?: boolean } = {}
   const pushRes = await syncNow({ force: options.forcePush ?? true });
   const msg = pushRes.ok
     ? pulled
-      ? `双向同步完成（合并 ${attemptsAddedOrMerged} 做题 / ${strokesAddedOrMerged} 笔迹，已推回电脑）`
+      ? `双向同步完成（合并 ${attemptsAddedOrMerged} 做题 / ${strokesAddedOrMerged} 笔迹${flushedOps > 0 ? ` · 补传 ${flushedOps} 条离线修改` : ''}，已推回电脑）`
+      : flushedOps > 0
+      ? `已补传 ${flushedOps} 条离线题库/笔记修改并推送最新进度`
       : '已推送最新进度到电脑端'
     : pushRes.error || '同步失败';
 
@@ -414,6 +431,12 @@ export function startAutoSync(): () => void {
         try {
           const settings = await getAppSettings();
           if (settings.autoSyncEnabled !== false && (await probeServer())) {
+            resetVaultPcOfflineHint();
+            await flushPendingVaultOps().catch(() => {});
+            const offlineMeta = getOfflineVaultMeta();
+            if (offlineMeta && Date.now() - offlineMeta.syncedAt > 6 * 60 * 60 * 1000) {
+              void syncFullVaultTextBundle().catch(() => {});
+            }
             const metaRes = await fetch('./api/sync?meta=1', { cache: 'no-store' });
             if (metaRes.ok) {
               const meta = (await metaRes.json()) as {

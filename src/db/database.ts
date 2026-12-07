@@ -18,6 +18,7 @@ import type {
   GrammarNoteRecord,
 } from '@/types/vocab';
 import type { AnkiQueueItem, AppSettings } from '@/types/anki';
+import type { VaultQuestionItem, VaultSubject } from '@/services/vaultService';
 import { mergeSettingsKeepingLocalKey, redactSettingsForBackup } from '@/services/backupRedaction';
 import {
   BUILTIN_API_KEY,
@@ -30,6 +31,26 @@ export interface CachedAudioItem {
   audioUrl: string;
   base64DataUrl: string;
   cachedAt: number;
+}
+
+export interface OfflineVaultNoteRecord {
+  rel: string;
+  title: string;
+  subject: VaultSubject;
+  sp: number;
+  tags: string[];
+  frontmatter: Record<string, unknown>;
+  content: string;
+  raw: string;
+  updatedAt: number;
+}
+
+export interface VaultPendingOp {
+  seq?: number;
+  kind: 'rate' | 'save_note';
+  rel: string;
+  payload: Record<string, unknown>;
+  createdAt: number;
 }
 
 class EngPrepDatabase extends Dexie {
@@ -50,6 +71,9 @@ class EngPrepDatabase extends Dexie {
   questionTypeOverrides!: EntityTable<QuestionTypeOverride, 'questionId'>;
   questionTypeNotes!: EntityTable<QuestionTypeNote, 'typeId'>;
   grammarNotes!: EntityTable<GrammarNoteRecord, 'id'>;
+  vaultNotes!: EntityTable<OfflineVaultNoteRecord, 'rel'>;
+  vaultQuestions!: EntityTable<VaultQuestionItem, 'rel'>;
+  vaultPendingOps!: EntityTable<VaultPendingOp, 'seq'>;
 
   constructor() {
     super('EngPrepProDB_v1');
@@ -170,6 +194,29 @@ class EngPrepDatabase extends Dexie {
       questionTypeOverrides: 'questionId, type, updatedAt',
       questionTypeNotes: 'typeId, updatedAt',
       grammarNotes: 'id, isCustom, updatedAt',
+    });
+    // v8 · 全库离线镜像（全部笔记 + 全部数学/816题卡 + 离线评分/编辑待补传队列）
+    this.version(8).stores({
+      customPapers: 'id, category, year',
+      attempts: 'id, paperId, sectionId, round, status, startedAt',
+      inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+      aiWordCache: 'cacheKey, lemma, createdAt',
+      sentenceXrayCache: 'cacheKey, createdAt',
+      ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+      settings: 'id',
+      cachedAudios: 'sectionId, cachedAt',
+      intensiveCache: 'sectionId, updatedAt',
+      sentenceMastery: 'id, sectionId, status',
+      synonymCache: 'questionId, sectionId, createdAt',
+      structureCache: 'sectionId, createdAt',
+      wordNotes: 'lemma, updatedAt',
+      wordOccurrences: 'id, lemma, paperId, sectionId, createdAt',
+      questionTypeOverrides: 'questionId, type, updatedAt',
+      questionTypeNotes: 'typeId, updatedAt',
+      grammarNotes: 'id, isCustom, updatedAt',
+      vaultNotes: 'rel, subject, title',
+      vaultQuestions: 'rel, subject, book, chapter, nextReview',
+      vaultPendingOps: '++seq, kind, rel, createdAt',
     });
   }
 }

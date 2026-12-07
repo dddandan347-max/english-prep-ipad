@@ -39,6 +39,8 @@ import {
 import {
   buildNotesTree,
   computeVaultSubjectStats,
+  exportVaultOfflineBundle,
+  exportVaultOfflineManifest,
   extractH2Section,
   getNoteBacklinks,
   getVaultIndex,
@@ -46,6 +48,14 @@ import {
   resolveVaultAsset,
   upsertMarkdownSection,
 } from '../server/vaultEngine.ts';
+import {
+  buildNotesTreeFromData,
+  computeBacklinksFromData,
+  computeStatsFromData,
+  queryQuestionsFromData,
+  searchNotesFromData,
+  splitFrontmatterClient,
+} from '../src/services/vaultOfflineLogic.ts';
 import {
   formatClock,
   matchParagraphTimestamps,
@@ -992,4 +1002,54 @@ test('features 44-50 helpers: virtual window, custom hotkeys, archive diff, cust
   assert.ok(swText.includes('engprep-vault-offline-v1'));
   assert.ok(swText.includes("k === CACHE_NAME || k === VAULT_OFFLINE_CACHE"));
   assert.ok(swText.includes("url.pathname === '/api/vault/asset'"));
+});
+
+test('full-vault offline bundle, manifest & client offline query/stats/backlinks/tree parity', async () => {
+  const [bundle, manifest] = await Promise.all([
+    exportVaultOfflineBundle(),
+    exportVaultOfflineManifest(),
+  ]);
+  assert.equal(bundle.ok, true);
+  assert.ok(bundle.notes.length > 1500, `expected >1500 notes in offline bundle, got ${bundle.notes.length}`);
+  assert.ok(bundle.questions.length > 5000, `expected >5000 questions in offline bundle, got ${bundle.questions.length}`);
+
+  assert.equal(manifest.ok, true);
+  assert.ok(manifest.assets.all.length > 10000);
+  assert.ok(manifest.assets.math.length > 5000);
+  assert.ok(manifest.assets.control.length > 3000);
+  assert.ok(manifest.byBook.length >= 5);
+
+  const clientNotes = bundle.notes.map((n) => ({ ...n, updatedAt: Date.now() }));
+  const offlineMathTree = buildNotesTreeFromData(clientNotes, bundle.questions, 'math');
+  assert.ok(offlineMathTree.length > 0);
+  const offlinePrefixTree = buildNotesTreeFromData(clientNotes, bundle.questions, 'all', '816复试项目库');
+  assert.ok(offlinePrefixTree.length > 0);
+
+  const offlineMathQs = queryQuestionsFromData(bundle.questions, { subject: 'math', limit: 50 });
+  const serverMathQs = await queryVaultQuestions({ subject: 'math', limit: 50 });
+  assert.equal(offlineMathQs.total, serverMathQs.total);
+  assert.equal(offlineMathQs.counts.ai, serverMathQs.counts.ai);
+
+  const offlineStats = computeStatsFromData(clientNotes, bundle.questions, 'control');
+  const serverStats = await computeVaultSubjectStats('control');
+  assert.equal(offlineStats.summary.totalQuestions, serverStats.summary.totalQuestions);
+  assert.equal(offlineStats.summary.notesCount, serverStats.summary.notesCount);
+
+  const firstLinked = bundle.questions.find((q) => q.linkedConceptPath);
+  assert.ok(firstLinked?.linkedConceptPath);
+  const blOffline = computeBacklinksFromData(clientNotes, bundle.questions, firstLinked.linkedConceptPath);
+  assert.equal(blOffline.ok, true);
+  assert.ok(blOffline.linkedQuestions.length > 0);
+
+  const hits = searchNotesFromData(clientNotes, '拉普拉斯', 'control', 10);
+  assert.ok(hits.length > 0);
+
+  const parsed = splitFrontmatterClient('---\ntags: [test, math]\n评分: 80\n---\n\n# 标题\n正文');
+  assert.deepEqual(parsed.frontmatter.tags, ['test', 'math']);
+  assert.equal(parsed.frontmatter['评分'], 80);
+  assert.ok(parsed.content.includes('# 标题'));
+
+  const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
+  assert.ok(swText.includes('setTimeout(() => controller.abort(), 4000)'));
+  assert.ok(swText.includes('setTimeout(() => controller.abort(), 2500)'));
 });

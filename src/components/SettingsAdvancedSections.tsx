@@ -21,6 +21,7 @@ import {
   type PencilDoubleTapAction,
 } from '@/services/userPreferences';
 import { clearVaultOfflinePack, getVaultOfflinePackStats } from '@/services/vaultOfflinePack';
+import { getOfflineVaultMeta, type OfflineVaultMeta } from '@/services/vaultOfflineStore';
 
 interface ArchiveEntry {
   name: string;
@@ -50,8 +51,11 @@ export const SettingsAdvancedSections: React.FC<SettingsAdvancedSectionsProps> =
   const [hotkeys, setHotkeys] = useState<CustomHotkeyMap>(() => loadCustomHotkeys());
   const [capturingAction, setCapturingAction] = useState<HotkeyActionId | null>(null);
 
-  // #44 Vault chapter offline pack stats
+  // #44 Vault chapter offline pack stats & full-vault text mirror meta
   const [vaultOfflineCount, setVaultOfflineCount] = useState<number>(0);
+  const [vaultMirrorMeta, setVaultMirrorMeta] = useState<OfflineVaultMeta | null>(() =>
+    getOfflineVaultMeta()
+  );
 
   // #48 Time Machine archives & live DB counts
   const [archives, setArchives] = useState<ArchiveEntry[]>([]);
@@ -73,6 +77,7 @@ export const SettingsAdvancedSections: React.FC<SettingsAdvancedSectionsProps> =
 
   useEffect(() => {
     void getVaultOfflinePackStats().then((s) => setVaultOfflineCount(s.count));
+    setVaultMirrorMeta(getOfflineVaultMeta());
 
     void Promise.all([
       db.attempts.count(),
@@ -258,10 +263,10 @@ export const SettingsAdvancedSections: React.FC<SettingsAdvancedSectionsProps> =
           <div>
             <h4 className="flex items-center gap-1.5 text-sm font-bold">
               <Download className="h-4 w-4 text-emerald-600 dark:text-emerald-300" />
-              <span>数学 / 816 章节离线题包缓存</span>
+              <span>全库离线镜像与题图缓存</span>
             </h4>
             <p className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-              当前浏览器已离线缓存 <b>{vaultOfflineCount}</b> 项题图 / 章节接口 / 关联考点笔记（可在做题页点「离线缓存本章」）
+              文字镜像：{vaultMirrorMeta ? `${vaultMirrorMeta.notesCount} 篇笔记 / ${vaultMirrorMeta.questionsCount} 道题卡` : '未同步'} · 已缓存 <b>{vaultOfflineCount}</b> 项题图与接口（点顶栏「全库离线」可整库/按书目断点续传）
             </p>
           </div>
           <button

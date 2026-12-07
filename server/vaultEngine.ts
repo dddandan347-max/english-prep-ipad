@@ -1592,3 +1592,157 @@ export async function createVaultQuestionCard(params: {
   await getVaultIndex(true);
   return { ok: true, rel: relPosix, id };
 }
+
+export interface OfflineVaultBundleResponse {
+  ok: boolean;
+  scannedAt: number;
+  notesCount: number;
+  questionsCount: number;
+  notes: Array<{
+    rel: string;
+    title: string;
+    subject: VaultSubject;
+    sp: number;
+    tags: string[];
+    frontmatter: Record<string, unknown>;
+    content: string;
+    raw: string;
+  }>;
+  questions: VaultQuestionItem[];
+}
+
+export async function exportVaultOfflineBundle(): Promise<OfflineVaultBundleResponse> {
+  const idx = await getVaultIndex();
+  const notes: OfflineVaultBundleResponse['notes'] = [];
+
+  for (const meta of idx.notesByRel.values()) {
+    const parts = meta.rel.split('/');
+    if (parts.includes('题库') && meta.title.startsWith('题-')) continue;
+    const abs = resolveSafeVaultAbs(meta.rel);
+    if (!abs) continue;
+    try {
+      const raw = await fsp.readFile(abs, 'utf8');
+      const { fm, body } = parseFrontmatter(raw);
+      notes.push({
+        rel: meta.rel,
+        title: meta.title,
+        subject: meta.subject,
+        sp: meta.sp,
+        tags: meta.tags,
+        frontmatter: fm,
+        content: body,
+        raw,
+      });
+    } catch {
+      /* skip unreadable note */
+    }
+  }
+
+  return {
+    ok: true,
+    scannedAt: idx.scannedAt,
+    notesCount: notes.length,
+    questionsCount: idx.questionsList.length,
+    notes,
+    questions: idx.questionsList,
+  };
+}
+
+export interface OfflineVaultManifestResponse {
+  ok: boolean;
+  scannedAt: number;
+  notesCount: number;
+  questionsCount: number;
+  assets: {
+    math: string[];
+    control: string[];
+    notes: string[];
+    all: string[];
+  };
+  byBook: Array<{
+    book: string;
+    subject: 'math' | 'control';
+    questionCount: number;
+    assets: string[];
+  }>;
+}
+
+const IMAGE_ASSET_EXT_RE = /\.(png|jpe?g|webp|gif|svg|pdf|mp3|mp4)$/i;
+
+export async function exportVaultOfflineManifest(): Promise<OfflineVaultManifestResponse> {
+  const idx = await getVaultIndex();
+  const mathSet = new Set<string>();
+  const controlSet = new Set<string>();
+  const notesSet = new Set<string>();
+  const byBookMap = new Map<
+    string,
+    { book: string; subject: 'math' | 'control'; questionCount: number; assetSet: Set<string> }
+  >();
+
+  for (const q of idx.questionsList) {
+    const targetSet = q.subject === 'math' ? mathSet : controlSet;
+    const bookKey = `${q.subject}::${q.book}`;
+    let bookEntry = byBookMap.get(bookKey);
+    if (!bookEntry) {
+      bookEntry = {
+        book: q.book,
+        subject: q.subject,
+        questionCount: 0,
+        assetSet: new Set<string>(),
+      };
+      byBookMap.set(bookKey, bookEntry);
+    }
+    bookEntry.questionCount++;
+    for (const rawImg of [...(q.questionImages || []), ...(q.answerImages || [])]) {
+      const clean = rawImg.split('|')[0].trim();
+      if (!clean) continue;
+      targetSet.add(clean);
+      bookEntry.assetSet.add(clean);
+    }
+  }
+
+  let notesCount = 0;
+  for (const meta of idx.notesByRel.values()) {
+    const parts = meta.rel.split('/');
+    if (parts.includes('题库') && meta.title.startsWith('题-')) continue;
+    notesCount++;
+    const abs = resolveSafeVaultAbs(meta.rel);
+    if (!abs) continue;
+    try {
+      const raw = await fsp.readFile(abs, 'utf8');
+      for (const emb of extractWikiEmbeds(raw)) {
+        const clean = emb.split('|')[0].trim();
+        if (!clean || clean.toLowerCase().endsWith('.md')) continue;
+        if (IMAGE_ASSET_EXT_RE.test(clean) || idx.assetPathByBasename.has(path.posix.basename(clean).toLowerCase())) {
+          notesSet.add(clean);
+        }
+      }
+    } catch {
+      /* skip unreadable note */
+    }
+  }
+
+  const allSet = new Set<string>([...mathSet, ...controlSet, ...notesSet]);
+  const byBook = Array.from(byBookMap.values())
+    .map((b) => ({
+      book: b.book,
+      subject: b.subject,
+      questionCount: b.questionCount,
+      assets: Array.from(b.assetSet),
+    }))
+    .sort((a, b) => b.questionCount - a.questionCount);
+
+  return {
+    ok: true,
+    scannedAt: idx.scannedAt,
+    notesCount,
+    questionsCount: idx.questionsList.length,
+    assets: {
+      math: Array.from(mathSet),
+      control: Array.from(controlSet),
+      notes: Array.from(notesSet),
+      all: Array.from(allSet),
+    },
+    byBook,
+  };
+}

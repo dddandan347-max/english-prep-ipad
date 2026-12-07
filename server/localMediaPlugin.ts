@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import type { Plugin } from 'vite';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
@@ -14,6 +15,8 @@ import {
   computeVaultSubjectStats,
   createVaultNote,
   createVaultQuestionCard,
+  exportVaultOfflineBundle,
+  exportVaultOfflineManifest,
   getNoteBacklinks,
   getVaultIndex,
   queryVaultQuestions,
@@ -56,6 +59,9 @@ const ALLOWED_AUDIO_HOSTS = new Set([
 const MAX_TTS_CACHE = 160;
 const ttsMemoryCache = new Map<string, Buffer>();
 const ttsInflight = new Map<string, Promise<Buffer>>();
+let cachedOfflineBundle: { scannedAt: number; jsonBuf: Buffer; gzipBuf: Buffer } | null = null;
+let cachedOfflineManifest: { scannedAt: number; jsonBuf: Buffer; gzipBuf: Buffer } | null = null;
+const gzipAsync = promisify(zlib.gzip);
 const audioDownloads = new Map<string, Promise<string>>();
 const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; segments: Array<{ startSec: number; endSec: number; en: string; episode?: string }> }>>();
 const videoExtractJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; rawText: string; segments: Array<{ startSec: number; endSec: number; text: string }> }>>();
@@ -1471,6 +1477,62 @@ function attachMediaMiddlewares(
     // =========================================================================
     // Unified Vault Knowledge Base + Math / 816 Question Bank APIs
     // =========================================================================
+    if (parsed.pathname === '/api/vault/offline-bundle' && req.method === 'GET') {
+      void (async () => {
+        const idx = await getVaultIndex();
+        if (!cachedOfflineBundle || cachedOfflineBundle.scannedAt !== idx.scannedAt) {
+          const payload = await exportVaultOfflineBundle();
+          const jsonBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+          const gzipBuf = await gzipAsync(jsonBuf);
+          cachedOfflineBundle = { scannedAt: payload.scannedAt, jsonBuf, gzipBuf };
+        }
+        const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Vary', 'Accept-Encoding');
+        if (acceptsGzip) {
+          res.setHeader('Content-Encoding', 'gzip');
+          res.end(cachedOfflineBundle.gzipBuf);
+        } else {
+          res.end(cachedOfflineBundle.jsonBuf);
+        }
+      })().catch((err) => {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '导出离线全库包失败' }));
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/offline-manifest' && req.method === 'GET') {
+      void (async () => {
+        const idx = await getVaultIndex();
+        if (!cachedOfflineManifest || cachedOfflineManifest.scannedAt !== idx.scannedAt) {
+          const payload = await exportVaultOfflineManifest();
+          const jsonBuf = Buffer.from(JSON.stringify(payload), 'utf8');
+          const gzipBuf = await gzipAsync(jsonBuf);
+          cachedOfflineManifest = { scannedAt: payload.scannedAt, jsonBuf, gzipBuf };
+        }
+        const acceptsGzip = String(req.headers['accept-encoding'] || '').includes('gzip');
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Vary', 'Accept-Encoding');
+        if (acceptsGzip) {
+          res.setHeader('Content-Encoding', 'gzip');
+          res.end(cachedOfflineManifest.gzipBuf);
+        } else {
+          res.end(cachedOfflineManifest.jsonBuf);
+        }
+      })().catch((err) => {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '读取离线资产清单失败' }));
+      });
+      return;
+    }
+
     if (parsed.pathname === '/api/vault/tree' && req.method === 'GET') {
       const subject = (parsed.searchParams.get('subject') || 'all') as VaultSubject | 'all';
       const pathPrefix = parsed.searchParams.get('pathPrefix') || undefined;

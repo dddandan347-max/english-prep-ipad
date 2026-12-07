@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookOpen,
+  CloudOff,
   GraduationCap,
   Layers,
   BookMarked,
@@ -32,6 +33,12 @@ import { fetchKbHealth } from './services/kbBridgeService';
 import { startAutoSync, syncBidirectionalNow } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
 import { loadCustomChannels, type CustomSubjectChannel } from './services/userPreferences';
+import {
+  getOfflineVaultMeta,
+  getPendingVaultOpsCount,
+  isForceVaultOfflineMode,
+  type OfflineVaultMeta,
+} from './services/vaultOfflineStore';
 import type { CommandPaletteAction } from './components/QuickSearchModal';
 import { parseSourceJumpTarget } from './services/videoTimeline';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -82,6 +89,9 @@ const QuestionBankWorkspace = lazy(() =>
 );
 const SubjectStatsPanel = lazy(() =>
   import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
+);
+const VaultOfflineModal = lazy(() =>
+  import('./components/VaultOfflineModal').then((m) => ({ default: m.VaultOfflineModal }))
 );
 
 type SubjectChannel = 'english' | 'math' | 'control' | 'vault';
@@ -146,6 +156,12 @@ export const App: React.FC = () => {
   const [showVideoStudio, setShowVideoStudio] = useState(false);
   const [videoTarget, setVideoTarget] = useState<{ bvid?: string; page?: number } | null>(null);
   const [showKbBridge, setShowKbBridge] = useState(false);
+  const [showVaultOffline, setShowVaultOffline] = useState(false);
+  const [offlineVaultMeta, setOfflineVaultMeta] = useState<OfflineVaultMeta | null>(() =>
+    getOfflineVaultMeta()
+  );
+  const [forceVaultOffline, setForceVaultOffline] = useState<boolean>(() => isForceVaultOfflineMode());
+  const [pendingVaultOps, setPendingVaultOps] = useState(0);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
   const [activeSubject, setActiveSubject] = useState<SubjectChannel>(() => {
     try {
@@ -235,10 +251,18 @@ export const App: React.FC = () => {
     mq?.addEventListener('change', onMq);
     const onCustomChannels = () => setCustomChannels(loadCustomChannels());
     window.addEventListener('engprep-custom-channels', onCustomChannels);
+    const refreshVaultOfflineStatus = () => {
+      setOfflineVaultMeta(getOfflineVaultMeta());
+      setForceVaultOffline(isForceVaultOfflineMode());
+      void getPendingVaultOpsCount().then(setPendingVaultOps).catch(() => {});
+    };
+    refreshVaultOfflineStatus();
+    window.addEventListener('engprep-vault-offline-change', refreshVaultOfflineStatus);
     return () => {
       window.removeEventListener('engprep-auto-sync', onAutoSync);
       window.removeEventListener('engprep-sw-update', onSwUpdate);
       window.removeEventListener('engprep-custom-channels', onCustomChannels);
+      window.removeEventListener('engprep-vault-offline-change', refreshVaultOfflineStatus);
       mq?.removeEventListener('change', onMq);
       stopAutoSync();
     };
@@ -575,6 +599,14 @@ export const App: React.FC = () => {
         run: () => void handleTriggerBidirectionalSync(),
       },
       {
+        id: 'open-vault-offline',
+        title: '> 打开全库离线缓存中心',
+        subtitle: '同步全库笔记/题库镜像、分书目断点缓存题图、查看离线待补传队列',
+        icon: '📴',
+        keywords: ['离线', '缓存', 'offline', 'vault', '全库'],
+        run: () => setShowVaultOffline(true),
+      },
+      {
         id: 'open-settings',
         title: '> 打开设置 / 时光机 / 快捷键',
         subtitle: '配置主题、DeepSeek Key、备份回滚与自定义频道',
@@ -729,6 +761,29 @@ export const App: React.FC = () => {
                   >
                     <RefreshCw className={`h-2.5 w-2.5 ${syncingNow ? 'animate-spin text-indigo-500' : ''}`} />
                     <span>{syncingNow ? '同步中' : '双向同步'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="vault-offline-header-btn"
+                    onClick={() => setShowVaultOffline(true)}
+                    title="打开全库离线缓存中心：同步全库笔记/题库与图片包，保证不开电脑也能刷题"
+                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                      forceVaultOffline
+                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200'
+                        : offlineVaultMeta
+                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+                    }`}
+                  >
+                    <CloudOff className="h-2.5 w-2.5" />
+                    <span>
+                      {forceVaultOffline ? '纯离线模式' : offlineVaultMeta ? '全库已离线' : '全库离线'}
+                    </span>
+                    {pendingVaultOps > 0 && (
+                      <span className="rounded-full bg-amber-600 px-1 text-[9px] font-bold text-white">
+                        {pendingVaultOps}待传
+                      </span>
+                    )}
                   </button>
                   {studyBannerStats.daysLeft !== null && (
                     <span className="text-[11px] font-medium text-[var(--text-secondary)]">
@@ -1538,6 +1593,9 @@ export const App: React.FC = () => {
         )}
         {showKbBridge && (
           <KbBridgeModal onClose={() => setShowKbBridge(false)} />
+        )}
+        {showVaultOffline && (
+          <VaultOfflineModal onClose={() => setShowVaultOffline(false)} />
         )}
       </Suspense>
 
