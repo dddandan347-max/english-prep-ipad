@@ -32,6 +32,8 @@ import { startAutoSync } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
 import { parseSourceJumpTarget } from './services/videoTimeline';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { getUiThemeMeta, resolveUiTheme } from './config/uiThemes';
+import { ThemeSwitcherButton } from './components/ThemeSwitcherButton';
 
 const QuickSearchModal = lazy(() =>
   import('./components/QuickSearchModal').then((m) => ({ default: m.QuickSearchModal }))
@@ -410,19 +412,16 @@ export const App: React.FC = () => {
     [activeSession, allPapers]
   );
 
-  const resolvedTheme: 'warm' | 'pure' | 'dark' =
-    settings.paperTheme === 'auto' ? (sysDark ? 'dark' : 'warm') : settings.paperTheme;
+  const resolvedTheme = resolveUiTheme(settings.paperTheme, sysDark);
+  const themeMeta = getUiThemeMeta(resolvedTheme);
 
   // Sync browser/iPadOS PWA status bar theme-color & Cmd/Ctrl+K quick search
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute(
-        'content',
-        resolvedTheme === 'dark' ? '#14171c' : resolvedTheme === 'pure' ? '#f3f4f6' : '#f6f1e3'
-      );
+      meta.setAttribute('content', themeMeta.themeColor);
     }
-  }, [resolvedTheme]);
+  }, [themeMeta.themeColor]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -439,7 +438,7 @@ export const App: React.FC = () => {
     <div
       data-paper={resolvedTheme}
       className={`h-full w-full bg-[var(--bg-app)] text-[var(--text-primary)] ${
-        resolvedTheme === 'dark' ? 'dark' : ''
+        themeMeta.isDark ? 'dark' : ''
       }`}
     >
       {/* #84 New SW Update Toast */}
@@ -640,6 +639,12 @@ export const App: React.FC = () => {
                 <FilePlus2 className="h-3.5 w-3.5 text-indigo-600" />
                 <span>导题</span>
               </button>
+
+              <ThemeSwitcherButton
+                value={settings.paperTheme}
+                resolved={resolvedTheme}
+                onChange={(paperTheme) => void handleSaveSettings({ paperTheme })}
+              />
 
               <button
                 type="button"

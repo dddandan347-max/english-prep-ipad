@@ -9,6 +9,7 @@ import {
   importIntensiveCachePack,
 } from '@/db/database';
 import { READING_FONT_OPTIONS, resolveReadingFontCss } from '@/config/readingFonts';
+import { UI_THEME_LIST } from '@/config/uiThemes';
 import { callDeepSeekChat } from '@/services/deepseekService';
 import { EDGE_TTS_VOICES } from '@/services/speechService';
 import {
@@ -427,30 +428,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
           <section className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-4">
             <h4 className="text-sm font-bold">📖 iPad 卷面护眼主题与发音偏好</h4>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <label className="mb-1 block font-semibold text-[var(--text-secondary)]">
-                  纸张底色
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    { k: 'auto', label: '跟随系统' },
-                    { k: 'warm', label: '护眼米黄' },
-                    { k: 'pure', label: '纯白考卷' },
-                    { k: 'dark', label: '夜间深色' },
-                  ].map((t) => (
+              <div className="sm:col-span-3">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="font-semibold text-[var(--text-secondary)]">
+                    🎨 界面 UI 风格（10 套浅色/暗夜皮肤）
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, paperTheme: 'auto' })}
+                    className={`rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                      form.paperTheme === 'auto'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-[var(--bg-panel)] hover:bg-stone-500/12'
+                    }`}
+                  >
+                    跟随系统
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-5">
+                  {UI_THEME_LIST.map((t) => (
                     <button
-                      key={t.k}
+                      key={t.key}
                       type="button"
-                      onClick={() =>
-                        setForm({ ...form, paperTheme: t.k as AppSettings['paperTheme'] })
-                      }
-                      className={`flex-1 rounded-lg py-1.5 font-semibold ${
-                        form.paperTheme === t.k
-                          ? 'bg-blue-600 text-white'
-                          : 'bg-[var(--bg-panel)]'
+                      onClick={() => setForm({ ...form, paperTheme: t.key })}
+                      className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition-all ${
+                        form.paperTheme === t.key
+                          ? 'border-blue-500 bg-blue-500/12 font-bold ring-1 ring-blue-500/40'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-stone-400'
                       }`}
                     >
-                      {t.label}
+                      <span
+                        style={{
+                          background: `linear-gradient(135deg, ${t.swatches[0]} 50%, ${t.swatches[3]} 50%)`,
+                        }}
+                        className="h-4 w-4 shrink-0 rounded-full ring-1 ring-black/15 dark:ring-white/25"
+                      />
+                      <span className="truncate">{t.label}</span>
                     </button>
                   ))}
                 </div>

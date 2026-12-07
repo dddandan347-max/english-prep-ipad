@@ -1,4 +1,5 @@
 import type { ReadingFontKey } from '@/config/readingFonts';
+import type { UiThemeKey } from '@/config/uiThemes';
 
 export type AnkiCardKind = 'vocab_context' | 'sentence_xray' | 'synonym_pair' | 'cloze_sentence';
 
@@ -50,7 +51,7 @@ export interface AppSettings {
   deepseekBaseUrl: string;
   fastModel: string;         // default: 'deepseek-chat' (V3)
   reasoningModel: string;    // default: 'deepseek-reasoner' (R1)
-  paperTheme: 'auto' | 'warm' | 'pure' | 'dark';
+  paperTheme: UiThemeKey;
   fontSizeScale: number;     // 0.9 | 1.0 | 1.15 | 1.3
   readingFontFamily?: ReadingFontKey;   // #93 6-font reading switcher
   readingLineHeight?: number;           // #93 1.65 | 1.82 | 2.0

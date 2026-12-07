@@ -3,6 +3,11 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  getUiThemeMeta,
+  resolveUiTheme,
+  UI_THEME_LIST,
+} from '../src/config/uiThemes.ts';
+import {
   protectMarkdownMath,
   renderProtectedKatex,
   splitTableRowSafe,
@@ -714,4 +719,21 @@ test('vaultEngine extracts & upserts AI sections safely without touching 我的�
   const aiCards = idx.questionsList.filter((q) => q.subject === 'math' && q.hasAiExplain);
   assert.ok(aiCards.length >= 20, `expected >= 20 math cards with AI explain, got ${aiCards.length}`);
   assert.ok(aiCards[0].aiExplain.length > 50);
+});
+
+test('uiThemes provides 10 unique themes (6 light + 4 dark) with clean auto & unknown fallback', () => {
+  assert.equal(UI_THEME_LIST.length, 10);
+  const keys = new Set(UI_THEME_LIST.map((t) => t.key));
+  assert.equal(keys.size, 10);
+  assert.equal(UI_THEME_LIST.filter((t) => t.group === 'light').length, 6);
+  assert.equal(UI_THEME_LIST.filter((t) => t.group === 'dark').length, 4);
+  for (const t of UI_THEME_LIST) {
+    assert.match(t.themeColor, /^#[0-9a-f]{6}$/i);
+    assert.equal(t.swatches.length, 4);
+    assert.equal(getUiThemeMeta(t.key).label, t.label);
+  }
+  assert.equal(resolveUiTheme('auto', true), 'dark');
+  assert.equal(resolveUiTheme('auto', false), 'warm');
+  assert.equal(resolveUiTheme('nord', false), 'nord');
+  assert.equal(resolveUiTheme('unknown-style', false), 'warm');
 });

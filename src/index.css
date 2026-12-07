@@ -28,7 +28,11 @@
     padding-right: env(safe-area-inset-right);
   }
 
-  /* Paper themes tailored for iPad reading comfort */
+  /* Paper & UI themes tailored for iPad reading & study comfort */
+  [data-paper] {
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
+  }
+
   [data-paper="warm"] {
     --bg-app: #f6f1e3;
     --bg-panel: #fbf8ef;
@@ -37,6 +41,7 @@
     --text-secondary: #685f50;
     --border-subtle: #e2d9c5;
     --accent: #1d4ed8;
+    --accent-soft: rgba(29, 78, 216, 0.12);
   }
 
   [data-paper="pure"] {
@@ -47,6 +52,57 @@
     --text-secondary: #4b5563;
     --border-subtle: #e5e7eb;
     --accent: #2563eb;
+    --accent-soft: rgba(37, 99, 235, 0.12);
+  }
+
+  [data-paper="matcha"] {
+    --bg-app: #eaf1ea;
+    --bg-panel: #f6faf5;
+    --bg-card: #e1ece1;
+    --text-primary: #1f2e24;
+    --text-secondary: #516859;
+    --border-subtle: #c8dbc9;
+    --accent: #2f7d4e;
+    --accent-soft: rgba(47, 125, 78, 0.12);
+    background-image: radial-gradient(circle at 18% 0%, rgba(16, 185, 129, 0.08), transparent 48%);
+  }
+
+  [data-paper="sakura"] {
+    --bg-app: #faf0f3;
+    --bg-panel: #fff9fb;
+    --bg-card: #f4e4ea;
+    --text-primary: #332129;
+    --text-secondary: #745664;
+    --border-subtle: #ead0da;
+    --accent: #c94978;
+    --accent-soft: rgba(201, 73, 120, 0.12);
+    background-image: radial-gradient(circle at 82% 0%, rgba(244, 114, 182, 0.09), transparent 50%);
+  }
+
+  [data-paper="ocean"] {
+    --bg-app: #ebf3fa;
+    --bg-panel: #f8fbff;
+    --bg-card: #dfecf8;
+    --text-primary: #172538;
+    --text-secondary: #4e6580;
+    --border-subtle: #c7dbee;
+    --accent: #0284c7;
+    --accent-soft: rgba(2, 132, 199, 0.12);
+    background-image: radial-gradient(circle at 50% 0%, rgba(56, 189, 248, 0.1), transparent 52%);
+  }
+
+  [data-paper="eink"] {
+    --bg-app: #f2f2f0;
+    --bg-panel: #ffffff;
+    --bg-card: #e8e8e5;
+    --text-primary: #0a0a0a;
+    --text-secondary: #3f3f46;
+    --border-subtle: #3f3f46;
+    --accent: #111111;
+    --accent-soft: rgba(17, 17, 17, 0.1);
+  }
+  [data-paper="eink"] * {
+    box-shadow: none !important;
   }
 
   [data-paper="dark"] {
@@ -57,6 +113,46 @@
     --text-secondary: #9ca3af;
     --border-subtle: #313844;
     --accent: #60a5fa;
+    --accent-soft: rgba(96, 165, 250, 0.16);
+  }
+
+  [data-paper="nord"] {
+    --bg-app: #1a202c;
+    --bg-panel: #222938;
+    --bg-card: #2a3346;
+    --text-primary: #e2e8f0;
+    --text-secondary: #94a3b8;
+    --border-subtle: #37435a;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.16);
+    background-image: radial-gradient(circle at 20% 0%, rgba(56, 189, 248, 0.08), transparent 45%);
+  }
+
+  [data-paper="amber_night"] {
+    --bg-app: #181411;
+    --bg-panel: #221c17;
+    --bg-card: #2d251e;
+    --text-primary: #f3e8d8;
+    --text-secondary: #b9a48d;
+    --border-subtle: #3f3429;
+    --accent: #f59e0b;
+    --accent-soft: rgba(245, 158, 11, 0.16);
+    background-image: radial-gradient(circle at 80% 0%, rgba(245, 158, 11, 0.08), transparent 46%);
+  }
+
+  [data-paper="oled"] {
+    --bg-app: #060709;
+    --bg-panel: #101216;
+    --bg-card: #181b21;
+    --text-primary: #f1f5f9;
+    --text-secondary: #94a3b8;
+    --border-subtle: #242934;
+    --accent: #818cf8;
+    --accent-soft: rgba(129, 140, 248, 0.16);
+  }
+
+  .dark .ipad-scroll::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.32);
   }
 }
 
