@@ -518,9 +518,16 @@ export async function getVaultIndex(forceRescan = false): Promise<VaultIndexSnap
   return scanningPromise;
 }
 
-export async function buildNotesTree(subject: VaultSubject | 'all'): Promise<VaultTreeNode[]> {
+export async function buildNotesTree(
+  subject: VaultSubject | 'all',
+  pathPrefix?: string
+): Promise<VaultTreeNode[]> {
   const idx = await getVaultIndex();
   const rootMap = new Map<string, VaultTreeNode>();
+  const normPrefix = (pathPrefix || '')
+    .trim()
+    .replace(/\\/g, '/')
+    .replace(/^\/+|\/+$/g, '');
 
   // Pre-aggregate per-concept question stats for tree mastery heat dots (#19)
   const conceptStatsByPath = new Map<
@@ -581,6 +588,15 @@ export async function buildNotesTree(subject: VaultSubject | 'all'): Promise<Vau
 
   for (const meta of idx.notesByRel.values()) {
     if (subject !== 'all' && meta.subject !== subject) continue;
+    if (normPrefix) {
+      const lowerRel = meta.rel.toLowerCase();
+      const lowerPref = normPrefix.toLowerCase();
+      const matchesPrefix =
+        lowerRel.startsWith(`${lowerPref}/`) ||
+        lowerRel === `${lowerPref}.md` ||
+        meta.rel.split('/')[0]?.toLowerCase() === lowerPref;
+      if (!matchesPrefix) continue;
+    }
     const parts = meta.rel.split('/');
     // Hide raw OCR question artifacts inside 题库 subfolders from the notes tree (keep top-level dashboards)
     if (parts.includes('题库') && meta.title.startsWith('题-')) continue;

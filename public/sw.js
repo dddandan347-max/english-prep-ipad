@@ -12,6 +12,7 @@ const BUILD_VERSION = 'dev';
 
 const CACHE_PREFIX = 'engprep-offline-';
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_VERSION}`;
+const VAULT_OFFLINE_CACHE = 'engprep-vault-offline-v1';
 const MANIFEST_URL = './precache-manifest.json';
 const OFFLINE_HTML =
   '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
@@ -113,7 +114,7 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         keys
           .filter((k) => {
-            if (k === CACHE_NAME) return false;
+            if (k === CACHE_NAME || k === VAULT_OFFLINE_CACHE) return false;
             // 本代之前的离线包
             if (k.startsWith(CACHE_PREFIX)) return true;
             // 旧命名（engprep-v24 那一代）留下的壳缓存，顺手清掉腾出 ~10MB
@@ -138,6 +139,49 @@ self.addEventListener('fetch', (event) => {
   }
   // 跨域（DeepSeek、Anki 回跳等）一律不插手
   if (url.origin !== self.location.origin) return;
+
+  // #44 Vault 章节离线题包（题目图片 / 关联笔记 / 章节列表）：网络优先，断网时自动回落离线包
+  if (
+    url.pathname === '/api/vault/asset' ||
+    url.pathname === '/api/vault/note' ||
+    url.pathname === '/api/vault/questions'
+  ) {
+    event.respondWith(
+      (async () => {
+        let vaultCache = null;
+        try {
+          vaultCache = await caches.open(VAULT_OFFLINE_CACHE);
+        } catch {
+          /* ignore */
+        }
+        try {
+          const networkRes = await fetch(request);
+          if (networkRes && networkRes.ok && vaultCache) {
+            if (url.pathname === '/api/vault/asset') {
+              vaultCache.put(request, networkRes.clone()).catch(() => {});
+            } else {
+              const alreadyCached = await vaultCache.match(request);
+              if (alreadyCached) {
+                vaultCache.put(request, networkRes.clone()).catch(() => {});
+              }
+            }
+          }
+          return networkRes;
+        } catch {
+          if (vaultCache) {
+            const cached = await vaultCache.match(request);
+            if (cached) return cached;
+          }
+          return new Response(JSON.stringify({ ok: false, error: '离线且当前章节尚未缓存' }), {
+            status: 504,
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+          });
+        }
+      })()
+    );
+    return;
+  }
+
   // 动态接口：TTS、音频代理、转写、备份、同步，全部走网络，绝不缓存
   if (url.pathname.startsWith('/api/')) return;
 

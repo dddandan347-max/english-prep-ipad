@@ -576,6 +576,7 @@ function attachMediaMiddlewares(
         'attempts',
         'inkStrokes',
         'ankiQueue',
+        'wordNotes',
         'sentenceMastery',
         'intensiveCache',
         'sentenceXrayCache',
@@ -673,6 +674,101 @@ function attachMediaMiddlewares(
           });
         return;
       }
+    }
+
+    // #48 Time Machine: list historical sync & backup archives with table counts + download single archive
+    if (parsed.pathname === '/api/sync/archives' && req.method === 'GET') {
+      const archiveDir = path.join(backupDir, 'sync');
+      const ARCHIVE_COUNT_KEYS = ['customPapers', 'attempts', 'inkStrokes', 'ankiQueue', 'wordNotes'];
+      void (async () => {
+        const items: Array<{
+          name: string;
+          source: 'sync' | 'backup';
+          mtime: string;
+          bytes: number;
+          counts: Record<string, number>;
+        }> = [];
+
+        const scanDir = async (dir: string, source: 'sync' | 'backup', prefix: string, limit: number) => {
+          if (!fs.existsSync(dir)) return;
+          const files = (await fsp.readdir(dir))
+            .filter((n) => n.startsWith(prefix) && n.endsWith('.json'))
+            .sort()
+            .reverse()
+            .slice(0, limit);
+          for (const name of files) {
+            const fullPath = path.join(dir, name);
+            try {
+              const st = await fsp.stat(fullPath);
+              let counts: Record<string, number> = {};
+              try {
+                const parsedJson = JSON.parse(await fsp.readFile(fullPath, 'utf8')) as {
+                  data?: Record<string, unknown>;
+                };
+                const data = parsedJson?.data || {};
+                for (const key of ARCHIVE_COUNT_KEYS) {
+                  if (Array.isArray(data[key])) counts[key] = (data[key] as unknown[]).length;
+                }
+              } catch {
+                counts = {};
+              }
+              items.push({
+                name,
+                source,
+                mtime: st.mtime.toISOString(),
+                bytes: st.size,
+                counts,
+              });
+            } catch {
+              /* ignore unreadable archive */
+            }
+          }
+        };
+
+        await scanDir(archiveDir, 'sync', 'sync_', 12);
+        await scanDir(backupDir, 'backup', 'EngPrep_Backup_', 8);
+        items.sort((a, b) => b.mtime.localeCompare(a.mtime));
+
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: true, archives: items.slice(0, 15) }));
+      })().catch((err) => {
+        res.statusCode = 500;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '读取时光机列表失败' }));
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/sync/archive' && req.method === 'GET') {
+      const source = parsed.searchParams.get('source') === 'backup' ? 'backup' : 'sync';
+      const rawName = (parsed.searchParams.get('name') || '').trim();
+      if (!/^[A-Za-z0-9_.-]+\.json$/.test(rawName)) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '无效的归档文件名' }));
+        return;
+      }
+      const targetDir = source === 'backup' ? backupDir : path.join(backupDir, 'sync');
+      const targetPath = path.join(targetDir, rawName);
+      if (!fs.existsSync(targetPath)) {
+        res.statusCode = 404;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '归档文件不存在' }));
+        return;
+      }
+      void fsp
+        .readFile(targetPath, 'utf8')
+        .then((content) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(content);
+        })
+        .catch(() => {
+          res.statusCode = 500;
+          res.end(JSON.stringify({ ok: false, error: '读取归档失败' }));
+        });
+      return;
     }
 
     if (parsed.pathname === '/api/cache-stats') {
@@ -1377,7 +1473,8 @@ function attachMediaMiddlewares(
     // =========================================================================
     if (parsed.pathname === '/api/vault/tree' && req.method === 'GET') {
       const subject = (parsed.searchParams.get('subject') || 'all') as VaultSubject | 'all';
-      void buildNotesTree(subject)
+      const pathPrefix = parsed.searchParams.get('pathPrefix') || undefined;
+      void buildNotesTree(subject, pathPrefix)
         .then((tree) => {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');

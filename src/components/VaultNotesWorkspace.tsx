@@ -49,6 +49,7 @@ import {
 } from '@/services/vaultService';
 import { extractMarkdownHeadings } from '@/services/vaultMathProtect';
 import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
+import { loadPencilDoubleTapAction } from '@/services/userPreferences';
 import {
   buildAnnotatedNotePrintHtml,
   loadFavoriteNotes,
@@ -67,6 +68,7 @@ import { CreateVaultItemModal } from './CreateVaultItemModal';
 
 interface VaultNotesWorkspaceProps {
   subject: VaultSubject | 'all';
+  pathPrefix?: string;
   initialNotePath?: string;
   initialLink?: string;
   compact?: boolean;
@@ -91,6 +93,7 @@ function findFirstPreferredNote(nodes: VaultTreeNode[]): string | null {
 
 export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   subject,
+  pathPrefix,
   initialNotePath,
   initialLink,
   compact = false,
@@ -98,7 +101,12 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 }) => {
   const [tree, setTree] = useState<VaultTreeNode[]>([]);
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
-  const [showSidebar, setShowSidebar] = useState(!compact);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 960
+  );
+  const [showSidebar, setShowSidebar] = useState<boolean>(
+    () => !compact && (typeof window === 'undefined' || window.innerWidth >= 960)
+  );
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<VaultSearchHit[] | null>(null);
 
@@ -205,6 +213,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         setActiveNote(res);
         setDraftRaw(res.raw || '');
         if (res.rel && res.title) {
+          if (isNarrowViewport) setShowSidebar(false);
           setRecentNotes(pushRecentNote(res.rel, res.title));
           void fetchNoteBacklinks(res.rel)
             .then(setBacklinks)
@@ -236,15 +245,25 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         setLoading(false);
       }
     },
-    [activeNote?.rel, subject]
+    [activeNote?.rel, subject, isNarrowViewport]
   );
 
-  // Load tree when subject changes
+  useEffect(() => {
+    const onResize = () => {
+      const narrow = window.innerWidth < 960;
+      setIsNarrowViewport(narrow);
+      if (narrow) setShowSidebar(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // Load tree when subject or pathPrefix changes
   useEffect(() => {
     let cancelled = false;
     setSearchQuery('');
     setSearchHits(null);
-    void fetchVaultTree(subject)
+    void fetchVaultTree(subject, pathPrefix)
       .then((nodes) => {
         if (cancelled) return;
         setTree(nodes);
@@ -268,7 +287,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [subject, initialNotePath, initialLink]);
+  }, [subject, pathPrefix, initialNotePath, initialLink]);
 
   // Debounced vault search
   useEffect(() => {
@@ -536,9 +555,21 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-1 overflow-hidden bg-[var(--bg-app)]">
-      {/* Left Directory / Search Sidebar */}
+      {/* Left Directory / Search Sidebar (#42 responsive slide-over on narrow viewports) */}
+      {showSidebar && isNarrowViewport && (
+        <div
+          className="fixed inset-0 z-30 bg-stone-950/35 backdrop-blur-[1px]"
+          onClick={() => setShowSidebar(false)}
+        />
+      )}
       {showSidebar && (
-        <aside className="flex w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+        <aside
+          className={
+            isNarrowViewport
+              ? 'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[84vw] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl'
+              : 'flex w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]'
+          }
+        >
           <div className="flex items-center gap-1.5 border-b border-[var(--border-subtle)] p-2.5">
             <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5">
               <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
@@ -581,7 +612,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               onClick={() => {
                 void rescanVaultIndex().then((r) => {
                   showToast(`🔄 已重扫 ${r.notes} 篇笔记`);
-                  void fetchVaultTree(subject).then(setTree);
+                  void fetchVaultTree(subject, pathPrefix).then(setTree);
                 });
               }}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 hover:bg-stone-500/15"
@@ -1094,9 +1125,21 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                   inkConfig={inkConfig}
                   strokes={noteStrokes || []}
                   onInkHistoryPush={pushInkHistory}
-                  onPencilToggleTool={() =>
-                    setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                  }
+                  onPencilToggleTool={() => {
+                    const action = loadPencilDoubleTapAction();
+                    if (action === 'undo') {
+                      void handleUndoInk();
+                      showToast('↩️ Apple Pencil 双击：已撤销上一笔');
+                    } else if (action === 'toggle_red_pen') {
+                      setInkConfig((c) => ({
+                        ...c,
+                        tool: 'pen',
+                        color: c.color === '#dc2626' ? '#2563eb' : '#dc2626',
+                      }));
+                    } else {
+                      setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }));
+                    }
+                  }}
                 >
                   <VaultMarkdownRenderer
                     markdown={activeNote.content}
@@ -1343,7 +1386,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           onCreatedNote={(rel) => {
             setShowCreateModal(false);
             showToast('✅ 新笔记已保存至知识库');
-            void fetchVaultTree(subject).then(setTree);
+            void fetchVaultTree(subject, pathPrefix).then(setTree);
             void openNote({ path: rel });
           }}
           onCreatedQuestion={(id) => {

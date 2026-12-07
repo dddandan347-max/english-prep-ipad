@@ -86,8 +86,13 @@ export function vaultAssetUrl(nameOrRel: string): string {
   return `./api/vault/asset?name=${encodeURIComponent(nameOrRel.split('|')[0].trim())}`;
 }
 
-export async function fetchVaultTree(subject: VaultSubject | 'all'): Promise<VaultTreeNode[]> {
-  const res = await fetch(`./api/vault/tree?subject=${encodeURIComponent(subject)}`);
+export async function fetchVaultTree(
+  subject: VaultSubject | 'all',
+  pathPrefix?: string
+): Promise<VaultTreeNode[]> {
+  const qs = new URLSearchParams({ subject });
+  if (pathPrefix && pathPrefix.trim()) qs.set('pathPrefix', pathPrefix.trim());
+  const res = await fetch(`./api/vault/tree?${qs.toString()}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const data = (await res.json()) as { ok: boolean; tree?: VaultTreeNode[]; error?: string };
   if (!data.ok) throw new Error(data.error || '目录树加载失败');

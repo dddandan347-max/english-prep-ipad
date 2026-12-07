@@ -58,6 +58,10 @@ interface ZoomableScratchpadProps {
   onClearPageStrokes: (anchorId: string, strokes: InkStroke[]) => Promise<void>;
   onDiagnoseScratchpad?: (pngDataUrl: string) => void;
   diagnosing?: boolean;
+  externalAddPageSignal?: number;
+  externalToggleFullscreenSignal?: number;
+  externalClearDraftSignal?: number;
+  onPencilToggleAction?: () => void;
 }
 
 const TEMPLATE_STYLE: Record<ScratchpadTemplate, React.CSSProperties> = {
@@ -99,6 +103,10 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   onClearPageStrokes,
   onDiagnoseScratchpad,
   diagnosing = false,
+  externalAddPageSignal = 0,
+  externalToggleFullscreenSignal = 0,
+  externalClearDraftSignal = 0,
+  onPencilToggleAction,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -277,7 +285,7 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     onChangeInkConfig((c) => ({ ...c, enabled: true, allowTouchOrMouseDraw: !nextPencilOnly }));
   };
 
-  const handleAddBlankSheet = () => {
+  const handleAddBlankSheet = useCallback(() => {
     const nextTotal = totalPages + 1;
     setExtraPages(nextTotal);
     setPage(nextTotal);
@@ -285,7 +293,33 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
       viewportRef.current.scrollTop = 0;
       viewportRef.current.scrollLeft = 0;
     }
-  };
+  }, [totalPages]);
+
+  const lastAddSignalRef = useRef(externalAddPageSignal);
+  useEffect(() => {
+    if (externalAddPageSignal !== lastAddSignalRef.current) {
+      lastAddSignalRef.current = externalAddPageSignal;
+      if (externalAddPageSignal > 0) handleAddBlankSheet();
+    }
+  }, [externalAddPageSignal, handleAddBlankSheet]);
+
+  const lastFsSignalRef = useRef(externalToggleFullscreenSignal);
+  useEffect(() => {
+    if (externalToggleFullscreenSignal !== lastFsSignalRef.current) {
+      lastFsSignalRef.current = externalToggleFullscreenSignal;
+      if (externalToggleFullscreenSignal > 0) setFullscreen((v) => !v);
+    }
+  }, [externalToggleFullscreenSignal]);
+
+  const lastClearSignalRef = useRef(externalClearDraftSignal);
+  useEffect(() => {
+    if (externalClearDraftSignal !== lastClearSignalRef.current) {
+      lastClearSignalRef.current = externalClearDraftSignal;
+      if (externalClearDraftSignal > 0 && pageStrokes.length > 0) {
+        void onClearPageStrokes(currentAnchorId, pageStrokes);
+      }
+    }
+  }, [externalClearDraftSignal, pageStrokes, currentAnchorId, onClearPageStrokes]);
 
   const cycleTemplate = () => {
     const idx = SCRATCHPAD_TEMPLATES.findIndex((t) => t.key === template);
@@ -634,9 +668,13 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
                 shapeSnap={shapeSnap}
                 idleTouchAction="pan-x pan-y"
                 onInkHistoryPush={onInkHistoryPush}
-                onPencilToggleTool={() =>
-                  onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                }
+                onPencilToggleTool={() => {
+                  if (onPencilToggleAction) {
+                    onPencilToggleAction();
+                  } else {
+                    onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                  }
+                }}
                 style={{
                   width: `${PAPER_BASE_W}px`,
                   height: `${PAPER_BASE_H}px`,

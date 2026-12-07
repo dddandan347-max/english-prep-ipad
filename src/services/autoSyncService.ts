@@ -27,6 +27,7 @@ export interface SyncStatus {
 
 const K_STATUS = 'engprep.autoSync.status';
 const K_FINGERPRINT = 'engprep.autoSync.fingerprint';
+const K_LAST_PULL_SYNCED_AT = 'engprep.autoSync.lastPullSyncedAt';
 
 const PROBE_TIMEOUT_MS = 2500;
 const STARTUP_DELAY_MS = 4000;
@@ -299,6 +300,91 @@ export async function pullAndMergeFromServer(): Promise<PullMergeResult> {
   }
 }
 
+export interface BidirectionalSyncResult {
+  ok: boolean;
+  pulled: boolean;
+  attemptsAddedOrMerged: number;
+  strokesAddedOrMerged: number;
+  ankiAddedOrMerged: number;
+  pushed: boolean;
+  message: string;
+}
+
+/**
+ * #41 跨设备自动双向增量同步：
+ * 先探测电脑端是否有较新的同步快照，有则先安全增量合并（不覆盖本机更新的做题/笔迹），
+ * 再把合并后的最新本地状态推回电脑端，让 PC ↔ iPad 状态收敛一致。
+ */
+export async function syncBidirectionalNow(options: { forcePush?: boolean } = {}): Promise<BidirectionalSyncResult> {
+  if (!(await probeServer())) {
+    return {
+      ok: false,
+      pulled: false,
+      attemptsAddedOrMerged: 0,
+      strokesAddedOrMerged: 0,
+      ankiAddedOrMerged: 0,
+      pushed: false,
+      message: '电脑不在线，暂无法双向同步',
+    };
+  }
+
+  let pulled = false;
+  let attemptsAddedOrMerged = 0;
+  let strokesAddedOrMerged = 0;
+  let ankiAddedOrMerged = 0;
+
+  try {
+    const metaRes = await fetch('./api/sync?meta=1', { cache: 'no-store' });
+    if (metaRes.ok) {
+      const meta = (await metaRes.json()) as {
+        empty?: boolean;
+        syncedAt?: string;
+        counts?: Record<string, number>;
+      };
+      const totalRemote =
+        Number(meta.counts?.attempts || 0) +
+        Number(meta.counts?.inkStrokes || 0) +
+        Number(meta.counts?.ankiQueue || 0) +
+        Number(meta.counts?.wordNotes || 0);
+      if (!meta.empty && totalRemote > 0) {
+        const pullRes = await pullAndMergeFromServer();
+        if (pullRes.ok) {
+          pulled = true;
+          attemptsAddedOrMerged = pullRes.attemptsCount || 0;
+          strokesAddedOrMerged = pullRes.strokesCount || 0;
+          ankiAddedOrMerged = pullRes.ankiCount || 0;
+          if (meta.syncedAt) {
+            try {
+              localStorage.setItem(K_LAST_PULL_SYNCED_AT, meta.syncedAt);
+            } catch {
+              /* ignore */
+            }
+          }
+        }
+      }
+    }
+  } catch {
+    /* 拉取失败时不阻塞推送 */
+  }
+
+  const pushRes = await syncNow({ force: options.forcePush ?? true });
+  const msg = pushRes.ok
+    ? pulled
+      ? `双向同步完成（合并 ${attemptsAddedOrMerged} 做题 / ${strokesAddedOrMerged} 笔迹，已推回电脑）`
+      : '已推送最新进度到电脑端'
+    : pushRes.error || '同步失败';
+
+  return {
+    ok: pushRes.ok,
+    pulled,
+    attemptsAddedOrMerged,
+    strokesAddedOrMerged,
+    ankiAddedOrMerged,
+    pushed: pushRes.ok && !pushRes.skipped,
+    message: msg,
+  };
+}
+
 /**
  * 写入去抖：attempts / inkStrokes / ankiQueue 任意一张表被写，就排一次 45 秒后的推送。
  * 做题过程中笔迹每写一笔都会触发，靠 flushTimer 合并成一次，不会边写边传。
@@ -323,11 +409,45 @@ export function startAutoSync(): () => void {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const throttled = Date.now() - lastAttemptAt < VISIBLE_THROTTLE_MS;
     if (throttled && reason !== 'startup') return;
-    void syncNow().then((status) => {
+    void (async () => {
+      if (reason === 'startup' || reason === 'online') {
+        try {
+          const settings = await getAppSettings();
+          if (settings.autoSyncEnabled !== false && (await probeServer())) {
+            const metaRes = await fetch('./api/sync?meta=1', { cache: 'no-store' });
+            if (metaRes.ok) {
+              const meta = (await metaRes.json()) as {
+                empty?: boolean;
+                syncedAt?: string;
+                counts?: Record<string, number>;
+              };
+              const lastPulledAt = localStorage.getItem(K_LAST_PULL_SYNCED_AT) || '';
+              const totalRemote =
+                Number(meta.counts?.attempts || 0) +
+                Number(meta.counts?.inkStrokes || 0) +
+                Number(meta.counts?.ankiQueue || 0) +
+                Number(meta.counts?.wordNotes || 0);
+              if (!meta.empty && totalRemote > 0 && meta.syncedAt && meta.syncedAt > lastPulledAt) {
+                const pullRes = await pullAndMergeFromServer();
+                if (pullRes.ok) {
+                  try {
+                    localStorage.setItem(K_LAST_PULL_SYNCED_AT, meta.syncedAt);
+                  } catch {
+                    /* ignore */
+                  }
+                }
+              }
+            }
+          }
+        } catch {
+          /* ignore auto pull check errors */
+        }
+      }
+      const status = await syncNow();
       if (status.skipped && status.error) {
         console.debug('[autosync]', reason, '·', status.error);
       }
-    });
+    })();
   };
 
   const startupTimer = window.setTimeout(() => kick('startup'), STARTUP_DELAY_MS);

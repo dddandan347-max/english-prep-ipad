@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Clock,
   Contrast,
+  Download,
   ExternalLink,
   FileCheck2,
   ListChecks,
@@ -52,6 +53,14 @@ import {
   recordDailyPracticeTick,
   saveDailyQuota,
 } from '@/services/scratchpadHelpers';
+import {
+  computeVirtualWindow,
+  formatHotkeyLabel,
+  loadCustomHotkeys,
+  loadPencilDoubleTapAction,
+  matchesHotkey,
+} from '@/services/userPreferences';
+import { downloadChapterOfflinePack } from '@/services/vaultOfflinePack';
 
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
@@ -87,7 +96,23 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   initialFilter,
 }) => {
   const [practiceStyle, setPracticeStyle] = useState<'single' | 'mock'>('single');
-  const [showList, setShowList] = useState(true);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
+    () => typeof window !== 'undefined' && window.innerWidth < 960
+  );
+  const [showList, setShowList] = useState<boolean>(
+    () => typeof window === 'undefined' || window.innerWidth >= 960
+  );
+
+  // #46 Virtual queue scroll state, #47 background image preload, #44 offline chapter cache, #43/#49 signals
+  const listScrollRef = useRef<HTMLElement | null>(null);
+  const [listScrollTop, setListScrollTop] = useState(0);
+  const [listViewportH, setListViewportH] = useState(600);
+  const preloadedImgRef = useRef<Set<string>>(new Set());
+  const [offlinePackBusy, setOfflinePackBusy] = useState(false);
+  const [offlinePackProgress, setOfflinePackProgress] = useState<{ done: number; total: number } | null>(null);
+  const [externalAddPageSignal, setExternalAddPageSignal] = useState(0);
+  const [externalToggleFsSignal, setExternalToggleFsSignal] = useState(0);
+  const [externalClearDraftSignal, setExternalClearDraftSignal] = useState(0);
 
   // Filters
   const [book, setBook] = useState('all');
@@ -279,6 +304,105 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   const activeList = practiceStyle === 'mock' && mockStarted ? mockPaper : data?.items || [];
   const currentQ =
     practiceStyle === 'mock' && mockStarted ? mockPaper[mockIdx] || null : activeList[activeIdx] || null;
+
+  // #42 Responsive iPad Split View viewport tracking
+  useEffect(() => {
+    const onResize = () => {
+      const narrow = window.innerWidth < 960;
+      setIsNarrowViewport(narrow);
+      if (narrow) setShowList(false);
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+
+  // #46 Measure virtualized queue viewport height
+  useEffect(() => {
+    const el = listScrollRef.current;
+    if (!el || !showList) return;
+    setListViewportH(el.clientHeight || 600);
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (listScrollRef.current) setListViewportH(listScrollRef.current.clientHeight || 600);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [showList]);
+
+  const ITEM_ROW_HEIGHT = 60;
+  const virtualWindow = useMemo(
+    () => computeVirtualWindow(activeList.length, listScrollTop, listViewportH, ITEM_ROW_HEIGHT, 8),
+    [activeList.length, listScrollTop, listViewportH]
+  );
+
+  // Gently scroll active row into view when navigating via next/prev buttons or shortcuts
+  useEffect(() => {
+    const el = listScrollRef.current;
+    if (!el || !showList || practiceStyle === 'mock') return;
+    const rowTop = activeIdx * ITEM_ROW_HEIGHT;
+    const rowBottom = rowTop + ITEM_ROW_HEIGHT;
+    if (rowTop < el.scrollTop) {
+      el.scrollTop = Math.max(0, rowTop - 8);
+    } else if (rowBottom > el.scrollTop + el.clientHeight) {
+      el.scrollTop = rowBottom - el.clientHeight + 8;
+    }
+  }, [activeIdx, showList, practiceStyle]);
+
+  // #47 Background preloader for next 2 questions' question & answer images
+  useEffect(() => {
+    const list = practiceStyle === 'mock' && mockStarted ? mockPaper : activeList;
+    const curI = practiceStyle === 'mock' && mockStarted ? mockIdx : activeIdx;
+    if (list.length === 0) return;
+    const upcoming = [list[curI + 1], list[curI + 2]].filter(Boolean) as VaultQuestionItem[];
+    for (const q of upcoming) {
+      for (const relImg of [...(q.questionImages || []), ...(q.answerImages || [])]) {
+        const src = vaultAssetUrl(relImg);
+        if (preloadedImgRef.current.has(src)) continue;
+        if (preloadedImgRef.current.size > 200) {
+          preloadedImgRef.current.clear();
+        }
+        preloadedImgRef.current.add(src);
+        const preloadImg = new Image();
+        preloadImg.decoding = 'async';
+        preloadImg.src = src;
+      }
+    }
+  }, [activeIdx, activeList, mockIdx, mockPaper, mockStarted, practiceStyle]);
+
+  const handleDownloadOfflinePack = async () => {
+    if (offlinePackBusy || activeList.length === 0) return;
+    const targetItems = activeList.slice(0, 120);
+    setOfflinePackBusy(true);
+    setOfflinePackProgress({ done: 0, total: targetItems.length });
+    try {
+      const qs = new URLSearchParams({
+        subject,
+        book,
+        chapter,
+        qtype,
+        status,
+        mode,
+        limit: '200',
+        offset: '0',
+      });
+      if (searchQ.trim()) qs.set('q', searchQ.trim());
+      const res = await downloadChapterOfflinePack({
+        subject,
+        chapter,
+        queryUrl: `./api/vault/questions?${qs.toString()}`,
+        items: targetItems,
+        onProgress: (done, total) => setOfflinePackProgress({ done, total }),
+      });
+      showToast(
+        `📥 离线题包已就绪：已缓存 ${res.cachedUrls} 项（${chapter === 'all' ? '当前筛选前 ' + targetItems.length + ' 题' : chapter}）`
+      );
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '离线缓存失败');
+    } finally {
+      setOfflinePackBusy(false);
+      setOfflinePackProgress(null);
+    }
+  };
 
   // Reset AI streaming state cleanly when switching questions
   useEffect(() => {
@@ -590,7 +714,27 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
 
-  // Keyboard shortcuts: Left/Right switch question, Space toggle answer, 1-5 quick FSRS rating
+  // Keyboard shortcuts (#49 customizable bindings + 1-5 quick FSRS rating)
+  const handlePencilDoubleTap = useCallback(() => {
+    const action = loadPencilDoubleTapAction();
+    if (action === 'undo') {
+      void handleUndoInk();
+      showToast('↩️ Apple Pencil 双击：已撤销上一笔');
+    } else if (action === 'toggle_red_pen') {
+      setInkConfig((c) => ({
+        ...c,
+        tool: 'pen',
+        color: c.color === '#dc2626' ? '#1d4ed8' : '#dc2626',
+      }));
+      showToast('🖊️ Apple Pencil 双击：已切换红笔/蓝笔');
+    } else if (action === 'add_page') {
+      setExternalAddPageSignal((n) => n + 1);
+      showToast('📄 Apple Pencil 双击：已新增一页草稿纸');
+    } else {
+      setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }));
+    }
+  }, [handleUndoInk]);
+
   const keyActionRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyActionRef.current = (e: KeyboardEvent) => {
     if (e.metaKey || e.ctrlKey || e.altKey || zoomImg) return;
@@ -605,8 +749,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
       return;
     }
     if (!currentQ) return;
+    const hotkeys = loadCustomHotkeys();
     const isMock = practiceStyle === 'mock' && mockStarted;
-    if (e.key === 'ArrowLeft') {
+
+    if (matchesHotkey(e, hotkeys.prevQuestion)) {
       e.preventDefault();
       if (isMock) {
         setMockIdx((i) => Math.max(0, i - 1));
@@ -618,7 +764,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
       }
       return;
     }
-    if (e.key === 'ArrowRight') {
+    if (matchesHotkey(e, hotkeys.nextQuestion)) {
       e.preventDefault();
       if (isMock) {
         setMockIdx((i) => Math.min(mockPaper.length - 1, i + 1));
@@ -630,10 +776,40 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
       }
       return;
     }
-    if (e.code === 'Space') {
+    if (matchesHotkey(e, hotkeys.toggleAnswer)) {
       if (isMock && !mockSubmitted) return;
       e.preventDefault();
       setShowAnswer((v) => !v);
+      return;
+    }
+    if (matchesHotkey(e, hotkeys.aiExplain)) {
+      e.preventDefault();
+      if (!aiExplainBusy) void handleRunAiExplain();
+      return;
+    }
+    if (matchesHotkey(e, hotkeys.clearDraft)) {
+      e.preventDefault();
+      setExternalClearDraftSignal((n) => n + 1);
+      return;
+    }
+    if (matchesHotkey(e, hotkeys.fullscreenPad)) {
+      e.preventDefault();
+      setExternalToggleFsSignal((n) => n + 1);
+      return;
+    }
+    if (matchesHotkey(e, hotkeys.addPage)) {
+      e.preventDefault();
+      setExternalAddPageSignal((n) => n + 1);
+      showToast('📄 快捷键：已新增一页草稿纸');
+      return;
+    }
+    if (matchesHotkey(e, hotkeys.toggleRedPen)) {
+      e.preventDefault();
+      setInkConfig((c) => ({
+        ...c,
+        tool: 'pen',
+        color: c.color === '#dc2626' ? '#1d4ed8' : '#dc2626',
+      }));
       return;
     }
     if (/^[1-5]$/.test(e.key) && showAnswer && !ratingBusy && (!isMock || mockSubmitted)) {
@@ -775,6 +951,22 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
               className="w-28 bg-transparent text-xs outline-none"
             />
           </div>
+          <button
+            type="button"
+            disabled={offlinePackBusy || activeList.length === 0}
+            onClick={() => void handleDownloadOfflinePack()}
+            title="预下载当前章节/筛选列表的题目图片与关联笔记到本地，断网/高铁上可离线刷题"
+            className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-45 dark:text-emerald-300"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>
+              {offlinePackProgress
+                ? `缓存 ${offlinePackProgress.done}/${offlinePackProgress.total}`
+                : chapter !== 'all'
+                ? '离线缓存本章'
+                : '离线缓存本组'}
+            </span>
+          </button>
           <button
             type="button"
             onClick={() => setShowList((v) => !v)}
@@ -925,65 +1117,94 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
         </div>
       ) : (
         <div className="flex flex-1 overflow-hidden">
-          {/* Left Queue List */}
+          {/* Left Queue List (#46 virtualized + #42 slide-over drawer on narrow iPad Split View) */}
+          {showList && isNarrowViewport && !(practiceStyle === 'mock' && mockStarted) && (
+            <div
+              className="fixed inset-0 z-30 bg-stone-950/35 backdrop-blur-[1px]"
+              onClick={() => setShowList(false)}
+            />
+          )}
           {showList && !(practiceStyle === 'mock' && mockStarted) && (
-            <aside className="ipad-scroll w-64 shrink-0 space-y-1 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2">
+            <aside
+              ref={listScrollRef}
+              onScroll={(e) => setListScrollTop(e.currentTarget.scrollTop)}
+              className={
+                isNarrowViewport
+                  ? 'ipad-scroll fixed inset-y-0 left-0 z-40 w-72 max-w-[84vw] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 shadow-2xl'
+                  : 'ipad-scroll w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2'
+              }
+            >
               {activeList.length === 0 ? (
                 <div className="p-4 text-center text-xs text-[var(--text-secondary)]">
                   {loading ? '加载题库中…' : mode === 'review' ? '今日暂无到期或已开刷的题' : '没有符合条件的题目'}
                 </div>
               ) : (
                 <>
-                  {activeList.map((item, idx) => {
-                    const isActive = idx === activeIdx;
-                    return (
-                      <button
-                        key={item.rel}
-                        type="button"
-                        onClick={() => {
-                          setActiveIdx(idx);
-                          setShowAnswer(false);
-                          setShowPrevInk(false);
-                        }}
-                        className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                          isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'hover:bg-[var(--bg-card)]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1">
-                          <span className="truncate font-bold">{item.id}</span>
-                          <span className="flex shrink-0 items-center gap-1">
-                            {item.hasAiExplain && (
-                              <span
-                                className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
-                                  isActive
-                                    ? 'bg-white/25 text-white'
-                                    : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
-                                }`}
-                              >
-                                AI
-                              </span>
-                            )}
-                            <span
-                              className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
-                                isActive
-                                  ? 'bg-white/20 text-white'
-                                  : item.reps === 0
-                                  ? 'bg-stone-500/12 text-[var(--text-secondary)]'
-                                  : item.proficiency >= 70
-                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  <div
+                    data-testid="qbank-virtual-list"
+                    style={{ height: `${virtualWindow.totalHeight}px` }}
+                    className="relative w-full"
+                  >
+                    <div
+                      style={{ transform: `translateY(${virtualWindow.offsetTop}px)` }}
+                      className="absolute inset-x-0 top-0"
+                    >
+                      {activeList
+                        .slice(virtualWindow.startIndex, virtualWindow.endIndex)
+                        .map((item, localIdx) => {
+                          const idx = virtualWindow.startIndex + localIdx;
+                          const isActive = idx === activeIdx;
+                          return (
+                            <button
+                              key={item.rel}
+                              type="button"
+                              onClick={() => {
+                                setActiveIdx(idx);
+                                setShowAnswer(false);
+                                setShowPrevInk(false);
+                                if (isNarrowViewport) setShowList(false);
+                              }}
+                              className={`mb-1 flex h-[56px] w-full flex-col justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors ${
+                                isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'hover:bg-[var(--bg-card)]'
                               }`}
                             >
-                              {item.reps === 0 ? '未做' : `${item.proficiency}%`}
-                            </span>
-                          </span>
-                        </div>
-                        <div className="truncate text-[10px] opacity-80">
-                          {item.book} · {item.qtype} · {item.linkedConcept || item.chapter}
-                        </div>
-                      </button>
-                    );
-                  })}
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="truncate font-bold">{item.id}</span>
+                                <span className="flex shrink-0 items-center gap-1">
+                                  {item.hasAiExplain && (
+                                    <span
+                                      className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
+                                        isActive
+                                          ? 'bg-white/25 text-white'
+                                          : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                                      }`}
+                                    >
+                                      AI
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
+                                      isActive
+                                        ? 'bg-white/20 text-white'
+                                        : item.reps === 0
+                                        ? 'bg-stone-500/12 text-[var(--text-secondary)]'
+                                        : item.proficiency >= 70
+                                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                    }`}
+                                  >
+                                    {item.reps === 0 ? '未做' : `${item.proficiency}%`}
+                                  </span>
+                                </span>
+                              </div>
+                              <div className="truncate text-[10px] opacity-80">
+                                {item.book} · {item.qtype} · {item.linkedConcept || item.chapter}
+                              </div>
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
                   {data && (
                     <div className="space-y-1.5 border-t border-[var(--border-subtle)] px-1.5 pt-2 pb-16 text-center text-[10px] text-[var(--text-secondary)]">
                       <div>
@@ -1254,6 +1475,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   onClearPageStrokes={handleClearPageStrokes}
                   onDiagnoseScratchpad={(png) => void handleDiagnoseScratchpad(png)}
                   diagnosing={aiDiagnoseBusy}
+                  externalAddPageSignal={externalAddPageSignal}
+                  externalToggleFullscreenSignal={externalToggleFsSignal}
+                  externalClearDraftSignal={externalClearDraftSignal}
+                  onPencilToggleAction={handlePencilDoubleTap}
                 />
 
                 {/* Answer Reveal + Prev/Next + FSRS Rating */}
@@ -1299,7 +1524,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                         下一题 <ChevronRight className="h-3.5 w-3.5" />
                       </button>
                       <span className="hidden lg:inline text-[10px] text-[var(--text-secondary)]">
-                        快捷键：←/→ 切题 · Space 答案 · 1-5 评分
+                        快捷键：{(() => {
+                          const hk = loadCustomHotkeys();
+                          return `${formatHotkeyLabel(hk.prevQuestion)}/${formatHotkeyLabel(hk.nextQuestion)} 切题 · ${formatHotkeyLabel(hk.toggleAnswer)} 答案 · ${formatHotkeyLabel(hk.fullscreenPad)} 全屏 · 1-5 评分`;
+                        })()}
                       </span>
                     </div>
 

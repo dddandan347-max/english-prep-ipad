@@ -7,6 +7,7 @@ import {
   BookMarked,
   BarChart3,
   FilePlus2,
+  RefreshCw,
   Settings,
   Clock,
   Play,
@@ -28,11 +29,13 @@ import {
 import type { ExamAttempt, ExamCategory, ExamPaper, SectionType } from './types/exam';
 import type { AppSettings } from './types/anki';
 import { fetchKbHealth } from './services/kbBridgeService';
-import { startAutoSync } from './services/autoSyncService';
+import { startAutoSync, syncBidirectionalNow } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
+import { loadCustomChannels, type CustomSubjectChannel } from './services/userPreferences';
+import type { CommandPaletteAction } from './components/QuickSearchModal';
 import { parseSourceJumpTarget } from './services/videoTimeline';
 import { ErrorBoundary } from './components/ErrorBoundary';
-import { getUiThemeMeta, resolveUiTheme } from './config/uiThemes';
+import { getUiThemeMeta, resolveUiTheme, UI_THEME_LIST } from './config/uiThemes';
 import { ThemeSwitcherButton } from './components/ThemeSwitcherButton';
 
 const QuickSearchModal = lazy(() =>
@@ -157,6 +160,9 @@ export const App: React.FC = () => {
   });
   const [subjectMode, setSubjectMode] = useState<SubjectMode>('practice');
   const [vaultOpenTarget, setVaultOpenTarget] = useState<{ path?: string; link?: string } | null>(null);
+  const [customChannels, setCustomChannels] = useState<CustomSubjectChannel[]>(() => loadCustomChannels());
+  const [activeCustomChannelId, setActiveCustomChannelId] = useState<string | null>(null);
+  const [syncingNow, setSyncingNow] = useState(false);
   const [qbankFilterJump, setQbankFilterJump] = useState<{
     book?: string;
     chapter?: string;
@@ -227,9 +233,12 @@ export const App: React.FC = () => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
     const onMq = (e: MediaQueryListEvent) => setSysDark(e.matches);
     mq?.addEventListener('change', onMq);
+    const onCustomChannels = () => setCustomChannels(loadCustomChannels());
+    window.addEventListener('engprep-custom-channels', onCustomChannels);
     return () => {
       window.removeEventListener('engprep-auto-sync', onAutoSync);
       window.removeEventListener('engprep-sw-update', onSwUpdate);
+      window.removeEventListener('engprep-custom-channels', onCustomChannels);
       mq?.removeEventListener('change', onMq);
       stopAutoSync();
     };
@@ -447,6 +456,139 @@ export const App: React.FC = () => {
     }
   }, [resolvedTheme, themeMeta]);
 
+  const handleTriggerBidirectionalSync = async () => {
+    if (syncingNow) return;
+    setSyncingNow(true);
+    try {
+      const res = await syncBidirectionalNow({ forcePush: true });
+      if (res.ok) setServerOnline(true);
+      setCallbackBanner(res.ok ? `🔄 ${res.message}` : `⚠️ ${res.message}`);
+      window.setTimeout(() => setCallbackBanner(null), 3600);
+    } finally {
+      setSyncingNow(false);
+    }
+  };
+
+  const activeCustomChannel = useMemo(
+    () => (activeCustomChannelId ? customChannels.find((c) => c.id === activeCustomChannelId) || null : null),
+    [activeCustomChannelId, customChannels]
+  );
+
+  const commandPaletteActions: CommandPaletteAction[] = useMemo(
+    () => [
+      {
+        id: 'due-math',
+        title: '> 今日到期数学题',
+        subtitle: '跳转到考研数学 · 做题模式 · 今日到期',
+        icon: '📐',
+        keywords: ['数学', '到期', 'math', 'due', 'fuxi'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('math');
+          setQbankFilterJump({ status: 'due', key: Date.now() });
+          setSubjectMode('practice');
+        },
+      },
+      {
+        id: 'due-control',
+        title: '> 今日到期 816 自控',
+        subtitle: '跳转到 816 自控 · 做题模式 · 今日到期',
+        icon: '⚙️',
+        keywords: ['816', '自控', '到期', 'control', 'due'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('control');
+          setQbankFilterJump({ status: 'due', key: Date.now() });
+          setSubjectMode('practice');
+        },
+      },
+      {
+        id: 'stats-math',
+        title: '> 考研数学统计面板',
+        subtitle: '查看数学各章节正确率与薄弱点',
+        icon: '📊',
+        keywords: ['数学', '统计', 'stats', 'dashboard'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('math');
+          setSubjectMode('stats');
+        },
+      },
+      {
+        id: 'stats-control',
+        title: '> 816 自控统计面板',
+        subtitle: '查看 816 自控各章节掌控度',
+        icon: '📈',
+        keywords: ['816', '自控', '统计', 'stats', 'control'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('control');
+          setSubjectMode('stats');
+        },
+      },
+      {
+        id: 'stats-english',
+        title: '> 考研英语统计面板',
+        subtitle: '查看阅读题型正确率与错题统计',
+        icon: '🔤',
+        keywords: ['英语', '统计', 'english', 'stats'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('english');
+          setSubjectMode('stats');
+        },
+      },
+      {
+        id: 'vault-notes',
+        title: '> 全库知识库笔记',
+        subtitle: '打开全科知识库目录树与编辑工作台',
+        icon: '💻',
+        keywords: ['全库', '笔记', 'vault', 'notes'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('vault');
+          setSubjectMode('notes');
+        },
+      },
+      {
+        id: 'bi-sync',
+        title: '> 立即双向同步（PC ↔ iPad）',
+        subtitle: '拉取合并电脑端快照并推送本机最新记录',
+        icon: '🔄',
+        keywords: ['同步', 'sync', '备份', 'backup'],
+        run: () => void handleTriggerBidirectionalSync(),
+      },
+      {
+        id: 'open-settings',
+        title: '> 打开设置 / 时光机 / 快捷键',
+        subtitle: '配置主题、DeepSeek Key、备份回滚与自定义频道',
+        icon: '⚙️',
+        keywords: ['设置', '时光机', '快捷键', 'settings', 'timemachine'],
+        run: () => setShowSettings(true),
+      },
+      ...UI_THEME_LIST.map((t) => ({
+        id: `theme-${t.key}`,
+        title: `> 切换「${t.label}」主题`,
+        subtitle: t.desc,
+        icon: t.isDark ? '🌙' : '🎨',
+        keywords: ['主题', 'theme', t.key, t.label, t.group],
+        run: () => void handleSaveSettings({ paperTheme: t.key }),
+      })),
+      ...customChannels.map((ch) => ({
+        id: `custom:${ch.id}`,
+        title: `> 频道：${ch.label}`,
+        subtitle: `打开自定义知识库频道 (${ch.pathPrefix})`,
+        icon: ch.icon,
+        keywords: [ch.label, ch.pathPrefix, '自定义', '频道'],
+        run: () => {
+          setActiveCustomChannelId(ch.id);
+          setSubjectMode('notes');
+        },
+      })),
+    ],
+    [customChannels]
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -562,6 +704,16 @@ export const App: React.FC = () => {
                     />
                     {serverOnline === true ? '在线同步' : serverOnline === false ? '离线缓存' : '连接中'}
                   </span>
+                  <button
+                    type="button"
+                    disabled={syncingNow}
+                    onClick={() => void handleTriggerBidirectionalSync()}
+                    title="点击立即执行 PC ↔ iPad 双向增量同步"
+                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold hover:border-indigo-500 disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-2.5 w-2.5 ${syncingNow ? 'animate-spin text-indigo-500' : ''}`} />
+                    <span>{syncingNow ? '同步中' : '双向同步'}</span>
+                  </button>
                   {studyBannerStats.daysLeft !== null && (
                     <span className="text-[11px] font-medium text-[var(--text-secondary)]">
                       距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 · 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
@@ -696,6 +848,7 @@ export const App: React.FC = () => {
                   key={ch.key}
                   type="button"
                   onClick={() => {
+                    setActiveCustomChannelId(null);
                     setActiveSubject(ch.key);
                     try {
                       localStorage.setItem('engprep_active_subject', ch.key);
@@ -709,12 +862,30 @@ export const App: React.FC = () => {
                     setQbankFilterJump(null);
                   }}
                   className={`rounded-xl px-3 py-1.5 transition-colors ${
-                    activeSubject === ch.key
+                    !activeCustomChannelId && activeSubject === ch.key
                       ? 'bg-indigo-600 text-white shadow-2xs'
                       : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {ch.label}
+                </button>
+              ))}
+              {customChannels.map((ch) => (
+                <button
+                  key={ch.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveCustomChannelId(ch.id);
+                    setSubjectMode('notes');
+                  }}
+                  title={`自定义目录频道：${ch.pathPrefix}`}
+                  className={`rounded-xl px-3 py-1.5 transition-colors ${
+                    activeCustomChannelId === ch.id
+                      ? 'bg-emerald-600 text-white shadow-2xs'
+                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {ch.icon} {ch.label}
                 </button>
               ))}
             </div>
@@ -769,7 +940,24 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {subjectMode === 'stats' ? (
+          {activeCustomChannel ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                    正在加载自定义频道「{activeCustomChannel.label}」…
+                  </div>
+                }
+              >
+                <VaultNotesWorkspace
+                  subject="all"
+                  pathPrefix={activeCustomChannel.pathPrefix}
+                  initialNotePath={vaultOpenTarget?.path}
+                  initialLink={vaultOpenTarget?.link}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : subjectMode === 'stats' ? (
             <ErrorBoundary>
               <Suspense
                 fallback={
@@ -1301,6 +1489,7 @@ export const App: React.FC = () => {
         {showQuickSearch && (
           <QuickSearchModal
             papers={allPapers}
+            commands={commandPaletteActions}
             onOpenPaper={(paperId) => {
               setActiveSubject('english');
               setSubjectMode('practice');

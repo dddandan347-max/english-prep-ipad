@@ -19,6 +19,7 @@ import {
   type SyncStatus,
 } from '@/services/autoSyncService';
 import { EXAM_TARGET } from '@/config/examTarget';
+import { SettingsAdvancedSections } from './SettingsAdvancedSections';
 
 interface SettingsModalProps {
   settings: AppSettings;
@@ -1126,6 +1127,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
               </div>
             )}
           </section>
+
+          <SettingsAdvancedSections onStatus={(msg) => setStatusMsg(msg)} />
 
           {statusMsg && (
             <div className="rounded-xl bg-emerald-500/15 p-3 font-semibold text-emerald-800 dark:text-emerald-300">

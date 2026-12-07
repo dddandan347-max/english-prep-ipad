@@ -18,6 +18,12 @@ import {
 import { computeRouthTable } from '../src/services/formulaCheatsheets.ts';
 import { extractNoteFlashcards } from '../src/services/vaultNoteTools.ts';
 import {
+  computeArchiveDiff,
+  computeVirtualWindow,
+  formatHotkeyLabel,
+  matchesHotkey,
+} from '../src/services/userPreferences.ts';
+import {
   extractMarkdownHeadings,
   parseSimpleMermaidGraph,
   protectMarkdownMath,
@@ -930,4 +936,60 @@ test('vault backlinks, tree mastery dots, and concept drill filtering work on re
     limit: 3,
   });
   assert.ok(drill.items.length > 0);
+});
+
+test('features 44-50 helpers: virtual window, custom hotkeys, archive diff, custom pathPrefix tree & sw offline pack', async () => {
+  // #46 Virtual list windowing keeps visible DOM slices bounded even for 3886 items
+  const emptyWin = computeVirtualWindow(0, 0, 600, 60);
+  assert.equal(emptyWin.startIndex, 0);
+  assert.equal(emptyWin.endIndex, 0);
+  assert.equal(emptyWin.totalHeight, 0);
+
+  const midWin = computeVirtualWindow(3886, 6000, 600, 60, 8);
+  assert.equal(midWin.totalHeight, 3886 * 60);
+  assert.ok(midWin.endIndex - midWin.startIndex <= 30);
+  assert.ok(midWin.startIndex >= 90 && midWin.endIndex <= 130);
+  assert.equal(midWin.offsetTop, midWin.startIndex * 60);
+
+  // #49 Custom hotkeys matcher & formatter
+  assert.equal(matchesHotkey({ code: 'KeyE', key: 'e' }, 'KeyE'), true);
+  assert.equal(matchesHotkey({ code: 'KeyE', key: 'e', ctrlKey: true }, 'KeyE'), false);
+  assert.equal(matchesHotkey({ code: 'Space', key: ' ' }, 'Space'), true);
+  assert.equal(matchesHotkey({ code: 'ArrowLeft', key: 'ArrowLeft' }, 'ArrowLeft'), true);
+  assert.equal(formatHotkeyLabel('ArrowLeft'), '←');
+  assert.equal(formatHotkeyLabel('KeyE'), 'E');
+  assert.equal(formatHotkeyLabel('Space'), 'Space');
+
+  // #48 Time Machine archive diff computation
+  const diffs = computeArchiveDiff(
+    { attempts: 18, inkStrokes: 120, ankiQueue: 40, wordNotes: 55 },
+    { attempts: 15, inkStrokes: 140, ankiQueue: 40, wordNotes: 50 }
+  );
+  assert.equal(diffs.find((d) => d.key === 'attempts')?.delta, 3);
+  assert.equal(diffs.find((d) => d.key === 'inkStrokes')?.delta, -20);
+  assert.equal(diffs.find((d) => d.key === 'ankiQueue')?.delta, 0);
+  assert.equal(diffs.find((d) => d.key === 'wordNotes')?.delta, 5);
+
+  // #50 Custom subject channel pathPrefix filtering
+  const filteredTree = await buildNotesTree('all', '816复试项目库');
+  assert.ok(filteredTree.length > 0, 'expected notes under 816复试项目库 prefix');
+  const collectRels = (nodes, out = []) => {
+    for (const n of nodes) {
+      if (n.kind === 'file') out.push(n.rel);
+      if (n.children) collectRels(n.children, out);
+    }
+    return out;
+  };
+  const filteredRels = collectRels(filteredTree);
+  assert.ok(filteredRels.length > 0);
+  assert.ok(
+    filteredRels.every((r) => r.startsWith('816复试项目库/')),
+    'all filtered notes must stay inside custom pathPrefix'
+  );
+
+  // #44 Service worker preserves engprep-vault-offline-v1 cache across updates & intercepts /api/vault/asset
+  const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
+  assert.ok(swText.includes('engprep-vault-offline-v1'));
+  assert.ok(swText.includes("k === CACHE_NAME || k === VAULT_OFFLINE_CACHE"));
+  assert.ok(swText.includes("url.pathname === '/api/vault/asset'"));
 });
