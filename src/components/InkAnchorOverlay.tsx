@@ -44,6 +44,8 @@ interface InkAnchorOverlayProps {
   onScribbleErased?: (count: number) => void;
   onInkHistoryPush?: (action: InkHistoryAction) => void;
   onPencilToggleTool?: () => void;
+  idleTouchAction?: 'pan-y' | 'pan-x pan-y' | 'auto';
+  style?: React.CSSProperties;
   className?: string;
   children: React.ReactNode;
 }
@@ -295,6 +297,8 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
   onScribbleErased,
   onInkHistoryPush,
   onPencilToggleTool,
+  idleTouchAction = 'pan-y',
+  style: customStyle,
   className = '',
   children,
 }) => {
@@ -336,11 +340,13 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
     if (!el) return;
     const update = () => {
       const r = el.getBoundingClientRect();
-      if (r.width > 0 && r.height > 0) {
+      const w = el.offsetWidth || r.width;
+      const h = el.offsetHeight || r.height;
+      if (w > 0 && h > 0) {
         setBoxSize((prev) =>
-          Math.abs(prev.w - r.width) < 1 && Math.abs(prev.h - r.height) < 1
+          Math.abs(prev.w - w) < 1 && Math.abs(prev.h - h) < 1
             ? prev
-            : { w: r.width, h: r.height }
+            : { w, h }
         );
       }
     };
@@ -370,6 +376,11 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       const hasStylus = Array.from(ev.touches).some(
         (t) => (t as Touch & { touchType?: string }).touchType === 'stylus'
       );
+
+      // Let 2+ finger gestures pass through to parent pinch-to-zoom handlers
+      if (!hasStylus && ev.touches.length >= 2) {
+        return;
+      }
 
       if (hasStylus) {
         markStylusActive();
@@ -817,7 +828,8 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       onPointerUp={finishPointerStroke}
       onPointerCancel={finishPointerStroke}
       style={{
-        touchAction: inkConfig.allowTouchOrMouseDraw && inkConfig.enabled ? 'none' : 'pan-y',
+        ...customStyle,
+        touchAction: inkConfig.allowTouchOrMouseDraw && inkConfig.enabled ? 'none' : idleTouchAction,
         WebkitUserSelect: 'none',
         WebkitTouchCallout: 'none',
       }}

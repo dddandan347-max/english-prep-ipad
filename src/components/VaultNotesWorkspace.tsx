@@ -38,6 +38,7 @@ import {
   type VaultTreeNode,
 } from '@/services/vaultService';
 import { extractMarkdownHeadings } from '@/services/vaultMathProtect';
+import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
 import { VaultMarkdownRenderer, type MaskMode } from './VaultMarkdownRenderer';
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
@@ -108,17 +109,17 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [noteAiStreaming, setNoteAiStreaming] = useState('');
   const [noteAiInput, setNoteAiInput] = useState('');
 
-  const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
+  const [inkConfig, setInkConfig] = useState<ActiveInkConfig>(() => ({
     enabled: false,
     tool: 'pen',
     color: '#2563eb',
     size: 2.8,
     thinning: 0.45,
-    allowTouchOrMouseDraw: true,
+    allowTouchOrMouseDraw: !loadPencilOnlyPreference(),
     scribbleToErase: true,
     showExamLayer: true,
     showReviewLayer: true,
-  });
+  }));
   const [inkUndoStack, setInkUndoStack] = useState<InkHistoryAction[]>([]);
 
   const showToast = (msg: string) => {

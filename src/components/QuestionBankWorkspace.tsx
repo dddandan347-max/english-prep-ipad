@@ -8,12 +8,9 @@ import {
   ChevronRight,
   Clock,
   ExternalLink,
-  Eye,
-  EyeOff,
   FileCheck2,
   ListChecks,
   MessageSquare,
-  PenTool,
   Play,
   RefreshCw,
   Save,
@@ -21,7 +18,6 @@ import {
   Send,
   Sparkles,
   Square,
-  Trash2,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
@@ -38,10 +34,12 @@ import {
   type VaultQuestionItem,
   type VaultQuestionsResponse,
 } from '@/services/vaultService';
-import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
+import { type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
 import { VaultNotesWorkspace } from './VaultNotesWorkspace';
 import { VaultMarkdownRenderer } from './VaultMarkdownRenderer';
+import { ZoomableScratchpad } from './ZoomableScratchpad';
+import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
 
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
@@ -107,18 +105,18 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
   const [mockPaper, setMockPaper] = useState<VaultQuestionItem[]>([]);
   const [mockIdx, setMockIdx] = useState(0);
 
-  // Apple Pencil ink state (always active on scratchpad)
-  const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
+  // Apple Pencil ink state (defaults to Pencil-Only so palms/fingers pan & zoom without stray strokes)
+  const [inkConfig, setInkConfig] = useState<ActiveInkConfig>(() => ({
     enabled: true,
     tool: 'pen',
     color: '#1d4ed8',
     size: 2.8,
     thinning: 0.45,
-    allowTouchOrMouseDraw: true,
+    allowTouchOrMouseDraw: !loadPencilOnlyPreference(),
     scribbleToErase: true,
     showExamLayer: true,
     showReviewLayer: true,
-  });
+  }));
   const [inkUndoStack, setInkUndoStack] = useState<InkHistoryAction[]>([]);
 
   const showToast = (msg: string) => {
@@ -391,16 +389,6 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     [] as InkStroke[]
   );
 
-  const combinedStrokes = useMemo(() => {
-    if (!showPrevInk || !prevStrokes?.length) return strokes || [];
-    const ghosted = prevStrokes.map((s) => ({
-      ...s,
-      color: '#9ca3af',
-      layer: 'review' as const,
-    }));
-    return [...ghosted, ...(strokes || [])];
-  }, [strokes, prevStrokes, showPrevInk]);
-
   const pushInkHistory = useCallback((action: InkHistoryAction) => {
     setInkUndoStack((prev) => [...prev.slice(-29), action]);
   }, []);
@@ -418,13 +406,16 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     }
   }, [inkUndoStack]);
 
-  const handleClearScratchpad = useCallback(async () => {
-    if (!strokes || strokes.length === 0) return;
-    const toDelete = [...strokes];
-    await db.inkStrokes.bulkDelete(toDelete.map((s) => s.id));
-    pushInkHistory({ kind: 'delete', strokes: toDelete });
-    showToast('🧹 已清空本题当前草稿（点浮动工具栏可撤销）');
-  }, [strokes, pushInkHistory]);
+  const handleClearPageStrokes = useCallback(
+    async (_anchorId: string, pageStrokes: InkStroke[]) => {
+      if (!pageStrokes || pageStrokes.length === 0) return;
+      const toDelete = [...pageStrokes];
+      await db.inkStrokes.bulkDelete(toDelete.map((s) => s.id));
+      pushInkHistory({ kind: 'delete', strokes: toDelete });
+      showToast('🧹 已清空当前页草稿（点浮动工具栏可撤销）');
+    },
+    [pushInkHistory]
+  );
 
   const handleRate = async (rating: FsrsRating) => {
     if (!currentQ) return;
@@ -981,65 +972,23 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                   </div>
                 </div>
 
-                {/* Apple Pencil Math / Control Scratchpad */}
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 shadow-2xs">
-                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="inline-flex items-center gap-1.5 font-bold">
-                      <PenTool className="h-3.5 w-3.5 text-indigo-600" />
-                      <span>
-                        Apple Pencil 演算草稿纸
-                        {mode === 'review'
-                          ? `（第 ${currentRound} 轮空白重做 · 自动隐藏历史笔迹）`
-                          : ''}
-                      </span>
-                    </span>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {mode === 'review' && (
-                        <button
-                          type="button"
-                          onClick={() => setShowPrevInk((v) => !v)}
-                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                            showPrevInk
-                              ? 'bg-amber-600 text-white'
-                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
-                          }`}
-                        >
-                          {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                          <span>{showPrevInk ? '正在对比上次笔迹（灰色）' : '对比上次笔迹'}</span>
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        disabled={!strokes || strokes.length === 0}
-                        onClick={() => void handleClearScratchpad()}
-                        title="清空当前题草稿笔迹（支持撤销恢复）"
-                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold hover:border-rose-500/50 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        <span>清空草稿</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <InkAnchorOverlay
-                    paperId={`qbank::${currentQ.subject}`}
-                    sectionId={qSectionId}
-                    anchorId="scratchpad"
-                    round={currentRound}
-                    currentLayer="exam"
-                    inkConfig={inkConfig}
-                    strokes={combinedStrokes}
-                    onInkHistoryPush={pushInkHistory}
-                    onPencilToggleTool={() =>
-                      setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                    }
-                    className="min-h-[300px] rounded-xl border border-dashed border-stone-400/40 bg-white bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:18px_18px] dark:bg-stone-900 dark:bg-[radial-gradient(#334155_1px,transparent_1px)]"
-                  >
-                    <div className="pointer-events-none p-3 text-[11px] text-stone-400 select-none">
-                      在此区域直接用 Apple Pencil / 鼠标推导演算过程…
-                    </div>
-                  </InkAnchorOverlay>
-                </div>
+                {/* Zoomable Multi-Page Apple Pencil Scratchpad */}
+                <ZoomableScratchpad
+                  paperId={`qbank::${currentQ.subject}`}
+                  sectionId={qSectionId}
+                  round={currentRound}
+                  mode={mode}
+                  questionTitle={currentQ.id}
+                  questionImages={currentQ.questionImages}
+                  inkConfig={inkConfig}
+                  onChangeInkConfig={setInkConfig}
+                  allRoundStrokes={strokes || []}
+                  prevRoundStrokes={prevStrokes || []}
+                  showPrevInk={showPrevInk}
+                  onTogglePrevInk={() => setShowPrevInk((v) => !v)}
+                  onInkHistoryPush={pushInkHistory}
+                  onClearPageStrokes={handleClearPageStrokes}
+                />
 
                 {/* Answer Reveal + Prev/Next + FSRS Rating */}
                 <div className="space-y-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4">

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Eraser, Eye, EyeOff, Highlighter, MoveHorizontal, PenTool, Undo2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { Eraser, Eye, EyeOff, Hand, Highlighter, MoveHorizontal, PenTool, Undo2, ChevronLeft, ChevronRight } from 'lucide-react';
 import type { ActiveInkConfig } from './InkAnchorOverlay';
+import { savePencilOnlyPreference } from '@/services/scratchpadHelpers';
 
 type DockPos = 'bottom-left' | 'bottom-center' | 'bottom-right';
 
@@ -160,6 +161,37 @@ export const FloatingInkDock: React.FC<FloatingInkDockProps> = ({
             }`}
           >
             {inkVisible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+          </button>
+
+          <button
+            type="button"
+            title={
+              !inkConfig.allowTouchOrMouseDraw
+                ? '当前：仅 Apple Pencil 书写（防手掌误触），点击切换允许手指/鼠标'
+                : '当前：允许手指/鼠标书写，点击切回仅笔书写'
+            }
+            onClick={() => {
+              const nextPencilOnly = inkConfig.allowTouchOrMouseDraw;
+              savePencilOnlyPreference(nextPencilOnly);
+              onChangeInk((c) => ({ ...c, allowTouchOrMouseDraw: !nextPencilOnly }));
+            }}
+            className={`flex h-7 items-center gap-1 rounded-xl px-1.5 text-[10px] font-bold transition-colors ${
+              !inkConfig.allowTouchOrMouseDraw
+                ? 'bg-indigo-600/15 text-indigo-700 ring-1 ring-indigo-500/50 dark:text-indigo-300'
+                : 'bg-amber-500/18 text-amber-700 ring-1 ring-amber-500/50 dark:text-amber-300'
+            }`}
+          >
+            {!inkConfig.allowTouchOrMouseDraw ? (
+              <>
+                <PenTool className="h-3 w-3" />
+                <span>仅笔</span>
+              </>
+            ) : (
+              <>
+                <Hand className="h-3 w-3" />
+                <span>手+笔</span>
+              </>
+            )}
           </button>
 
           <button

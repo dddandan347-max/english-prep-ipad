@@ -8,6 +8,13 @@ import {
   UI_THEME_LIST,
 } from '../src/config/uiThemes.ts';
 import {
+  clampScratchpadZoom,
+  computePinchAnchorScroll,
+  detectMaxScratchpadPage,
+  getScratchpadAnchorId,
+  stepScratchpadZoom,
+} from '../src/services/scratchpadHelpers.ts';
+import {
   extractMarkdownHeadings,
   protectMarkdownMath,
   renderProtectedKatex,
@@ -766,4 +773,28 @@ test('extractMarkdownHeadings creates deterministic vault-h IDs and skips code b
   assert.deepEqual(heads[0], { id: 'vault-h-0', level: 1, text: '第一章 极限与连续' });
   assert.deepEqual(heads[1], { id: 'vault-h-1', level: 2, text: '定义 $f(x)$ 与 洛必达' });
   assert.deepEqual(heads[2], { id: 'vault-h-2', level: 3, text: '重要推论' });
+});
+
+test('scratchpadHelpers handles zoom bounds, multi-page anchors, and focal pinch anchoring', () => {
+  assert.equal(clampScratchpadZoom(0.1), 0.5);
+  assert.equal(clampScratchpadZoom(5.2), 3);
+  assert.equal(clampScratchpadZoom(Number.NaN), 1);
+  assert.equal(stepScratchpadZoom(1, 0.25), 1.25);
+  assert.equal(stepScratchpadZoom(0.5, -0.25), 0.5);
+
+  assert.equal(getScratchpadAnchorId(1), 'scratchpad');
+  assert.equal(getScratchpadAnchorId(2), 'scratchpad::p2');
+  assert.equal(detectMaxScratchpadPage(['scratchpad', 'scratchpad::p3', 'other']), 3);
+  assert.equal(detectMaxScratchpadPage(['scratchpad']), 1);
+
+  const anchored = computePinchAnchorScroll({
+    oldZoom: 1,
+    newZoom: 2,
+    scrollLeft: 50,
+    scrollTop: 40,
+    focalX: 200,
+    focalY: 160,
+  });
+  // Unscaled point (250, 200) at 2x is (500, 400); minus focal (200, 160) => (300, 240)
+  assert.deepEqual(anchored, { scrollLeft: 300, scrollTop: 240 });
 });
