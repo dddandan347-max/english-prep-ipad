@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
+  Bot,
   ChevronDown,
   ChevronRight,
   Edit3,
@@ -16,6 +17,8 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
+  Square,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
@@ -26,6 +29,7 @@ import {
   rescanVaultIndex,
   saveVaultNote,
   searchVault,
+  streamNoteAiChat,
   type VaultNoteResponse,
   type VaultSearchHit,
   type VaultSubject,
@@ -87,6 +91,14 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [toast, setToast] = useState<string | null>(null);
   const [zoomImg, setZoomImg] = useState<{ src: string; alt?: string } | null>(null);
 
+  // Note AI Assistant Drawer
+  const noteAiAbortRef = useRef<AbortController | null>(null);
+  const [showNoteAi, setShowNoteAi] = useState(false);
+  const [noteAiBusy, setNoteAiBusy] = useState(false);
+  const [noteAiMessages, setNoteAiMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+  const [noteAiStreaming, setNoteAiStreaming] = useState('');
+  const [noteAiInput, setNoteAiInput] = useState('');
+
   const [inkConfig, setInkConfig] = useState<ActiveInkConfig>({
     enabled: false,
     tool: 'pen',
@@ -110,6 +122,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       setLoading(true);
       setErrorMsg(null);
       setEditing(false);
+      noteAiAbortRef.current?.abort();
+      setNoteAiBusy(false);
+      setNoteAiMessages([]);
+      setNoteAiStreaming('');
       try {
         const res = await fetchVaultNote(opts);
         if (pushHistory && activeNote?.rel && res.rel && activeNote.rel !== res.rel) {
@@ -221,6 +237,39 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       showToast(err instanceof Error ? err.message : '保存失败');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const runNoteAi = async (opts: {
+    action: 'summary' | 'explain' | 'quiz' | 'chat';
+    label: string;
+    question?: string;
+  }) => {
+    if (!activeNote?.rel || noteAiBusy) return;
+    noteAiAbortRef.current?.abort();
+    const ac = new AbortController();
+    noteAiAbortRef.current = ac;
+    const historySnap = [...noteAiMessages];
+    setNoteAiMessages((prev) => [...prev, { role: 'user', content: opts.label }]);
+    setNoteAiBusy(true);
+    setNoteAiStreaming('');
+    try {
+      const reply = await streamNoteAiChat(
+        activeNote.rel,
+        { action: opts.action, question: opts.question, history: historySnap },
+        (txt) => setNoteAiStreaming(txt),
+        ac.signal
+      );
+      if (reply.trim()) {
+        setNoteAiMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+      }
+      setNoteAiStreaming('');
+    } catch (err) {
+      if (!ac.signal.aborted) {
+        showToast(err instanceof Error ? err.message : 'AI 助教请求失败');
+      }
+    } finally {
+      setNoteAiBusy(false);
     }
   };
 
@@ -446,6 +495,21 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             {activeNote?.rel && (
               <button
                 type="button"
+                onClick={() => setShowNoteAi((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-bold ${
+                  showNoteAi
+                    ? 'bg-indigo-600 text-white'
+                    : 'border border-indigo-500/35 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300'
+                }`}
+              >
+                <Bot className="h-3.5 w-3.5" />
+                <span>AI 助教</span>
+              </button>
+            )}
+
+            {activeNote?.rel && (
+              <button
+                type="button"
                 onClick={() => {
                   setDraftRaw(activeNote.raw || '');
                   setEditing((v) => !v);
@@ -570,6 +634,134 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           )}
         </div>
       </section>
+
+      {/* Right Note AI Assistant Drawer */}
+      {showNoteAi && activeNote?.rel && (
+        <aside className="flex w-96 max-w-[44vw] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3.5 py-2.5 text-xs font-extrabold">
+            <span className="inline-flex items-center gap-1.5">
+              <Bot className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
+              <span>AI 笔记助教</span>
+            </span>
+            <div className="flex items-center gap-1.5">
+              {noteAiBusy && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    noteAiAbortRef.current?.abort();
+                    setNoteAiBusy(false);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2 py-0.5 text-[10px] font-bold text-white"
+                >
+                  <Square className="h-2.5 w-2.5" /> 停止
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowNoteAi(false)}
+                className="rounded-lg p-1 hover:bg-stone-500/15"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2.5 text-[11px]">
+            <button
+              type="button"
+              disabled={noteAiBusy}
+              onClick={() => void runNoteAi({ action: 'summary', label: '📋 总结本页重点' })}
+              className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 font-semibold hover:bg-indigo-500/15 disabled:opacity-50"
+            >
+              📋 总结重点
+            </button>
+            <button
+              type="button"
+              disabled={noteAiBusy}
+              onClick={() => void runNoteAi({ action: 'explain', label: '🧠 讲清难点推导' })}
+              className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 font-semibold hover:bg-indigo-500/15 disabled:opacity-50"
+            >
+              🧠 讲清难点
+            </button>
+            <button
+              type="button"
+              disabled={noteAiBusy}
+              onClick={() => void runNoteAi({ action: 'quiz', label: '📝 出 3 道自测题' })}
+              className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 font-semibold hover:bg-indigo-500/15 disabled:opacity-50"
+            >
+              📝 出自测题
+            </button>
+          </div>
+
+          <div className="ipad-scroll flex-1 space-y-2.5 p-3 text-xs">
+            {noteAiMessages.length === 0 && !noteAiStreaming ? (
+              <div className="p-4 text-center text-[11px] text-[var(--text-secondary)]">
+                点上方快捷指令或直接提问，AI 会基于当前笔记用 KaTeX 公式为你推导拆解。
+              </div>
+            ) : (
+              <>
+                {noteAiMessages.map((m, idx) => (
+                  <div
+                    key={idx}
+                    className={`rounded-xl px-3 py-2 ${
+                      m.role === 'user'
+                        ? 'ml-6 bg-indigo-600/12 font-semibold'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]/40'
+                    }`}
+                  >
+                    {m.role === 'user' ? (
+                      m.content
+                    ) : (
+                      <VaultMarkdownRenderer
+                        markdown={m.content}
+                        onNavigateLink={(target) => void openNote({ link: target })}
+                      />
+                    )}
+                  </div>
+                ))}
+                {noteAiStreaming && (
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/40 px-3 py-2">
+                    <VaultMarkdownRenderer
+                      markdown={noteAiStreaming}
+                      onNavigateLink={(target) => void openNote({ link: target })}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5 border-t border-[var(--border-subtle)] p-2.5">
+            <input
+              type="text"
+              value={noteAiInput}
+              onChange={(e) => setNoteAiInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && !e.shiftKey && noteAiInput.trim()) {
+                  e.preventDefault();
+                  const q = noteAiInput.trim();
+                  setNoteAiInput('');
+                  void runNoteAi({ action: 'chat', label: q, question: q });
+                }
+              }}
+              placeholder="针对本页笔记提问…"
+              className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5 text-xs outline-none focus:border-indigo-500"
+            />
+            <button
+              type="button"
+              disabled={noteAiBusy || !noteAiInput.trim()}
+              onClick={() => {
+                const q = noteAiInput.trim();
+                setNoteAiInput('');
+                void runNoteAi({ action: 'chat', label: q, question: q });
+              }}
+              className="rounded-xl bg-indigo-600 p-2 text-white disabled:opacity-40"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </aside>
+      )}
 
       {inkConfig.enabled && (
         <FloatingInkDock

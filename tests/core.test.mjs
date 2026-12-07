@@ -13,7 +13,12 @@ import {
   patchFrontmatterFields,
   scheduleFsrsCard,
 } from '../src/services/fsrsScheduler.ts';
-import { getVaultIndex, resolveVaultAsset } from '../server/vaultEngine.ts';
+import {
+  extractH2Section,
+  getVaultIndex,
+  resolveVaultAsset,
+  upsertMarkdownSection,
+} from '../server/vaultEngine.ts';
 import {
   formatClock,
   matchParagraphTimestamps,
@@ -663,4 +668,50 @@ test('vaultMathProtect protects math pipes in tables, bold/highlight math, callo
     assert.ok(html.includes('katex'), 'expected rendered katex markup');
     assert.ok(!html.includes('katex-error'), `unexpected katex-error for ${item.tex}`);
   }
+});
+
+test('vaultEngine extracts & upserts AI sections safely without touching 我的批注 and indexes existing AI math cards', async () => {
+  const raw = [
+    '---',
+    '题号: demo-01',
+    '---',
+    '',
+    '# 题-demo-01',
+    '',
+    '## 评分',
+    '```dataviewjs',
+    '```',
+    '',
+    '---',
+    '',
+    '> [!success]- 答案与解析',
+    '> ![[demo-a.png]]',
+    '',
+    '## 我的批注',
+    '',
+    '这是用户手写思路，绝对不能覆盖。',
+    '',
+    '## 关联考点',
+    '',
+    '- [[考点-测试]]',
+  ].join('\n');
+
+  const withStuck = upsertMarkdownSection(raw, '我卡在哪', '洛必达求导少乘了内层导数', 'after_rating');
+  assert.equal(extractH2Section(withStuck, '我卡在哪'), '洛必达求导少乘了内层导数');
+  assert.ok(withStuck.includes('这是用户手写思路，绝对不能覆盖。'));
+
+  const withAi = upsertMarkdownSection(withStuck, 'AI 深挖（自动生成）', '### 完整思路\n第一步展开。', 'after_answer');
+  assert.equal(extractH2Section(withAi, 'AI 深挖（自动生成）'), '### 完整思路\n第一步展开。');
+  const replacedAi = upsertMarkdownSection(withAi, 'AI 深挖（自动生成）', '### 完整思路\n第二步更新。', 'after_answer');
+  assert.equal(extractH2Section(replacedAi, 'AI 深挖（自动生成）'), '### 完整思路\n第二步更新。');
+  assert.ok(replacedAi.includes('这是用户手写思路，绝对不能覆盖。'));
+
+  const withVars = upsertMarkdownSection(replacedAi, '变式阶梯（自动生成）', '### 变式 1｜基础\n练一题', 'before_tail');
+  assert.equal(extractH2Section(withVars, '变式阶梯（自动生成）'), '### 变式 1｜基础\n练一题');
+  assert.ok(withVars.indexOf('## 变式阶梯（自动生成）') < withVars.indexOf('## 关联考点'));
+
+  const idx = await getVaultIndex();
+  const aiCards = idx.questionsList.filter((q) => q.subject === 'math' && q.hasAiExplain);
+  assert.ok(aiCards.length >= 20, `expected >= 20 math cards with AI explain, got ${aiCards.length}`);
+  assert.ok(aiCards[0].aiExplain.length > 50);
 });

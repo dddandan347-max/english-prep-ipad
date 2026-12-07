@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookOpen,
+  Bot,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
@@ -11,11 +12,15 @@ import {
   EyeOff,
   FileCheck2,
   ListChecks,
+  MessageSquare,
   PenTool,
   Play,
   RefreshCw,
+  Save,
   Search,
+  Send,
   Sparkles,
+  Square,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
@@ -24,6 +29,10 @@ import { FSRS_RATINGS, type FsrsRating } from '@/services/fsrsScheduler';
 import {
   fetchVaultQuestions,
   rateVaultQuestion,
+  saveQuestionAiVariants,
+  streamQuestionAiChat,
+  streamQuestionAiExplain,
+  streamQuestionAiVariants,
   vaultAssetUrl,
   type VaultQuestionItem,
   type VaultQuestionsResponse,
@@ -31,6 +40,7 @@ import {
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
 import { VaultNotesWorkspace } from './VaultNotesWorkspace';
+import { VaultMarkdownRenderer } from './VaultMarkdownRenderer';
 
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
@@ -53,7 +63,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
   const [book, setBook] = useState('all');
   const [chapter, setChapter] = useState('all');
   const [qtype, setQtype] = useState('all');
-  const [status, setStatus] = useState<'all' | 'todo' | 'done' | 'due' | 'wrong'>(
+  const [status, setStatus] = useState<'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai'>(
     mode === 'review' ? 'due' : 'all'
   );
   const [searchQ, setSearchQ] = useState('');
@@ -66,9 +76,25 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
   const [showAnswer, setShowAnswer] = useState(false);
   const [showPrevInk, setShowPrevInk] = useState(false);
   const [showConceptDrawer, setShowConceptDrawer] = useState(false);
+  const [drawerOverrideLink, setDrawerOverrideLink] = useState<string | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
+
+  // AI Explanation, Variants & Follow-up Chat state
+  const aiPanelRef = useRef<HTMLDivElement | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const [userStuckDraft, setUserStuckDraft] = useState('');
+  const [aiExplainStreaming, setAiExplainStreaming] = useState('');
+  const [aiExplainBusy, setAiExplainBusy] = useState(false);
+  const [aiVariantsStreaming, setAiVariantsStreaming] = useState('');
+  const [aiVariantsBusy, setAiVariantsBusy] = useState(false);
+  const [aiVariantsUnsaved, setAiVariantsUnsaved] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatMessages, setChatMessages] = useState<Array<{ role: 'user' | 'assistant'; content: string }>>([]);
+  const [chatInput, setChatInput] = useState('');
+  const [chatStreaming, setChatStreaming] = useState('');
+  const [chatBusy, setChatBusy] = useState(false);
 
   // Mock Exam Builder state
   const [mockStarted, setMockStarted] = useState(false);
@@ -147,6 +173,157 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
   const activeList = practiceStyle === 'mock' && mockStarted ? mockPaper : data?.items || [];
   const currentQ =
     practiceStyle === 'mock' && mockStarted ? mockPaper[mockIdx] || null : activeList[activeIdx] || null;
+
+  // Reset AI streaming state cleanly when switching questions
+  useEffect(() => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiExplainBusy(false);
+    setAiVariantsBusy(false);
+    setChatBusy(false);
+    setAiExplainStreaming('');
+    setAiVariantsStreaming('');
+    setAiVariantsUnsaved(false);
+    setChatMessages([]);
+    setChatStreaming('');
+    setChatInput('');
+    setDrawerOverrideLink(null);
+    setUserStuckDraft(currentQ?.userStuck || '');
+  }, [currentQ?.rel]);
+
+  const stopAiStream = () => {
+    aiAbortRef.current?.abort();
+    aiAbortRef.current = null;
+    setAiExplainBusy(false);
+    setAiVariantsBusy(false);
+    setChatBusy(false);
+  };
+
+  const handleRunAiExplain = async () => {
+    if (!currentQ) return;
+    stopAiStream();
+    const ac = new AbortController();
+    aiAbortRef.current = ac;
+    setAiExplainBusy(true);
+    setAiExplainStreaming('');
+    try {
+      const finalMd = await streamQuestionAiExplain(
+        currentQ.rel,
+        userStuckDraft,
+        (txt) => setAiExplainStreaming(txt),
+        ac.signal
+      );
+      if (finalMd.trim()) {
+        setData((prev) =>
+          prev
+            ? {
+                ...prev,
+                items: prev.items.map((it) =>
+                  it.rel === currentQ.rel
+                    ? {
+                        ...it,
+                        aiExplain: finalMd,
+                        userStuck: userStuckDraft.trim() || it.userStuck,
+                        hasAiExplain: true,
+                      }
+                    : it
+                ),
+              }
+            : prev
+        );
+        setAiExplainStreaming('');
+        showToast('✅ AI 深挖讲解已完成并写入本题卡（已保留你的手写批注）');
+      }
+    } catch (err) {
+      if (!ac.signal.aborted) {
+        showToast(err instanceof Error ? err.message : 'AI 深挖失败');
+      }
+    } finally {
+      setAiExplainBusy(false);
+    }
+  };
+
+  const handleRunAiVariants = async () => {
+    if (!currentQ) return;
+    stopAiStream();
+    const ac = new AbortController();
+    aiAbortRef.current = ac;
+    setAiVariantsBusy(true);
+    setAiVariantsStreaming('');
+    setAiVariantsUnsaved(false);
+    try {
+      const finalMd = await streamQuestionAiVariants(
+        currentQ.rel,
+        (txt) => setAiVariantsStreaming(txt),
+        ac.signal
+      );
+      if (finalMd.trim()) {
+        setAiVariantsUnsaved(true);
+        showToast('✅ 已生成 3 档同考点变式，满意可点「存入本题卡」');
+      }
+    } catch (err) {
+      if (!ac.signal.aborted) {
+        showToast(err instanceof Error ? err.message : '生成变式失败');
+      }
+    } finally {
+      setAiVariantsBusy(false);
+    }
+  };
+
+  const handleSaveVariantsToCard = async () => {
+    if (!currentQ || !aiVariantsStreaming.trim()) return;
+    try {
+      await saveQuestionAiVariants(currentQ.rel, aiVariantsStreaming.trim());
+      const savedMd = aiVariantsStreaming.trim();
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              items: prev.items.map((it) =>
+                it.rel === currentQ.rel ? { ...it, aiVariants: savedMd } : it
+              ),
+            }
+          : prev
+      );
+      setAiVariantsStreaming('');
+      setAiVariantsUnsaved(false);
+      showToast('✅ 变式题已写入本题卡末尾');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '存入题卡失败');
+    }
+  };
+
+  const handleSendQuestionChat = async () => {
+    const q = chatInput.trim();
+    if (!q || !currentQ || chatBusy) return;
+    stopAiStream();
+    const ac = new AbortController();
+    aiAbortRef.current = ac;
+    const historySnap = [...chatMessages];
+    setChatMessages((prev) => [...prev, { role: 'user', content: q }]);
+    setChatInput('');
+    setChatBusy(true);
+    setChatStreaming('');
+    try {
+      const reply = await streamQuestionAiChat(
+        currentQ.rel,
+        q,
+        historySnap,
+        (txt) => setChatStreaming(txt),
+        ac.signal
+      );
+      if (reply.trim()) {
+        setChatMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
+      }
+      setChatStreaming('');
+    } catch (err) {
+      if (!ac.signal.aborted) {
+        showToast(err instanceof Error ? err.message : '追问失败');
+      }
+    } finally {
+      setChatBusy(false);
+    }
+  };
 
   const currentRound = useMemo(() => {
     if (!currentQ) return 1;
@@ -379,6 +556,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
           >
             <option value="all">{mode === 'review' ? '全部已开刷' : '全部状态'}</option>
             {mode === 'practice' && <option value="todo">未做新题</option>}
+            <option value="ai">已有AI讲解{data?.counts?.ai ? ` (${data.counts.ai})` : ''}</option>
             <option value="due">今日到期</option>
             <option value="wrong">高频错题</option>
             {mode === 'practice' && <option value="done">已刷过</option>}
@@ -491,18 +669,31 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                     >
                       <div className="flex items-center justify-between gap-1">
                         <span className="truncate font-bold">{item.id}</span>
-                        <span
-                          className={`shrink-0 rounded px-1.5 py-0.2 text-[10px] font-semibold ${
-                            isActive
-                              ? 'bg-white/20 text-white'
-                              : item.reps === 0
-                              ? 'bg-stone-500/12 text-[var(--text-secondary)]'
-                              : item.proficiency >= 70
-                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                          }`}
-                        >
-                          {item.reps === 0 ? '未做' : `${item.proficiency}%`}
+                        <span className="flex shrink-0 items-center gap-1">
+                          {item.hasAiExplain && (
+                            <span
+                              className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
+                                isActive
+                                  ? 'bg-white/25 text-white'
+                                  : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                              }`}
+                            >
+                              AI
+                            </span>
+                          )}
+                          <span
+                            className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
+                              isActive
+                                ? 'bg-white/20 text-white'
+                                : item.reps === 0
+                                ? 'bg-stone-500/12 text-[var(--text-secondary)]'
+                                : item.proficiency >= 70
+                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            }`}
+                          >
+                            {item.reps === 0 ? '未做' : `${item.proficiency}%`}
+                          </span>
                         </span>
                       </div>
                       <div className="truncate text-[10px] opacity-80">
@@ -604,10 +795,21 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => aiPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                        className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                      >
+                        <Bot className="h-3.5 w-3.5" />
+                        <span>{currentQ.hasAiExplain ? '查看 AI 讲解' : 'AI 讲解'}</span>
+                      </button>
                       {currentQ.linkedConcept && (
                         <button
                           type="button"
-                          onClick={() => setShowConceptDrawer((v) => !v)}
+                          onClick={() => {
+                            setDrawerOverrideLink(null);
+                            setShowConceptDrawer((v) => !v);
+                          }}
                           className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-bold ${
                             showConceptDrawer
                               ? 'bg-emerald-600 text-white'
@@ -820,6 +1022,179 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                     </div>
                   )}
                 </div>
+
+                {/* AI Deep Explanation & Variants & Follow-Up Chat */}
+                <div
+                  ref={aiPanelRef}
+                  className="space-y-3 rounded-2xl border border-indigo-500/30 bg-[var(--bg-panel)] p-4 shadow-2xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-extrabold">
+                      <Bot className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
+                      <span>🤖 AI 深度讲解 & 变式训练</span>
+                      {currentQ.hasAiExplain && (
+                        <span className="rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                          已缓存于题卡
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                      {aiExplainBusy || aiVariantsBusy || chatBusy ? (
+                        <button
+                          type="button"
+                          onClick={stopAiStream}
+                          className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 font-bold text-white"
+                        >
+                          <Square className="h-3 w-3" /> 停止生成
+                        </button>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => void handleRunAiExplain()}
+                            className="inline-flex items-center gap-1 rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700"
+                          >
+                            <Sparkles className="h-3.5 w-3.5" />
+                            <span>{currentQ.hasAiExplain ? '🔄 重新 AI 深挖' : '✨ AI 深挖讲解（识图）'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleRunAiVariants()}
+                            className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1.5 font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                          >
+                            <span>🧩 生成 3 档变式</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setChatOpen((v) => !v)}
+                            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 font-bold ${
+                              chatOpen
+                                ? 'bg-blue-600 text-white'
+                                : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                            }`}
+                          >
+                            <MessageSquare className="h-3.5 w-3.5" />
+                            <span>追问 AI 老师</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Stuck point input */}
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="shrink-0 font-bold text-[var(--text-secondary)]">我卡在哪：</span>
+                    <input
+                      type="text"
+                      value={userStuckDraft}
+                      onChange={(e) => setUserStuckDraft(e.target.value)}
+                      placeholder="可选填卡在哪一步（如：洛必达之后分母没展开同阶），点 AI 深挖会优先针对此断点解析"
+                      className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
+                    />
+                  </div>
+
+                  {/* Rendered Deep Explanation */}
+                  {(aiExplainStreaming || currentQ.aiExplain) ? (
+                    <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/45 p-4">
+                      <VaultMarkdownRenderer
+                        markdown={aiExplainStreaming || currentQ.aiExplain}
+                        onNavigateLink={(target) => {
+                          setDrawerOverrideLink(target);
+                          setShowConceptDrawer(true);
+                        }}
+                        onZoomImage={(src) => setZoomImg(src)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="rounded-xl border border-dashed border-[var(--border-subtle)] px-4 py-3 text-xs text-[var(--text-secondary)]">
+                      暂无 AI 深挖记录。点击右上角「✨ AI 深挖讲解（识图）」即可让 DeepSeek 结合原题图与答案图生成 6 步精讲并自动写回题卡（不覆盖你的手写批注）。
+                    </div>
+                  )}
+
+                  {/* Rendered 3-Tier Variants */}
+                  {(aiVariantsStreaming || currentQ.aiVariants) && (
+                    <div className="space-y-2 rounded-xl border border-amber-500/35 bg-amber-500/[0.05] p-4">
+                      <div className="flex items-center justify-between text-xs font-extrabold">
+                        <span>🧩 同考点变式阶梯（基础 → 进阶 → 压轴）</span>
+                        {aiVariantsUnsaved && !aiVariantsBusy && (
+                          <button
+                            type="button"
+                            onClick={() => void handleSaveVariantsToCard()}
+                            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 font-bold text-white hover:bg-emerald-700"
+                          >
+                            <Save className="h-3 w-3" /> 存入本题卡
+                          </button>
+                        )}
+                      </div>
+                      <VaultMarkdownRenderer
+                        markdown={aiVariantsStreaming || currentQ.aiVariants}
+                        onNavigateLink={(target) => {
+                          setDrawerOverrideLink(target);
+                          setShowConceptDrawer(true);
+                        }}
+                        onZoomImage={(src) => setZoomImg(src)}
+                      />
+                    </div>
+                  )}
+
+                  {/* Follow-Up Q&A */}
+                  {chatOpen && (
+                    <div className="space-y-2 rounded-xl border border-blue-500/30 bg-blue-500/[0.04] p-3 text-xs">
+                      <div className="font-bold text-blue-700 dark:text-blue-300">
+                        💬 本题多轮追问（已自动附带原题图、解析图与关联考点）
+                      </div>
+                      {(chatMessages.length > 0 || chatStreaming) && (
+                        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+                          {chatMessages.map((msg, idx) => (
+                            <div
+                              key={idx}
+                              className={`rounded-xl px-3 py-2 ${
+                                msg.role === 'user'
+                                  ? 'ml-8 bg-indigo-600/12 font-semibold'
+                                  : 'mr-4 border border-[var(--border-subtle)] bg-[var(--bg-panel)]'
+                              }`}
+                            >
+                              {msg.role === 'user' ? (
+                                msg.content
+                              ) : (
+                                <VaultMarkdownRenderer markdown={msg.content} />
+                              )}
+                            </div>
+                          ))}
+                          {chatStreaming && (
+                            <div className="mr-4 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2">
+                              <VaultMarkdownRenderer markdown={chatStreaming} />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          value={chatInput}
+                          onChange={(e) => setChatInput(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              void handleSendQuestionChat();
+                            }
+                          }}
+                          placeholder="输入你的追问（如：第二步为什么能直接等价替换？换个条件还成立吗？）"
+                          className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs outline-none focus:border-blue-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={chatBusy || !chatInput.trim()}
+                          onClick={() => void handleSendQuestionChat()}
+                          className="inline-flex items-center gap-1 rounded-xl bg-blue-600 px-3 py-1.5 font-bold text-white disabled:opacity-40"
+                        >
+                          <Send className="h-3.5 w-3.5" /> 发送
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             )}
           </main>
@@ -829,8 +1204,8 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
             <aside className="flex w-[440px] max-w-[48vw] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)]">
               <VaultNotesWorkspace
                 subject={currentQ.subject}
-                initialNotePath={currentQ.linkedConceptPath || undefined}
-                initialLink={currentQ.linkedConcept || undefined}
+                initialNotePath={drawerOverrideLink ? undefined : currentQ.linkedConceptPath || undefined}
+                initialLink={drawerOverrideLink || currentQ.linkedConcept || undefined}
                 compact
                 onCloseDrawer={() => setShowConceptDrawer(false)}
               />

@@ -55,6 +55,10 @@ export interface VaultQuestionItem {
   reps: number;
   errors: number;
   ease: number;
+  aiExplain: string;
+  aiVariants: string;
+  userStuck: string;
+  hasAiExplain: boolean;
 }
 
 export interface VaultIndexSnapshot {
@@ -208,6 +212,97 @@ function inferBook(relPosix: string, fm: Record<string, unknown>): string {
   return '其他';
 }
 
+export function extractH2Section(body: string, heading: string): string {
+  const lines = body.replace(/\r\n/g, '\n').split('\n');
+  const head = `## ${heading}`;
+  const start = lines.findIndex((l) => l.trim() === head);
+  if (start < 0) return '';
+  const out: string[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    const l = lines[i];
+    if (/^##\s/.test(l) || /^---\s*$/.test(l)) break;
+    out.push(l);
+  }
+  return out.join('\n').trim();
+}
+
+export function upsertMarkdownSection(
+  rawMd: string,
+  heading: string,
+  sectionBody: string,
+  placement: 'after_answer' | 'after_rating' | 'before_tail' = 'after_answer'
+): string {
+  const eol = rawMd.includes('\r\n') ? '\r\n' : '\n';
+  const lines = rawMd.replace(/\r\n/g, '\n').split('\n');
+  const head = `## ${heading}`;
+  const start = lines.findIndex((l) => l.trim() === head);
+  const cleanBody = sectionBody.replace(/\r\n/g, '\n').trim();
+
+  if (start >= 0) {
+    let end = lines.length;
+    for (let i = start + 1; i < lines.length; i++) {
+      if (/^##\s/.test(lines[i]) || /^---\s*$/.test(lines[i])) {
+        end = i;
+        break;
+      }
+    }
+    const nextLines = [...lines.slice(0, start + 1), '', cleanBody, '', ...lines.slice(end)];
+    return nextLines.join(eol);
+  }
+
+  const blockLines = [head, '', cleanBody, ''];
+  let insertAt = -1;
+
+  if (placement === 'after_answer') {
+    const ci = lines.findIndex((l) => /^>\s*\[![^\]]+\][-+]?\s*答案/.test(l));
+    if (ci >= 0) {
+      let i = ci + 1;
+      while (i < lines.length && /^\s*>/.test(lines[i])) i++;
+      while (i < lines.length && lines[i].trim() === '') i++;
+      insertAt = i;
+    } else {
+      for (let i = lines.length - 1; i > 4; i--) {
+        if (/^---\s*$/.test(lines[i])) {
+          insertAt = i;
+          break;
+        }
+      }
+    }
+  } else if (placement === 'after_rating') {
+    const rs = lines.findIndex((l) => l.trim() === '## 评分');
+    if (rs >= 0) {
+      for (let i = rs + 1; i < lines.length; i++) {
+        if (/^##\s/.test(lines[i]) || /^---\s*$/.test(lines[i])) {
+          insertAt = i;
+          break;
+        }
+      }
+    }
+    if (insertAt < 0) {
+      const aiIdx = lines.findIndex((l) => l.trim() === '## AI 解析');
+      if (aiIdx >= 0) insertAt = aiIdx;
+    }
+  } else if (placement === 'before_tail') {
+    for (const tail of ['## 关联考点', '## AI 解析']) {
+      const ti = lines.findIndex((l) => l.trim() === tail);
+      if (ti >= 0) {
+        insertAt = ti;
+        break;
+      }
+    }
+  }
+
+  if (insertAt < 0 || insertAt > lines.length) {
+    const trimmed = lines.join('\n').replace(/\s*$/, '');
+    return `${trimmed}\n\n${blockLines.join('\n')}`.replace(/\n/g, eol);
+  }
+
+  const before = lines.slice(0, insertAt);
+  while (before.length > 0 && before[before.length - 1].trim() === '') before.pop();
+  const after = lines.slice(insertAt);
+  return [...before, '', ...blockLines, ...after].join(eol);
+}
+
 function parseQuestionCard(
   relPosix: string,
   subject: 'math' | 'control',
@@ -248,6 +343,10 @@ function parseQuestionCard(
       ? notePathByBasename.get(body.match(/##\s*关联考点[\s\S]*?\[\[([^\]|#]+)/)![1].trim().toLowerCase()) || null
       : null);
 
+  const aiExplain = extractH2Section(body, 'AI 深挖（自动生成）');
+  const aiVariants = extractH2Section(body, '变式阶梯（自动生成）');
+  const userStuck = extractH2Section(body, '我卡在哪');
+
   return {
     rel: relPosix,
     id: String(fm.题号 || titleBase),
@@ -274,6 +373,10 @@ function parseQuestionCard(
     reps: Number(fm.复习次数) || 0,
     errors: Number(fm.错误次数) || 0,
     ease: Number(fm.ease) || 2.5,
+    aiExplain,
+    aiVariants,
+    userStuck,
+    hasAiExplain: aiExplain.trim().length > 0,
   };
 }
 
@@ -639,7 +742,7 @@ export async function queryVaultQuestions(params: {
   book?: string;
   chapter?: string;
   qtype?: string;
-  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong';
+  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
   mode?: 'practice' | 'review';
   q?: string;
   limit?: number;
@@ -651,7 +754,7 @@ export async function queryVaultQuestions(params: {
   books: string[];
   chapters: string[];
   qtypes: string[];
-  counts: { total: number; started: number; due: number; wrong: number; mastered: number };
+  counts: { total: number; started: number; due: number; wrong: number; mastered: number; ai: number };
 }> {
   const idx = await getVaultIndex();
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -668,6 +771,7 @@ export async function queryVaultQuestions(params: {
   let due = 0;
   let wrong = 0;
   let mastered = 0;
+  let aiCount = 0;
 
   for (const item of baseList) {
     bookSet.add(item.book);
@@ -677,6 +781,7 @@ export async function queryVaultQuestions(params: {
     if (item.reps >= 1 && item.nextReview && item.nextReview <= todayIso) due++;
     if (item.errors > 0 || item.lastRating === '忘了') wrong++;
     if (item.proficiency >= 100 && item.reps >= 1) mastered++;
+    if (item.hasAiExplain) aiCount++;
   }
 
   const qLower = (params.q || '').trim().toLowerCase();
@@ -685,11 +790,13 @@ export async function queryVaultQuestions(params: {
       if (item.reps < 1) return false;
       if (params.status === 'due' && (!item.nextReview || item.nextReview > todayIso)) return false;
       if (params.status === 'wrong' && item.errors === 0 && item.lastRating !== '忘了') return false;
+      if (params.status === 'ai' && !item.hasAiExplain) return false;
     } else if (params.status && params.status !== 'all') {
       if (params.status === 'todo' && item.reps > 0) return false;
       if (params.status === 'done' && item.reps === 0) return false;
       if (params.status === 'due' && (item.reps < 1 || !item.nextReview || item.nextReview > todayIso)) return false;
       if (params.status === 'wrong' && item.errors === 0 && item.lastRating !== '忘了') return false;
+      if (params.status === 'ai' && !item.hasAiExplain) return false;
     }
     if (params.book && params.book !== 'all' && item.book !== params.book) return false;
     if (params.chapter && params.chapter !== 'all' && item.chapter !== params.chapter) return false;
@@ -721,7 +828,7 @@ export async function queryVaultQuestions(params: {
     books: Array.from(bookSet).sort(),
     chapters: Array.from(chapterSet).sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })),
     qtypes: Array.from(qtypeSet).sort(),
-    counts: { total: baseList.length, started, due, wrong, mastered },
+    counts: { total: baseList.length, started, due, wrong, mastered, ai: aiCount },
   };
 }
 

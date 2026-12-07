@@ -19,6 +19,13 @@ import {
   searchVaultNotes,
   type VaultSubject,
 } from './vaultEngine';
+import {
+  handleNoteAiChat,
+  handleQuestionAiChat,
+  handleQuestionAiExplain,
+  handleQuestionAiVariants,
+  handleSaveQuestionVariants,
+} from './vaultAiEngine';
 
 const execFileAsync = promisify(execFile);
 const MAX_AUDIO_CACHE_BYTES = 600 * 1024 * 1024;
@@ -1518,6 +1525,89 @@ function attachMediaMiddlewares(
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '重扫失败' }));
         });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/ai-explain' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024).then((body) => {
+        const { rel, userStuck } = JSON.parse(body) as { rel?: string; userStuck?: string };
+        if (!rel) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: '缺少 rel' }));
+          return;
+        }
+        void handleQuestionAiExplain(req, res, { rel, userStuck });
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/ai-variants' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024).then((body) => {
+        const { rel } = JSON.parse(body) as { rel?: string };
+        if (!rel) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: '缺少 rel' }));
+          return;
+        }
+        void handleQuestionAiVariants(req, res, { rel });
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/ai-save-variants' && req.method === 'POST') {
+      void readRequestBody(req, 512 * 1024)
+        .then(async (body) => {
+          const { rel, markdown } = JSON.parse(body) as { rel?: string; markdown?: string };
+          if (!rel || !markdown) {
+            res.statusCode = 400;
+            res.end(JSON.stringify({ ok: false, error: '缺少 rel 或 markdown' }));
+            return;
+          }
+          await handleSaveQuestionVariants(rel, markdown);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true }));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '保存变式失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/ai-chat' && req.method === 'POST') {
+      void readRequestBody(req, 256 * 1024).then((body) => {
+        const { rel, question, history } = JSON.parse(body) as {
+          rel?: string;
+          question?: string;
+          history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+        };
+        if (!rel || !question) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: '缺少 rel 或 question' }));
+          return;
+        }
+        void handleQuestionAiChat(req, res, { rel, question, history });
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/note/ai-chat' && req.method === 'POST') {
+      void readRequestBody(req, 256 * 1024).then((body) => {
+        const { path: noteRel, action, question, history } = JSON.parse(body) as {
+          path?: string;
+          action?: 'summary' | 'explain' | 'quiz' | 'chat';
+          question?: string;
+          history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+        };
+        if (!noteRel) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: '缺少 path' }));
+          return;
+        }
+        void handleNoteAiChat(req, res, { path: noteRel, action, question, history });
+      });
       return;
     }
 

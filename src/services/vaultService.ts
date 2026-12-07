@@ -54,6 +54,10 @@ export interface VaultQuestionItem {
   reps: number;
   errors: number;
   ease: number;
+  aiExplain: string;
+  aiVariants: string;
+  userStuck: string;
+  hasAiExplain: boolean;
 }
 
 export interface VaultQuestionsResponse {
@@ -69,6 +73,7 @@ export interface VaultQuestionsResponse {
     due: number;
     wrong: number;
     mastered: number;
+    ai: number;
   };
   error?: string;
 }
@@ -129,7 +134,7 @@ export async function fetchVaultQuestions(params: {
   book?: string;
   chapter?: string;
   qtype?: string;
-  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong';
+  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
   mode?: 'practice' | 'review';
   q?: string;
   limit?: number;
@@ -188,4 +193,113 @@ export async function rescanVaultIndex(): Promise<{
     mathQuestions: data.mathQuestions || 0,
     controlQuestions: data.controlQuestions || 0,
   };
+}
+
+async function consumeSsePost(
+  url: string,
+  payload: Record<string, unknown>,
+  onDelta: (accumulated: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  if (!res.body) {
+    throw new Error('流式响应体为空');
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+  let accumulated = '';
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() || '';
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || !line.startsWith('data:')) continue;
+      const jsonStr = line.slice(5).trim();
+      if (!jsonStr || jsonStr === '[DONE]') continue;
+      const evt = JSON.parse(jsonStr) as { delta?: string; done?: boolean; markdown?: string; error?: string };
+      if (evt.error) throw new Error(evt.error);
+      if (evt.delta) {
+        accumulated += evt.delta;
+        onDelta(accumulated);
+      }
+      if (evt.done && evt.markdown) {
+        accumulated = evt.markdown;
+        onDelta(accumulated);
+      }
+    }
+  }
+  return accumulated;
+}
+
+export function streamQuestionAiExplain(
+  rel: string,
+  userStuck: string,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  return consumeSsePost('./api/vault/questions/ai-explain', { rel, userStuck }, onDelta, signal);
+}
+
+export function streamQuestionAiVariants(
+  rel: string,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  return consumeSsePost('./api/vault/questions/ai-variants', { rel }, onDelta, signal);
+}
+
+export async function saveQuestionAiVariants(rel: string, markdown: string): Promise<void> {
+  const res = await fetch('./api/vault/questions/ai-save-variants', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rel, markdown }),
+  });
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || '存入题卡失败');
+}
+
+export function streamQuestionAiChat(
+  rel: string,
+  question: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  return consumeSsePost(
+    './api/vault/questions/ai-chat',
+    { rel, question, history },
+    onDelta,
+    signal
+  );
+}
+
+export function streamNoteAiChat(
+  notePath: string,
+  opts: {
+    action?: 'summary' | 'explain' | 'quiz' | 'chat';
+    question?: string;
+    history?: Array<{ role: 'user' | 'assistant'; content: string }>;
+  },
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  return consumeSsePost(
+    './api/vault/note/ai-chat',
+    { path: notePath, ...opts },
+    onDelta,
+    signal
+  );
 }
