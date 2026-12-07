@@ -415,13 +415,28 @@ export const App: React.FC = () => {
   const resolvedTheme = resolveUiTheme(settings.paperTheme, sysDark);
   const themeMeta = getUiThemeMeta(resolvedTheme);
 
-  // Sync browser/iPadOS PWA status bar theme-color & Cmd/Ctrl+K quick search
+  // Sync browser/iPadOS PWA status bar theme-color & boot anti-FOUC cache + Cmd/Ctrl+K quick search
   useEffect(() => {
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
       meta.setAttribute('content', themeMeta.themeColor);
     }
-  }, [themeMeta.themeColor]);
+    try {
+      localStorage.setItem(
+        'engprep_theme_boot',
+        JSON.stringify({
+          key: resolvedTheme,
+          isDark: themeMeta.isDark,
+          bg: themeMeta.swatches[0],
+        })
+      );
+      document.documentElement.setAttribute('data-paper', resolvedTheme);
+      document.documentElement.classList.toggle('dark', themeMeta.isDark);
+      document.documentElement.style.backgroundColor = themeMeta.swatches[0];
+    } catch {
+      // ignore storage quota errors
+    }
+  }, [resolvedTheme, themeMeta]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

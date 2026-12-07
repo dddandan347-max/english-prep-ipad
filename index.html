@@ -16,6 +16,28 @@
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/png" href="./icon-192.png" />
     <title>短短考研 · 全科知识库 & 真题精读工作台</title>
+    <!-- 主题防闪烁预涂：React 挂载前按上次选择同步设置深色/纸张底色 -->
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('engprep_theme_boot');
+          if (!raw) return;
+          var boot = JSON.parse(raw);
+          var root = document.documentElement;
+          if (boot && typeof boot.key === 'string') {
+            root.setAttribute('data-paper', boot.key);
+          }
+          if (boot && boot.isDark) {
+            root.classList.add('dark');
+          } else {
+            root.classList.remove('dark');
+          }
+          if (boot && typeof boot.bg === 'string' && /^#[0-9a-f]{6}$/i.test(boot.bg)) {
+            root.style.backgroundColor = boot.bg;
+          }
+        } catch (_) {}
+      })();
+    </script>
     <!-- 启动探针：只在真的白屏（#root 12 秒仍为空）时把失败原因印出来，正常使用零打扰 -->
     <script>
       (function () {

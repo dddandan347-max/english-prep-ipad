@@ -141,8 +141,9 @@ self.addEventListener('fetch', (event) => {
   // 动态接口：TTS、音频代理、转写、备份、同步，全部走网络，绝不缓存
   if (url.pathname.startsWith('/api/')) return;
 
-  // 页面导航：应用入口走离线优先；非入口路径（诊断页、静态 html）走网络，
-  // 避免访问 /whatever 也被静默替换成首页。
+  // 页面导航：应用入口走「网络优先（1.5s 超时）-> 离线缓存兜底」；
+  // 这样联网时每次打开都第一时间拿到最新版本，断网/弱网依然毫秒级秒开离线包。
+  // 非入口路径走网络，避免访问 /whatever 被静默替换成首页。
   if (request.mode === 'navigate') {
     const isAppShell = url.pathname === '/' || url.pathname.endsWith('/index.html');
     if (!isAppShell) {
@@ -151,23 +152,47 @@ self.addEventListener('fetch', (event) => {
     }
     event.respondWith(
       (async () => {
+        const shellUrl = toAbsolute('./index.html');
+        let cache = null;
         try {
-          const cache = await caches.open(CACHE_NAME);
+          cache = await caches.open(CACHE_NAME);
+        } catch {
+          /* ignore */
+        }
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+        try {
+          const networkRes = await fetch(
+            request,
+            controller ? { cache: 'no-cache', signal: controller.signal } : { cache: 'no-cache' }
+          );
+          if (networkRes && networkRes.ok && networkRes.status === 200) {
+            if (cache) {
+              cache.put(shellUrl, networkRes.clone()).catch(() => {});
+            }
+            return networkRes;
+          }
+        } catch {
+          /* 超时或断网，回落到本地离线壳 */
+        } finally {
+          if (timer !== null) clearTimeout(timer);
+        }
+
+        try {
+          const activeCache = cache || (await caches.open(CACHE_NAME));
           // ignoreVary 是必须的：vite preview / sirv 给所有响应加了 `Vary: Origin`，
           // 而预缓存时是同源 fetch（不带 Origin），页面里 <script crossorigin> 却带 Origin，
           // 不忽略 Vary 会全部误判为未命中 —— 表现就是断网后 HTML 能开、JS/CSS 全挂的白屏。
-          const cached = await cache.match(toAbsolute('./index.html'), { ignoreVary: true });
+          const cached = await activeCache.match(shellUrl, { ignoreVary: true });
           if (cached) return cached;
         } catch {
-          /* 落到网络 */
+          /* ignore */
         }
-        try {
-          return await fetch(request);
-        } catch {
-          return new Response(OFFLINE_HTML, {
-            headers: { 'Content-Type': 'text/html; charset=utf-8' },
-          });
-        }
+
+        return new Response(OFFLINE_HTML, {
+          headers: { 'Content-Type': 'text/html; charset=utf-8' },
+        });
       })()
     );
     return;

@@ -105,3 +105,60 @@ export function splitTableRowSafe(row: string): string[] {
   const trimmed = row.trim().replace(/^\|/, '').replace(/\|$/, '');
   return trimmed.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
 }
+
+export interface VaultHeadingItem {
+  id: string;
+  level: number;
+  text: string;
+}
+
+/**
+ * Extracts H1-H3 headings outside fenced code blocks and blockquotes, matching
+ * VaultMarkdownRenderer's top-level `vault-h-${idx}` DOM anchors deterministically.
+ */
+export function extractMarkdownHeadings(markdown: string): VaultHeadingItem[] {
+  if (!markdown) return [];
+  const data = protectMarkdownMath(markdown);
+  const lines = data.text.split('\n');
+  const out: VaultHeadingItem[] = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+    if (line.startsWith('>')) {
+      while (i < lines.length && (lines[i].startsWith('>') || lines[i].trim() === '>')) {
+        i++;
+      }
+      continue;
+    }
+    const match = line.match(/^(#{1,3})\s+(.+)$/);
+    if (match) {
+      let clean = match[2].trim();
+      clean = clean
+        .replace(/\u0000MATH_(\d+)\u0000/g, (_m, n) => {
+          const item = data.mathStore[Number(n)];
+          return item ? `$${item.tex}$` : '';
+        })
+        .replace(/\u0000ICODE_(\d+)\u0000/g, (_m, n) => data.inlineCodes[Number(n)] ?? '')
+        .replace(/!\[\[[^\]]+?\]\]/g, '')
+        .replace(/\[\[([^\]]+?)\]\]/g, (_m, raw: string) => {
+          const [t, alias] = raw.split('|');
+          return (alias || t.split('#')[0]).trim();
+        })
+        .replace(/\*\*([^\n]+?)\*\*/g, '$1')
+        .replace(/==([^\n]+?)==/g, '$1')
+        .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '$1')
+        .trim();
+      if (clean) {
+        out.push({
+          id: `vault-h-${out.length}`,
+          level: match[1].length,
+          text: clean,
+        });
+      }
+    }
+    i++;
+  }
+
+  return out;
+}

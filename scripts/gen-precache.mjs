@@ -18,9 +18,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 
-/** 不进离线包的文件：构建产物之外的调试残留、sourcemap、清单自身 */
+/** 不进离线包的文件：构建产物之外的调试残留、sourcemap、清单自身，以及冗余 KaTeX .ttf/.woff（保留 .woff2） */
 const SKIP_BASENAMES = new Set(['precache-manifest.json', '_unit.mjs', '.DS_Store', 'Thumbs.db']);
 const SKIP_EXT = new Set(['.map']);
+const isRedundantKatexFont = (name) => /^KaTeX_.*\.(ttf|woff)$/i.test(name);
 
 async function walk(dir, out = []) {
   const entries = await fsp.readdir(dir, { withFileTypes: true });
@@ -33,6 +34,7 @@ async function walk(dir, out = []) {
     if (!entry.isFile()) continue;
     if (SKIP_BASENAMES.has(entry.name)) continue;
     if (SKIP_EXT.has(path.extname(entry.name).toLowerCase())) continue;
+    if (isRedundantKatexFont(entry.name)) continue;
     out.push(full);
   }
   return out;

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowLeft,
+  ArrowUp,
   Bot,
   ChevronDown,
   ChevronRight,
@@ -11,6 +12,7 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  ListTree,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
@@ -35,6 +37,7 @@ import {
   type VaultSubject,
   type VaultTreeNode,
 } from '@/services/vaultService';
+import { extractMarkdownHeadings } from '@/services/vaultMathProtect';
 import { VaultMarkdownRenderer, type MaskMode } from './VaultMarkdownRenderer';
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
@@ -90,6 +93,12 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [zoomImg, setZoomImg] = useState<{ src: string; alt?: string } | null>(null);
+  const docScrollRef = useRef<HTMLDivElement | null>(null);
+  const [showToc, setShowToc] = useState(false);
+  const headings = useMemo(
+    () => extractMarkdownHeadings(activeNote?.content || ''),
+    [activeNote?.content]
+  );
 
   // Note AI Assistant Drawer
   const noteAiAbortRef = useRef<AbortController | null>(null);
@@ -122,6 +131,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       setLoading(true);
       setErrorMsg(null);
       setEditing(false);
+      setShowToc(false);
       noteAiAbortRef.current?.abort();
       setNoteAiBusy(false);
       setNoteAiMessages([]);
@@ -442,6 +452,61 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            {!editing && headings.length >= 2 && (
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowToc((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-semibold ${
+                    showToc
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+                  }`}
+                >
+                  <ListTree className="h-3.5 w-3.5" />
+                  <span>目录 ({headings.length})</span>
+                </button>
+                {showToc && (
+                  <div className="ipad-scroll absolute left-0 top-full z-40 mt-1.5 max-h-72 w-64 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 shadow-xl">
+                    <div className="mb-1 flex items-center justify-between px-2 py-1 text-[10px] font-bold text-[var(--text-secondary)]">
+                      <span>📑 本页目录</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          docScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+                          setShowToc(false);
+                        }}
+                        className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline dark:text-indigo-300"
+                      >
+                        <ArrowUp className="h-3 w-3" /> 顶部
+                      </button>
+                    </div>
+                    <div className="space-y-0.5">
+                      {headings.map((h) => (
+                        <button
+                          key={h.id}
+                          type="button"
+                          onClick={() => {
+                            document.getElementById(h.id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            setShowToc(false);
+                          }}
+                          className={`block w-full truncate rounded-lg px-2 py-1 text-left text-[11px] hover:bg-[var(--bg-card)] ${
+                            h.level === 1
+                              ? 'font-bold text-[var(--text-primary)]'
+                              : h.level === 2
+                              ? 'pl-3 font-semibold text-indigo-700 dark:text-indigo-300'
+                              : 'pl-5 text-[var(--text-secondary)]'
+                          }`}
+                        >
+                          {h.text}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* ◫ 遮罩默写 */}
             <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
               <span className="px-1.5 font-bold text-[var(--text-secondary)]">◫ 遮罩</span>
@@ -549,7 +614,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         </div>
 
         {/* Document Body */}
-        <div className="ipad-scroll flex-1 p-4 sm:p-6">
+        <div ref={docScrollRef} className="ipad-scroll flex-1 p-4 sm:p-6">
           {errorMsg ? (
             <div className="mx-auto max-w-2xl rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300">
               {errorMsg}

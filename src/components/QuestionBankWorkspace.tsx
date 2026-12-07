@@ -21,6 +21,7 @@ import {
   Send,
   Sparkles,
   Square,
+  Trash2,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
@@ -70,6 +71,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
 
   const [data, setData] = useState<VaultQuestionsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [activeIdx, setActiveIdx] = useState(0);
 
   // Answer / review state
@@ -160,6 +162,39 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     const t = window.setTimeout(() => void loadQuestions(), 120);
     return () => window.clearTimeout(t);
   }, [loadQuestions]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (!data || loadingMore || data.items.length >= data.total) return;
+    setLoadingMore(true);
+    try {
+      const next = await fetchVaultQuestions({
+        subject,
+        book,
+        chapter,
+        qtype,
+        status,
+        mode,
+        q: searchQ,
+        limit: 200,
+        offset: data.items.length,
+      });
+      setData((prev) => {
+        if (!prev) return next;
+        const seen = new Set(prev.items.map((it) => it.rel));
+        const appended = next.items.filter((it) => !seen.has(it.rel));
+        return {
+          ...prev,
+          total: next.total,
+          counts: next.counts,
+          items: [...prev.items, ...appended],
+        };
+      });
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '加载更多题目失败');
+    } finally {
+      setLoadingMore(false);
+    }
+  }, [data, loadingMore, subject, book, chapter, qtype, status, mode, searchQ]);
 
   // Mock countdown clock
   useEffect(() => {
@@ -383,6 +418,14 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     }
   }, [inkUndoStack]);
 
+  const handleClearScratchpad = useCallback(async () => {
+    if (!strokes || strokes.length === 0) return;
+    const toDelete = [...strokes];
+    await db.inkStrokes.bulkDelete(toDelete.map((s) => s.id));
+    pushInkHistory({ kind: 'delete', strokes: toDelete });
+    showToast('🧹 已清空本题当前草稿（点浮动工具栏可撤销）');
+  }, [strokes, pushInkHistory]);
+
   const handleRate = async (rating: FsrsRating) => {
     if (!currentQ) return;
     setRatingBusy(true);
@@ -449,6 +492,67 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     const s = sec % 60;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   };
+
+  // Keyboard shortcuts: Left/Right switch question, Space toggle answer, 1-5 quick FSRS rating
+  const keyActionRef = useRef<(e: KeyboardEvent) => void>(() => {});
+  keyActionRef.current = (e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || zoomImg) return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target &&
+      (target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT' ||
+        target.isContentEditable)
+    ) {
+      return;
+    }
+    if (!currentQ) return;
+    const isMock = practiceStyle === 'mock' && mockStarted;
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault();
+      if (isMock) {
+        setMockIdx((i) => Math.max(0, i - 1));
+        setShowAnswer(mockSubmitted);
+      } else {
+        setActiveIdx((i) => Math.max(0, i - 1));
+        setShowAnswer(false);
+        setShowPrevInk(false);
+      }
+      return;
+    }
+    if (e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (isMock) {
+        setMockIdx((i) => Math.min(mockPaper.length - 1, i + 1));
+        setShowAnswer(mockSubmitted);
+      } else {
+        setActiveIdx((i) => Math.min(activeList.length - 1, i + 1));
+        setShowAnswer(false);
+        setShowPrevInk(false);
+      }
+      return;
+    }
+    if (e.code === 'Space') {
+      if (isMock && !mockSubmitted) return;
+      e.preventDefault();
+      setShowAnswer((v) => !v);
+      return;
+    }
+    if (/^[1-5]$/.test(e.key) && showAnswer && !ratingBusy && (!isMock || mockSubmitted)) {
+      const chosen = FSRS_RATINGS[Number(e.key) - 1];
+      if (chosen) {
+        e.preventDefault();
+        void handleRate(chosen);
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => keyActionRef.current(e);
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   return (
     <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
@@ -652,56 +756,75 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                   {loading ? '加载题库中…' : mode === 'review' ? '今日暂无到期或已开刷的题' : '没有符合条件的题目'}
                 </div>
               ) : (
-                activeList.map((item, idx) => {
-                  const isActive = idx === activeIdx;
-                  return (
-                    <button
-                      key={item.rel}
-                      type="button"
-                      onClick={() => {
-                        setActiveIdx(idx);
-                        setShowAnswer(false);
-                        setShowPrevInk(false);
-                      }}
-                      className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
-                        isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'hover:bg-[var(--bg-card)]'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-1">
-                        <span className="truncate font-bold">{item.id}</span>
-                        <span className="flex shrink-0 items-center gap-1">
-                          {item.hasAiExplain && (
+                <>
+                  {activeList.map((item, idx) => {
+                    const isActive = idx === activeIdx;
+                    return (
+                      <button
+                        key={item.rel}
+                        type="button"
+                        onClick={() => {
+                          setActiveIdx(idx);
+                          setShowAnswer(false);
+                          setShowPrevInk(false);
+                        }}
+                        className={`flex w-full flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left text-xs transition-colors ${
+                          isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'hover:bg-[var(--bg-card)]'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="truncate font-bold">{item.id}</span>
+                          <span className="flex shrink-0 items-center gap-1">
+                            {item.hasAiExplain && (
+                              <span
+                                className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
+                                  isActive
+                                    ? 'bg-white/25 text-white'
+                                    : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                                }`}
+                              >
+                                AI
+                              </span>
+                            )}
                             <span
-                              className={`rounded px-1 py-0.2 text-[9px] font-extrabold ${
+                              className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
                                 isActive
-                                  ? 'bg-white/25 text-white'
-                                  : 'bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                                  ? 'bg-white/20 text-white'
+                                  : item.reps === 0
+                                  ? 'bg-stone-500/12 text-[var(--text-secondary)]'
+                                  : item.proficiency >= 70
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                               }`}
                             >
-                              AI
+                              {item.reps === 0 ? '未做' : `${item.proficiency}%`}
                             </span>
-                          )}
-                          <span
-                            className={`rounded px-1.5 py-0.2 text-[10px] font-semibold ${
-                              isActive
-                                ? 'bg-white/20 text-white'
-                                : item.reps === 0
-                                ? 'bg-stone-500/12 text-[var(--text-secondary)]'
-                                : item.proficiency >= 70
-                                ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                            }`}
-                          >
-                            {item.reps === 0 ? '未做' : `${item.proficiency}%`}
                           </span>
-                        </span>
+                        </div>
+                        <div className="truncate text-[10px] opacity-80">
+                          {item.book} · {item.qtype} · {item.linkedConcept || item.chapter}
+                        </div>
+                      </button>
+                    );
+                  })}
+                  {data && (
+                    <div className="space-y-1.5 border-t border-[var(--border-subtle)] px-1.5 pt-2 pb-16 text-center text-[10px] text-[var(--text-secondary)]">
+                      <div>
+                        已显示 {activeList.length} / {data.total} 题
                       </div>
-                      <div className="truncate text-[10px] opacity-80">
-                        {item.book} · {item.qtype} · {item.linkedConcept || item.chapter}
-                      </div>
-                    </button>
-                  );
-                })
+                      {activeList.length < data.total && (
+                        <button
+                          type="button"
+                          disabled={loadingMore}
+                          onClick={() => void handleLoadMore()}
+                          className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] py-1.5 text-[11px] font-bold text-[var(--text-primary)] hover:border-indigo-500 disabled:opacity-50"
+                        >
+                          {loadingMore ? '正在加载更多…' : `加载更多 (+200)`}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </>
               )}
             </aside>
           )}
@@ -870,20 +993,32 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                           : ''}
                       </span>
                     </span>
-                    {mode === 'review' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {mode === 'review' && (
+                        <button
+                          type="button"
+                          onClick={() => setShowPrevInk((v) => !v)}
+                          className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                            showPrevInk
+                              ? 'bg-amber-600 text-white'
+                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                          }`}
+                        >
+                          {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                          <span>{showPrevInk ? '正在对比上次笔迹（灰色）' : '对比上次笔迹'}</span>
+                        </button>
+                      )}
                       <button
                         type="button"
-                        onClick={() => setShowPrevInk((v) => !v)}
-                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
-                          showPrevInk
-                            ? 'bg-amber-600 text-white'
-                            : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
-                        }`}
+                        disabled={!strokes || strokes.length === 0}
+                        onClick={() => void handleClearScratchpad()}
+                        title="清空当前题草稿笔迹（支持撤销恢复）"
+                        className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold hover:border-rose-500/50 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
                       >
-                        {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                        <span>{showPrevInk ? '正在对比上次笔迹（灰色）' : '对比上次笔迹'}</span>
+                        <Trash2 className="h-3 w-3" />
+                        <span>清空草稿</span>
                       </button>
-                    )}
+                    </div>
                   </div>
 
                   <InkAnchorOverlay
@@ -948,6 +1083,9 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
                       >
                         下一题 <ChevronRight className="h-3.5 w-3.5" />
                       </button>
+                      <span className="hidden lg:inline text-[10px] text-[var(--text-secondary)]">
+                        快捷键：←/→ 切题 · Space 答案 · 1-5 评分
+                      </span>
                     </div>
 
                     {!(practiceStyle === 'mock' && mockStarted && !mockSubmitted) && (

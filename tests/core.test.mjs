@@ -8,6 +8,7 @@ import {
   UI_THEME_LIST,
 } from '../src/config/uiThemes.ts';
 import {
+  extractMarkdownHeadings,
   protectMarkdownMath,
   renderProtectedKatex,
   splitTableRowSafe,
@@ -569,13 +570,15 @@ test('videoTimeline formats clocks, aligns monotonic timestamps, and parses sour
   });
 });
 
-test('precache-manifest.json includes offline video courses and excludes sw.js', () => {
+test('precache-manifest.json includes offline video courses and keeps woff2 while excluding sw.js & ttf/woff duplicates', () => {
   const manifestPath = path.join(process.cwd(), 'dist', 'precache-manifest.json');
   assert.ok(fs.existsSync(manifestPath), 'missing dist/precache-manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
   assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
   assert.ok(manifest.files.includes('./video-courses/BV1xV4y1N7hZ.json'));
   assert.ok(!manifest.files.includes('./sw.js'));
+  assert.ok(manifest.files.some((f) => /KaTeX_.*\.woff2$/i.test(f)), 'expected KaTeX woff2 fonts');
+  assert.ok(!manifest.files.some((f) => /KaTeX_.*\.(ttf|woff)$/i.test(f)), 'redundant KaTeX ttf/woff should be excluded');
 });
 
 test('fsrsScheduler computes all 5 grades, graduation state, same-day guard, and YAML patching', () => {
@@ -736,4 +739,31 @@ test('uiThemes provides 10 unique themes (6 light + 4 dark) with clean auto & un
   assert.equal(resolveUiTheme('auto', false), 'warm');
   assert.equal(resolveUiTheme('nord', false), 'nord');
   assert.equal(resolveUiTheme('unknown-style', false), 'warm');
+});
+
+test('public/sw.js uses Network-First with timeout for navigate app shell requests', () => {
+  const swPath = path.join(process.cwd(), 'public', 'sw.js');
+  const swText = fs.readFileSync(swPath, 'utf8');
+  assert.ok(swText.includes("request.mode === 'navigate'"));
+  assert.ok(swText.includes('AbortController'));
+  assert.ok(swText.includes("cache: 'no-cache'"));
+  assert.ok(swText.includes('activeCache.match(shellUrl'));
+});
+
+test('extractMarkdownHeadings creates deterministic vault-h IDs and skips code blocks and blockquotes', () => {
+  const sample = [
+    '# 第一章 **极限与连续**',
+    '```python',
+    '# not a heading',
+    '```',
+    '> [!note] callout',
+    '> ## heading inside callout should be skipped',
+    '## 定义 $f(x)$ 与 [[洛必达法则|洛必达]]',
+    '### ==重要推论==',
+  ].join('\n');
+  const heads = extractMarkdownHeadings(sample);
+  assert.equal(heads.length, 3);
+  assert.deepEqual(heads[0], { id: 'vault-h-0', level: 1, text: '第一章 极限与连续' });
+  assert.deepEqual(heads[1], { id: 'vault-h-1', level: 2, text: '定义 $f(x)$ 与 洛必达' });
+  assert.deepEqual(heads[2], { id: 'vault-h-2', level: 3, text: '重要推论' });
 });

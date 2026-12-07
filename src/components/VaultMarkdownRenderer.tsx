@@ -218,6 +218,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   const blocks: React.ReactNode[] = [];
   let i = 0;
   let bIdx = 0;
+  let headingIdx = 0;
 
   while (i < lines.length) {
     const line = lines[i];
@@ -363,16 +364,17 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
     const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (hMatch) {
       const level = hMatch[1].length;
+      const anchorId = !protectedData && level <= 3 ? `vault-h-${headingIdx++}` : undefined;
       const cls =
         level === 1
-          ? 'mt-4 mb-2 text-xl font-extrabold border-b border-[var(--border-subtle)] pb-1.5'
+          ? 'scroll-mt-3 mt-4 mb-2 text-xl font-extrabold border-b border-[var(--border-subtle)] pb-1.5'
           : level === 2
-          ? 'mt-4 mb-1.5 text-base font-extrabold text-indigo-700 dark:text-indigo-300'
+          ? 'scroll-mt-3 mt-4 mb-1.5 text-base font-extrabold text-indigo-700 dark:text-indigo-300'
           : level === 3
-          ? 'mt-3 mb-1 text-sm font-bold'
-          : 'mt-2 mb-1 text-xs font-bold text-[var(--text-secondary)]';
+          ? 'scroll-mt-3 mt-3 mb-1 text-sm font-bold'
+          : 'scroll-mt-3 mt-2 mb-1 text-xs font-bold text-[var(--text-secondary)]';
       blocks.push(
-        <div key={`h-${bIdx++}`} className={cls}>
+        <div key={`h-${bIdx++}`} id={anchorId} className={cls}>
           {renderInline(hMatch[2], `h-${bIdx}`)}
         </div>
       );

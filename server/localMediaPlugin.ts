@@ -265,7 +265,15 @@ function sendFileWithRange(
           res.end();
           return;
         }
-        fs.createReadStream(filePath, { start, end }).pipe(res);
+        const stream = fs.createReadStream(filePath, { start, end });
+        stream.on('error', () => {
+          if (!res.headersSent) res.statusCode = 500;
+          res.end();
+        });
+        res.on('close', () => {
+          if (!stream.destroyed) stream.destroy();
+        });
+        stream.pipe(res);
         return;
       }
     }
@@ -277,7 +285,15 @@ function sendFileWithRange(
     res.end();
     return;
   }
-  fs.createReadStream(filePath).pipe(res);
+  const stream = fs.createReadStream(filePath);
+  stream.on('error', () => {
+    if (!res.headersSent) res.statusCode = 500;
+    res.end();
+  });
+  res.on('close', () => {
+    if (!stream.destroyed) stream.destroy();
+  });
+  stream.pipe(res);
 }
 
 function isAllowedExternalUrl(raw?: string | null): string | null {
@@ -460,6 +476,8 @@ function attachMediaMiddlewares(
   cacheDir: string
 ): void {
   const backupDir = path.resolve(process.cwd(), '.backups');
+  // Pre-warm vault index in background so the first click on Math/816/Vault is instant
+  void getVaultIndex().catch(() => {});
 
   middlewares.use((req, res, next) => {
     const rawUrl = req.url || '';
