@@ -57,6 +57,18 @@ import {
   splitFrontmatterClient,
 } from '../src/services/vaultOfflineLogic.ts';
 import {
+  computeExamPaceStatus,
+  computeTimingAnalytics,
+  formatDurationBrief,
+  getRecommendedQuestionSeconds,
+} from '../src/services/questionTimerStore.ts';
+import {
+  computeBodeData,
+  computeNyquistData,
+  computeRootLocusData,
+  solvePolynomialRoots,
+} from '../src/services/controlSystemsMath.ts';
+import {
   formatClock,
   matchParagraphTimestamps,
   parseSourceJumpTarget,
@@ -1052,4 +1064,46 @@ test('full-vault offline bundle, manifest & client offline query/stats/backlinks
   const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
   assert.ok(swText.includes('setTimeout(() => controller.abort(), 4000)'));
   assert.ok(swText.includes('setTimeout(() => controller.abort(), 2500)'));
+});
+
+test('questionTimerStore analytics & pace coach and controlSystemsMath Root Locus / Bode / Nyquist solver', () => {
+  assert.equal(getRecommendedQuestionSeconds('math', '选择题'), 300);
+  assert.equal(getRecommendedQuestionSeconds('math', '解答题'), 900);
+  assert.equal(getRecommendedQuestionSeconds('control', '综合分析题'), 1080);
+  assert.equal(formatDurationBrief(45), '45s');
+  assert.equal(formatDurationBrief(125), '2m 05s');
+  assert.equal(formatDurationBrief(3900), '1h 05m');
+
+  const analytics = computeTimingAnalytics(
+    [
+      { rel: 'q1', subject: 'math', book: '1000', chapter: '第1章 极限', qtype: '选择题', totalSec: 620, sessions: 1, lastAt: 1 },
+      { rel: 'q2', subject: 'math', book: '1000', chapter: '第3章 积分', qtype: '解答题', totalSec: 400, sessions: 1, lastAt: 2 },
+    ],
+    'math'
+  );
+  assert.equal(analytics.trackedCount, 2);
+  assert.equal(analytics.overBudgetCount, 1);
+  assert.equal(analytics.slowestChapters[0].chapter, '第1章 极限');
+
+  assert.equal(computeExamPaceStatus(1800, 10800, 6, 22).status, 'ahead');
+  assert.equal(computeExamPaceStatus(7200, 10800, 3, 22).status, 'behind');
+
+  const roots = solvePolynomialRoots([1, 6, 11, 6]).map((r) => Number(r.re.toFixed(2))).sort((a, b) => a - b);
+  assert.deepEqual(roots, [-3, -2, -1]);
+
+  const bodeStable = computeBodeData([1], [1, 3, 2, 0], 1);
+  assert.ok(bodeStable.gainCrossoverW !== null && bodeStable.gainCrossoverW > 0);
+  assert.ok(bodeStable.phaseMarginDeg !== null && bodeStable.phaseMarginDeg > 0);
+
+  const bodeUnstable = computeBodeData([1], [1, 3, 2, 0], 10);
+  assert.ok(bodeUnstable.phaseMarginDeg !== null && bodeUnstable.phaseMarginDeg < 0);
+
+  const nyq = computeNyquistData([1], [1, 3, 2, 0], 1);
+  assert.ok(nyq.positive.length > 50);
+  assert.ok(nyq.minDistToCritical > 0.2);
+
+  const rl = computeRootLocusData([1], [1, 3, 2, 0], 10);
+  assert.equal(rl.openPoles.length, 3);
+  assert.equal(rl.asymptoteCentroid, -1);
+  assert.deepEqual(rl.asymptoteAnglesDeg, [60, 180, 300]);
 });

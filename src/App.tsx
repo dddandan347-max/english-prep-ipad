@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState, useEffect, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
+  ArrowLeft,
   BookOpen,
   CloudOff,
   GraduationCap,
@@ -90,6 +91,9 @@ const QuestionBankWorkspace = lazy(() =>
 const SubjectStatsPanel = lazy(() =>
   import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
 );
+const SubjectHubPage = lazy(() =>
+  import('./components/SubjectHubPage').then((m) => ({ default: m.SubjectHubPage }))
+);
 const VaultOfflineModal = lazy(() =>
   import('./components/VaultOfflineModal').then((m) => ({ default: m.VaultOfflineModal }))
 );
@@ -163,6 +167,15 @@ export const App: React.FC = () => {
   const [forceVaultOffline, setForceVaultOffline] = useState<boolean>(() => isForceVaultOfflineMode());
   const [pendingVaultOps, setPendingVaultOps] = useState(0);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
+  const [workspaceView, setWorkspaceView] = useState<'hub' | 'subject' | 'all_stats'>(() => {
+    try {
+      const usp = new URLSearchParams(window.location.search);
+      if (usp.get('paper')) return 'subject';
+    } catch {
+      /* ignore */
+    }
+    return 'hub';
+  });
   const [activeSubject, setActiveSubject] = useState<SubjectChannel>(() => {
     try {
       const saved = localStorage.getItem('engprep_active_subject');
@@ -501,6 +514,17 @@ export const App: React.FC = () => {
   const commandPaletteActions: CommandPaletteAction[] = useMemo(
     () => [
       {
+        id: 'go-hub',
+        title: '> 返回选科首页 / 今日任务总控台',
+        subtitle: '总览全科待办任务与分科入口',
+        icon: '🏠',
+        keywords: ['首页', '选科', '总控台', '总览', 'hub', 'home'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setWorkspaceView('hub');
+        },
+      },
+      {
         id: 'due-math',
         title: '> 今日到期数学题',
         subtitle: '跳转到考研数学 · 做题模式 · 今日到期',
@@ -511,6 +535,7 @@ export const App: React.FC = () => {
           setActiveSubject('math');
           setQbankFilterJump({ status: 'due', key: Date.now() });
           setSubjectMode('practice');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -524,6 +549,7 @@ export const App: React.FC = () => {
           setActiveSubject('control');
           setQbankFilterJump({ status: 'due', key: Date.now() });
           setSubjectMode('practice');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -536,6 +562,7 @@ export const App: React.FC = () => {
           setActiveCustomChannelId(null);
           setActiveSubject('math');
           setSubjectMode('stats');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -548,6 +575,7 @@ export const App: React.FC = () => {
           setActiveCustomChannelId(null);
           setActiveSubject('control');
           setSubjectMode('stats');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -560,6 +588,7 @@ export const App: React.FC = () => {
           setActiveCustomChannelId(null);
           setActiveSubject('english');
           setSubjectMode('stats');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -572,6 +601,7 @@ export const App: React.FC = () => {
           setActiveCustomChannelId(null);
           setActiveSubject('vault');
           setSubjectMode('notes');
+          setWorkspaceView('subject');
         },
       },
       {
@@ -631,6 +661,7 @@ export const App: React.FC = () => {
         run: () => {
           setActiveCustomChannelId(ch.id);
           setSubjectMode('notes');
+          setWorkspaceView('subject');
         },
       })),
     ],
@@ -831,112 +862,192 @@ export const App: React.FC = () => {
             </div>
           </header>
 
-          {/* 4-Channel All-Subject Bar + Unified Modes */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2">
-            <div className="flex flex-wrap items-center gap-1 text-xs font-bold">
-              {(
-                [
-                  { key: 'english', label: '🔤 考研英语' },
-                  { key: 'math', label: '📐 考研数学' },
-                  { key: 'control', label: '⚙️ 816 自控' },
-                  { key: 'vault', label: '💻 全库 / 复试' },
-                ] as const
-              ).map((ch) => (
-                <button
-                  key={ch.key}
-                  type="button"
-                  onClick={() => {
-                    setActiveCustomChannelId(null);
-                    setActiveSubject(ch.key);
-                    try {
-                      localStorage.setItem('engprep_active_subject', ch.key);
-                    } catch {
-                      // ignore
-                    }
-                    if (subjectMode !== 'stats') {
-                      if (ch.key === 'vault') setSubjectMode('notes');
-                      else if (subjectMode === 'notes' && ch.key === 'english') setSubjectMode('practice');
-                    }
-                    setQbankFilterJump(null);
-                  }}
-                  className={`rounded-xl px-3 py-1.5 transition-colors ${
-                    !activeCustomChannelId && activeSubject === ch.key
-                      ? 'bg-indigo-600 text-white shadow-2xs'
-                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
+          {workspaceView === 'hub' ? (
+            <Suspense
+              fallback={
+                <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                  正在加载选科首页与今日任务总控台…
+                </div>
+              }
+            >
+              <SubjectHubPage
+                examName={settings.targetExamName || '考研'}
+                daysLeft={studyBannerStats.daysLeft}
+                todayMinutes={studyBannerStats.todayMin}
+                dailyGoalMinutes={studyBannerStats.goalMin}
+                englishDueItems={ebbinghausDue}
+                wordDossierCount={wordDossierCount || 0}
+                unexportedAnkiCount={unexportedAnkiCount || 0}
+                customChannels={customChannels}
+                onEnterSubject={(subj, mode, filter) => {
+                  setActiveCustomChannelId(null);
+                  setActiveSubject(subj);
+                  try {
+                    localStorage.setItem('engprep_active_subject', subj);
+                  } catch {
+                    // ignore
+                  }
+                  setSubjectMode(mode || (subj === 'vault' ? 'notes' : 'practice'));
+                  setQbankFilterJump(filter || null);
+                  setWorkspaceView('subject');
+                }}
+                onEnterCustomChannel={(channelId) => {
+                  setActiveCustomChannelId(channelId);
+                  setSubjectMode('notes');
+                  setWorkspaceView('subject');
+                }}
+                onOpenAllStats={() => setWorkspaceView('all_stats')}
+                onOpenEnglishModal={(modal) => {
+                  if (modal === 'dossier') setShowDossier(true);
+                  else if (modal === 'anki') setShowAnkiDrawer(true);
+                  else if (modal === 'writing') setShowWritingNotes(true);
+                  else if (modal === 'video') setShowVideoStudio(true);
+                }}
+              />
+            </Suspense>
+          ) : workspaceView === 'all_stats' ? (
+            <>
+              <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2 text-xs">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid="back-to-hub-btn"
+                    onClick={() => setWorkspaceView('hub')}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-bold hover:border-indigo-500"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" /> 返回选科总览
+                  </button>
+                  <span className="font-extrabold">📊 全科综合学情统计总面板</span>
+                </div>
+              </div>
+              <ErrorBoundary>
+                <Suspense
+                  fallback={
+                    <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                      正在加载全科统计面板…
+                    </div>
+                  }
                 >
-                  {ch.label}
-                </button>
-              ))}
-              {customChannels.map((ch) => (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveCustomChannelId(ch.id);
-                    setSubjectMode('notes');
-                  }}
-                  title={`自定义目录频道：${ch.pathPrefix}`}
-                  className={`rounded-xl px-3 py-1.5 transition-colors ${
-                    activeCustomChannelId === ch.id
-                      ? 'bg-emerald-600 text-white shadow-2xs'
-                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {ch.icon} {ch.label}
-                </button>
-              ))}
-            </div>
+                  <SubjectStatsPanel
+                    subject="vault"
+                    papers={allPapers}
+                    todayMinutes={studyBannerStats.todayMin}
+                    dailyGoalMinutes={studyBannerStats.goalMin}
+                    daysToExam={studyBannerStats.daysLeft}
+                    onSwitchSubjectAndMode={(subj, mode, filter) => {
+                      setActiveCustomChannelId(null);
+                      setActiveSubject(subj);
+                      setQbankFilterJump(filter ? { ...filter, key: Date.now() } : null);
+                      setSubjectMode(mode);
+                      setWorkspaceView('subject');
+                    }}
+                    onOpenNoteLink={(subj, link) => {
+                      setActiveCustomChannelId(null);
+                      setActiveSubject(subj);
+                      setVaultOpenTarget(link.includes('/') ? { path: link } : { link });
+                      setSubjectMode('notes');
+                      setWorkspaceView('subject');
+                    }}
+                    onOpenEnglishModal={(modal) => {
+                      if (modal === 'analytics') setShowAnalytics(true);
+                      else if (modal === 'dossier') setShowDossier(true);
+                      else if (modal === 'anki') setShowAnkiDrawer(true);
+                      else if (modal === 'writing') setShowWritingNotes(true);
+                      else if (modal === 'video') setShowVideoStudio(true);
+                    }}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            </>
+          ) : (
+            <>
+              {/* Single-Subject Focused Top Bar (no other subjects cluttering UI) */}
+              <div
+                data-testid="single-subject-bar"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2"
+              >
+                <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                  <button
+                    type="button"
+                    data-testid="back-to-hub-btn"
+                    onClick={() => {
+                      setActiveCustomChannelId(null);
+                      setWorkspaceView('hub');
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-bold hover:border-indigo-500 active:scale-95"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>选科目</span>
+                  </button>
+                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600/12 px-3 py-1.5 font-extrabold text-indigo-700 dark:text-indigo-300">
+                    {activeCustomChannel
+                      ? `${activeCustomChannel.icon} ${activeCustomChannel.label}`
+                      : activeSubject === 'english'
+                      ? '🔤 考研英语'
+                      : activeSubject === 'math'
+                      ? '📐 考研数学'
+                      : activeSubject === 'control'
+                      ? '⚙️ 816 自控'
+                      : '💻 全库 / 复试'}
+                  </span>
+                  {activeCustomChannel && (
+                    <span className="rounded-lg bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
+                      目录：{activeCustomChannel.pathPrefix}
+                    </span>
+                  )}
+                </div>
 
-            <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-xs font-bold">
-              <button
-                type="button"
-                onClick={() => setSubjectMode('notes')}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
-                  subjectMode === 'notes'
-                    ? 'bg-emerald-600 text-white shadow-2xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                📖 {activeSubject === 'vault' ? '全库文档树' : '笔记'}
-              </button>
-              {activeSubject !== 'vault' && (
-                <button
-                  type="button"
-                  onClick={() => setSubjectMode('practice')}
-                  className={`rounded-lg px-2.5 py-1 transition-colors ${
-                    subjectMode === 'practice'
-                      ? 'bg-blue-600 text-white shadow-2xs'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  ✍️ 做题模式
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setSubjectMode('review')}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
-                  subjectMode === 'review'
-                    ? 'bg-amber-600 text-white shadow-2xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                🔁 {activeSubject === 'vault' ? '全科到期复习' : '复习模式'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSubjectMode('stats')}
-                className={`rounded-lg px-2.5 py-1 transition-colors ${
-                  subjectMode === 'stats'
-                    ? 'bg-indigo-600 text-white shadow-2xs'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                📊 统计
-              </button>
-            </div>
-          </div>
+                {!activeCustomChannel && (
+                  <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-xs font-bold">
+                    <button
+                      type="button"
+                      onClick={() => setSubjectMode('notes')}
+                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                        subjectMode === 'notes'
+                          ? 'bg-emerald-600 text-white shadow-2xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      📖 {activeSubject === 'vault' ? '全库文档树' : '笔记'}
+                    </button>
+                    {activeSubject !== 'vault' && (
+                      <button
+                        type="button"
+                        onClick={() => setSubjectMode('practice')}
+                        className={`rounded-lg px-2.5 py-1 transition-colors ${
+                          subjectMode === 'practice'
+                            ? 'bg-blue-600 text-white shadow-2xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        ✍️ 做题模式
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSubjectMode('review')}
+                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                        subjectMode === 'review'
+                          ? 'bg-amber-600 text-white shadow-2xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      🔁 {activeSubject === 'vault' ? '全科到期复习' : '复习模式'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSubjectMode('stats')}
+                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                        subjectMode === 'stats'
+                          ? 'bg-indigo-600 text-white shadow-2xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      📊 统计
+                    </button>
+                  </div>
+                )}
+              </div>
 
           {!activeCustomChannel && activeSubject === 'english' && (
             <div
@@ -1505,6 +1616,8 @@ export const App: React.FC = () => {
           </main>
             </>
           )}
+            </>
+          )}
         </div>
       )}
 
@@ -1570,8 +1683,10 @@ export const App: React.FC = () => {
             papers={allPapers}
             commands={commandPaletteActions}
             onOpenPaper={(paperId) => {
+              setActiveCustomChannelId(null);
               setActiveSubject('english');
               setSubjectMode('practice');
+              setWorkspaceView('subject');
               setActiveSession({ paperId });
             }}
             onOpenGrammar={() => setShowStudyNotes(true)}
@@ -1584,9 +1699,11 @@ export const App: React.FC = () => {
               setShowDossier(true);
             }}
             onOpenVaultNote={(rel, subject) => {
+              setActiveCustomChannelId(null);
               setActiveSubject(subject === 'math' || subject === 'control' || subject === 'english' ? subject : 'vault');
               setSubjectMode('notes');
               setVaultOpenTarget({ path: rel });
+              setWorkspaceView('subject');
             }}
             onClose={() => setShowQuickSearch(false)}
           />

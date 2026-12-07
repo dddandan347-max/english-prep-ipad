@@ -21,6 +21,11 @@ import type { ExamCategory, ExamPaper } from '@/types/exam';
 import { getQuestionTypeMeta, type QuestionTypeId } from '@/services/questionTypes';
 import { resolveFrom, useTypeOverrides } from './QuestionTypeChip';
 import { fetchVaultStats, type VaultSubjectStatsResponse } from '@/services/vaultService';
+import {
+  computeTimingAnalytics,
+  formatDurationBrief,
+  loadQuestionTimings,
+} from '@/services/questionTimerStore';
 
 export type StatsFilterTarget = {
   book?: string;
@@ -723,8 +728,16 @@ const VaultStatsDetailSection: React.FC<{
   onSwitchMode: (mode: 'notes' | 'practice' | 'review', filter?: StatsFilterTarget) => void;
   onOpenNoteLink: (link: string) => void;
   hideTopKpis?: boolean;
-}> = ({ stats, onSwitchMode, onOpenNoteLink, hideTopKpis = false }) => {
+}> = ({ subject, stats, onSwitchMode, onOpenNoteLink, hideTopKpis = false }) => {
   const { summary } = stats;
+  const timingSummary = useMemo(
+    () =>
+      computeTimingAnalytics(
+        Object.values(loadQuestionTimings()),
+        subject === 'math' || subject === 'control' ? subject : 'all'
+      ),
+    [subject, stats.scannedAt]
+  );
   const startedPct =
     summary.totalQuestions > 0 ? Math.round((summary.started / summary.totalQuestions) * 100) : 0;
   const aiPct =
@@ -947,6 +960,46 @@ const VaultStatsDetailSection: React.FC<{
                     {et.tag} × {et.count}
                   </span>
                 ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs">
+            <h3 className="mb-2.5 text-sm font-extrabold">⏱ 单题耗时与考场节奏诊断</h3>
+            {timingSummary.trackedCount === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                做题时会自动统计每道题耗时；积累记录后会在这里自动标出你的「耗时黑洞章节/题型」与超时题目。
+              </p>
+            ) : (
+              <div className="space-y-2 text-xs">
+                <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className="rounded-xl bg-[var(--bg-card)]/70 p-2">
+                    <div className="text-[10px] text-[var(--text-secondary)]">已计时题数</div>
+                    <div className="font-mono text-sm font-extrabold">{timingSummary.trackedCount}</div>
+                  </div>
+                  <div className="rounded-xl bg-[var(--bg-card)]/70 p-2">
+                    <div className="text-[10px] text-[var(--text-secondary)]">均题耗时</div>
+                    <div className="font-mono text-sm font-extrabold">
+                      {formatDurationBrief(timingSummary.avgSec)}
+                    </div>
+                  </div>
+                  <div className="rounded-xl bg-rose-500/10 p-2 text-rose-700 dark:text-rose-300">
+                    <div className="text-[10px]">超时警报</div>
+                    <div className="font-mono text-sm font-extrabold">{timingSummary.overBudgetCount} 题</div>
+                  </div>
+                </div>
+                {timingSummary.slowestChapters.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-1">
+                    {timingSummary.slowestChapters.slice(0, 4).map((c) => (
+                      <span
+                        key={c.chapter}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[11px]"
+                      >
+                        {c.chapter}: 均 {formatDurationBrief(c.avgSec)}
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </div>

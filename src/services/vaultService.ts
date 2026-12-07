@@ -12,6 +12,12 @@ import {
   searchOfflineVault,
   upsertOfflineVaultNotePassive,
 } from './vaultOfflineStore';
+import {
+  streamDirectNoteAiChat,
+  streamDirectQuestionAiChat,
+  streamDirectQuestionAiExplain,
+  streamDirectQuestionAiVariants,
+} from './vaultDirectAi';
 import { db } from '../db/database';
 
 let pcOfflineUntil = 0;
@@ -369,49 +375,82 @@ async function consumeSsePost(
   return accumulated;
 }
 
-export function streamQuestionAiExplain(
+export async function streamQuestionAiExplain(
   rel: string,
   userStuck: string,
   onDelta: (text: string) => void,
   signal?: AbortSignal
 ): Promise<string> {
-  return consumeSsePost('./api/vault/questions/ai-explain', { rel, userStuck }, onDelta, signal);
+  if (isForceVaultOfflineMode()) {
+    return streamDirectQuestionAiExplain(rel, userStuck, onDelta, signal);
+  }
+  try {
+    return await consumeSsePost('./api/vault/questions/ai-explain', { rel, userStuck }, onDelta, signal);
+  } catch (err) {
+    if (signal?.aborted || (err as { name?: string })?.name === 'AbortError') throw err;
+    return streamDirectQuestionAiExplain(rel, userStuck, onDelta, signal);
+  }
 }
 
-export function streamQuestionAiVariants(
+export async function streamQuestionAiVariants(
   rel: string,
   onDelta: (text: string) => void,
   signal?: AbortSignal
 ): Promise<string> {
-  return consumeSsePost('./api/vault/questions/ai-variants', { rel }, onDelta, signal);
+  if (isForceVaultOfflineMode()) {
+    return streamDirectQuestionAiVariants(rel, onDelta, signal);
+  }
+  try {
+    return await consumeSsePost('./api/vault/questions/ai-variants', { rel }, onDelta, signal);
+  } catch (err) {
+    if (signal?.aborted || (err as { name?: string })?.name === 'AbortError') throw err;
+    return streamDirectQuestionAiVariants(rel, onDelta, signal);
+  }
 }
 
 export async function saveQuestionAiVariants(rel: string, markdown: string): Promise<void> {
-  const res = await fetch('./api/vault/questions/ai-save-variants', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rel, markdown }),
-  });
-  const data = (await res.json()) as { ok?: boolean; error?: string };
-  if (!res.ok || !data.ok) throw new Error(data.error || '存入题卡失败');
+  try {
+    const res = await fetchPcFast('./api/vault/questions/ai-save-variants', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rel, markdown }),
+    });
+    const data = (await res.json()) as { ok?: boolean; error?: string };
+    if (!res.ok || !data.ok) throw new Error(data.error || '存入题卡失败');
+  } catch (err) {
+    const existing = await db.vaultQuestions.get(rel).catch(() => undefined);
+    if (existing) {
+      await db.vaultQuestions.put({ ...existing, aiVariants: markdown });
+      return;
+    }
+    throw err;
+  }
 }
 
-export function streamQuestionAiChat(
+export async function streamQuestionAiChat(
   rel: string,
   question: string,
   history: Array<{ role: 'user' | 'assistant'; content: string }>,
   onDelta: (text: string) => void,
   signal?: AbortSignal
 ): Promise<string> {
-  return consumeSsePost(
-    './api/vault/questions/ai-chat',
-    { rel, question, history },
-    onDelta,
-    signal
-  );
+  if (isForceVaultOfflineMode()) {
+    return streamDirectQuestionAiChat(rel, question, history, onDelta, signal);
+  }
+  try {
+    return await consumeSsePost(
+      './api/vault/questions/ai-chat',
+      { rel, question, history },
+      onDelta,
+      signal
+    );
+  } catch (err) {
+    if (signal?.aborted || (err as { name?: string })?.name === 'AbortError') throw err;
+    return streamDirectQuestionAiChat(rel, question, history, onDelta, signal);
+  }
 }
 
-export function streamNoteAiChat(
+export async function streamNoteAiChat(
   notePath: string,
   opts: {
     action?: 'summary' | 'explain' | 'quiz' | 'chat';
@@ -421,12 +460,20 @@ export function streamNoteAiChat(
   onDelta: (text: string) => void,
   signal?: AbortSignal
 ): Promise<string> {
-  return consumeSsePost(
-    './api/vault/note/ai-chat',
-    { path: notePath, ...opts },
-    onDelta,
-    signal
-  );
+  if (isForceVaultOfflineMode()) {
+    return streamDirectNoteAiChat(notePath, opts, onDelta, signal);
+  }
+  try {
+    return await consumeSsePost(
+      './api/vault/note/ai-chat',
+      { path: notePath, ...opts },
+      onDelta,
+      signal
+    );
+  } catch (err) {
+    if (signal?.aborted || (err as { name?: string })?.name === 'AbortError') throw err;
+    return streamDirectNoteAiChat(notePath, opts, onDelta, signal);
+  }
 }
 
 export interface VaultSubjectStatsResponse {

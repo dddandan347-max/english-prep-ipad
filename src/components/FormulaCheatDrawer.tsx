@@ -6,6 +6,7 @@ import {
   MATH_CHEATSHEETS,
 } from '@/services/formulaCheatsheets';
 import { VaultMarkdownRenderer } from './VaultMarkdownRenderer';
+import { ControlPlotLab } from './ControlPlotLab';
 
 interface FormulaCheatDrawerProps {
   defaultSubject: 'math' | 'control';
@@ -16,7 +17,7 @@ export const FormulaCheatDrawer: React.FC<FormulaCheatDrawerProps> = ({
   defaultSubject,
   onClose,
 }) => {
-  const [tab, setTab] = useState<'math' | 'control'>(defaultSubject);
+  const [tab, setTab] = useState<'math' | 'control' | 'plot'>(defaultSubject);
   const [query, setQuery] = useState('');
   const [routhInput, setRouthInput] = useState('1, 2, 3, 4, 5');
 
@@ -41,7 +42,11 @@ export const FormulaCheatDrawer: React.FC<FormulaCheatDrawerProps> = ({
   }, [routhInput]);
 
   return (
-    <aside className="flex w-[420px] max-w-[92vw] shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)]">
+    <aside
+      className={`flex shrink-0 flex-col border-l border-[var(--border-subtle)] bg-[var(--bg-panel)] ${
+        tab === 'plot' ? 'w-[500px] max-w-[95vw]' : 'w-[420px] max-w-[92vw]'
+      }`}
+    >
       <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2.5 text-xs">
         <div className="flex items-center gap-1.5 font-extrabold">
           <span>📐</span>
@@ -73,22 +78,35 @@ export const FormulaCheatDrawer: React.FC<FormulaCheatDrawerProps> = ({
           >
             ⚙️ 816 自控
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('plot')}
+            className={`rounded-lg px-2.5 py-1 ${tab === 'plot' ? 'bg-emerald-600 text-white' : ''}`}
+          >
+            📈 图形实验室
+          </button>
         </div>
 
-        <div className="flex flex-1 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
-          <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="过滤公式 / 关键词…"
-            className="w-full bg-transparent text-xs outline-none"
-          />
-        </div>
+        {tab !== 'plot' && (
+          <div className="flex flex-1 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
+            <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="过滤公式 / 关键词…"
+              className="w-full bg-transparent text-xs outline-none"
+            />
+          </div>
+        )}
       </div>
 
       <div className="ipad-scroll flex-1 space-y-3 p-3 text-xs">
-        {/* Interactive Routh-Hurwitz calculator for 816 Control */}
+        {tab === 'plot' ? (
+          <ControlPlotLab />
+        ) : (
+          <>
+            {/* Interactive Routh-Hurwitz calculator for 816 Control */}
         {tab === 'control' && (
           <div className="space-y-2 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] p-3">
             <div className="flex items-center gap-1.5 font-extrabold text-indigo-700 dark:text-indigo-300">
@@ -159,6 +177,8 @@ export const FormulaCheatDrawer: React.FC<FormulaCheatDrawerProps> = ({
               <VaultMarkdownRenderer markdown={sec.markdown} />
             </div>
           ))
+        )}
+          </>
         )}
       </div>
     </aside>

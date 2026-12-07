@@ -61,6 +61,12 @@ import {
   matchesHotkey,
 } from '@/services/userPreferences';
 import { downloadChapterOfflinePack } from '@/services/vaultOfflinePack';
+import {
+  computeExamPaceStatus,
+  formatDurationBrief,
+  getRecommendedQuestionSeconds,
+  recordQuestionElapsed,
+} from '@/services/questionTimerStore';
 
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
@@ -181,9 +187,16 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   const [mockSubmitted, setMockSubmitted] = useState(false);
   const [mockCount, setMockCount] = useState(10);
   const [mockMinutes, setMockMinutes] = useState(45);
+  const [mockTotalMinutes, setMockTotalMinutes] = useState(45);
   const [mockSecondsLeft, setMockSecondsLeft] = useState(45 * 60);
   const [mockPaper, setMockPaper] = useState<VaultQuestionItem[]>([]);
   const [mockIdx, setMockIdx] = useState(0);
+  const [mockQuestionTimes, setMockQuestionTimes] = useState<Record<string, number>>({});
+
+  // #2 Per-question live timer state
+  const [questionElapsedSec, setQuestionElapsedSec] = useState(0);
+  const questionElapsedRef = useRef(0);
+  questionElapsedRef.current = questionElapsedSec;
 
   // Apple Pencil ink state (defaults to Pencil-Only so palms/fingers pan & zoom without stray strokes)
   const [inkConfig, setInkConfig] = useState<ActiveInkConfig>(() => ({
@@ -405,6 +418,51 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   };
 
   // Reset AI streaming state cleanly when switching questions
+  const activeRelForTimer = currentQ?.rel || '';
+  const activeSubjectForTimer = currentQ?.subject || 'math';
+  const activeBookForTimer = currentQ?.book || '';
+  const activeChapterForTimer = currentQ?.chapter || '';
+  const activeQtypeForTimer = currentQ?.qtype || '';
+
+  useEffect(() => {
+    setQuestionElapsedSec(0);
+    if (!activeRelForTimer) return;
+    const isMockRunning = practiceStyle === 'mock' && mockStarted && !mockSubmitted;
+    const id = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      setQuestionElapsedSec((s) => s + 1);
+      if (isMockRunning) {
+        setMockQuestionTimes((prev) => ({
+          ...prev,
+          [activeRelForTimer]: (prev[activeRelForTimer] || 0) + 1,
+        }));
+      }
+    }, 1000);
+    return () => {
+      window.clearInterval(id);
+      if (questionElapsedRef.current >= 3) {
+        recordQuestionElapsed(
+          {
+            rel: activeRelForTimer,
+            subject: activeSubjectForTimer,
+            book: activeBookForTimer,
+            chapter: activeChapterForTimer,
+            qtype: activeQtypeForTimer,
+          },
+          questionElapsedRef.current
+        );
+      }
+    };
+  }, [
+    activeRelForTimer,
+    activeSubjectForTimer,
+    activeBookForTimer,
+    activeChapterForTimer,
+    activeQtypeForTimer,
+    practiceStyle,
+    mockStarted,
+    mockSubmitted,
+  ]);
   useEffect(() => {
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
@@ -702,6 +760,8 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, mockCount);
     setMockPaper(shuffled);
     setMockIdx(0);
+    setMockQuestionTimes({});
+    setMockTotalMinutes(mockMinutes);
     setMockSecondsLeft(mockMinutes * 60);
     setMockSubmitted(false);
     setMockStarted(true);
@@ -1074,8 +1134,31 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
               <span>智能组卷模考生成器</span>
             </div>
             <p className="text-xs text-[var(--text-secondary)]">
-              将从当前筛选池（共 <b>{data?.total ?? 0}</b> 题）随机抽题组卷，模考期间自动隐藏原书答案，全程使用 Apple Pencil 演算，交卷后逐题核对并批量打分写回 YAML。
+              将从当前筛选池（共 <b>{data?.total ?? 0}</b> 题）随机抽题组卷，内置 3 小时考场节奏教练与单题耗时复盘，交卷后批量打分写回 YAML。
             </p>
+            <div className="flex flex-wrap gap-1.5 text-[11px]">
+              {[
+                { label: '🏛️ 数学 3h 全真 (22题/180m)', count: 22, minutes: 180 },
+                { label: '⚙️ 816 3h 全真 (10题/180m)', count: 10, minutes: 180 },
+                { label: '⚡ 45m 限时冲刺 (10题/45m)', count: 10, minutes: 45 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => {
+                    setMockCount(preset.count);
+                    setMockMinutes(preset.minutes);
+                  }}
+                  className={`rounded-xl border px-2.5 py-1 font-semibold transition-colors ${
+                    mockCount === preset.count && mockMinutes === preset.minutes
+                      ? 'border-indigo-500 bg-indigo-500/15 text-indigo-700 dark:text-indigo-300'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
             <div className="grid grid-cols-2 gap-3 text-xs">
               <label className="space-y-1">
                 <span className="font-bold">抽题数量</span>
@@ -1084,7 +1167,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   onChange={(e) => setMockCount(Number(e.target.value))}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-semibold"
                 >
-                  {[5, 10, 15, 20, 30].map((n) => (
+                  {[5, 10, 15, 20, 22, 30].map((n) => (
                     <option key={n} value={n}>
                       {n} 道题
                     </option>
@@ -1098,9 +1181,9 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   onChange={(e) => setMockMinutes(Number(e.target.value))}
                   className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-2 font-semibold"
                 >
-                  {[20, 30, 45, 60, 90, 120].map((m) => (
+                  {[20, 30, 45, 60, 90, 120, 180].map((m) => (
                     <option key={m} value={m}>
-                      {m} 分钟
+                      {m} 分钟{m === 180 ? '（3h全真）' : ''}
                     </option>
                   ))}
                 </select>
@@ -1229,58 +1312,100 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
 
           {/* Center Question + Scratchpad */}
           <main className="ipad-scroll flex-1 space-y-3 p-4">
-            {practiceStyle === 'mock' && mockStarted && (
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] px-4 py-2 text-xs">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-indigo-700 dark:text-indigo-300">
-                    <Clock className="h-3.5 w-3.5" /> {formatTimer(mockSecondsLeft)}
-                  </span>
-                  {mockPaper.map((mq, i) => (
-                    <button
-                      key={mq.rel}
-                      type="button"
-                      onClick={() => {
-                        setMockIdx(i);
-                        setShowAnswer(mockSubmitted);
-                      }}
-                      className={`h-6 w-6 rounded-lg font-mono text-[11px] font-bold ${
-                        i === mockIdx
-                          ? 'bg-indigo-600 text-white'
-                          : 'bg-[var(--bg-panel)] hover:bg-indigo-500/15'
-                      }`}
-                    >
-                      {i + 1}
-                    </button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  {!mockSubmitted ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMockSubmitted(true);
-                        setShowAnswer(true);
-                        showToast('✅ 已交卷，现在可逐题对照原书答案与批改评分');
-                      }}
-                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white"
-                    >
-                      <FileCheck2 className="h-3.5 w-3.5" /> 交卷批改
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMockStarted(false);
-                        setMockSubmitted(false);
-                      }}
-                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1 font-semibold"
-                    >
-                      退出模考
-                    </button>
+            {practiceStyle === 'mock' && mockStarted && (() => {
+              const totalBudgetSec = mockTotalMinutes * 60;
+              const elapsedTotal = Math.max(0, totalBudgetSec - mockSecondsLeft);
+              const pace = computeExamPaceStatus(elapsedTotal, totalBudgetSec, mockIdx, mockPaper.length);
+              const slowMockList = mockSubmitted
+                ? mockPaper
+                    .map((mq, idx) => ({ mq, idx, sec: mockQuestionTimes[mq.rel] || 0 }))
+                    .filter((x) => x.sec > 0)
+                    .sort((a, b) => b.sec - a.sec)
+                    .slice(0, 3)
+                : [];
+              return (
+                <div className="space-y-2 rounded-2xl border border-indigo-500/35 bg-indigo-500/[0.06] px-4 py-2.5 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center gap-1 font-mono font-bold text-indigo-700 dark:text-indigo-300">
+                        <Clock className="h-3.5 w-3.5" /> {formatTimer(mockSecondsLeft)}
+                      </span>
+                      {!mockSubmitted && (
+                        <span
+                          className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                            pace.status === 'behind'
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              : pace.status === 'ahead'
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                          }`}
+                        >
+                          {pace.label}
+                        </span>
+                      )}
+                      {mockPaper.map((mq, i) => (
+                        <button
+                          key={mq.rel}
+                          type="button"
+                          onClick={() => {
+                            setMockIdx(i);
+                            setShowAnswer(mockSubmitted);
+                          }}
+                          className={`h-6 w-6 rounded-lg font-mono text-[11px] font-bold ${
+                            i === mockIdx
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-[var(--bg-panel)] hover:bg-indigo-500/15'
+                          }`}
+                        >
+                          {i + 1}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {!mockSubmitted ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMockSubmitted(true);
+                            setShowAnswer(true);
+                            showToast('✅ 已交卷，下方已标出本题单耗时最久黑洞题');
+                          }}
+                          className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white"
+                        >
+                          <FileCheck2 className="h-3.5 w-3.5" /> 交卷批改
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMockStarted(false);
+                            setMockSubmitted(false);
+                          }}
+                          className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1 font-semibold"
+                        >
+                          退出模考
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  {mockSubmitted && slowMockList.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5 border-t border-indigo-500/20 pt-2 text-[11px]">
+                      <span className="font-bold text-amber-700 dark:text-amber-300">⏱ 耗时黑洞 Top3：</span>
+                      {slowMockList.map((s) => (
+                        <button
+                          key={s.mq.rel}
+                          type="button"
+                          onClick={() => setMockIdx(s.idx)}
+                          className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-semibold hover:bg-amber-500/20"
+                        >
+                          第 {s.idx + 1} 题 ({s.mq.id}) · {formatDurationBrief(s.sec)}
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {!currentQ ? (
               <div className="flex h-64 items-center justify-center rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] text-xs text-[var(--text-secondary)]">
@@ -1302,6 +1427,26 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                         <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5 font-semibold">
                           {currentQ.qtype}
                         </span>
+                        {(() => {
+                          const targetSec = getRecommendedQuestionSeconds(currentQ.subject, currentQ.qtype);
+                          const ratio = questionElapsedSec / targetSec;
+                          const timerCls =
+                            ratio > 1.4
+                              ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                              : ratio > 1.0
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300';
+                          return (
+                            <span
+                              data-testid="qbank-live-timer"
+                              title={`本题建议时长 ${Math.round(targetSec / 60)} 分钟`}
+                              className={`inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono font-bold ${timerCls}`}
+                            >
+                              <Clock className="h-3 w-3" />
+                              {formatDurationBrief(questionElapsedSec)} / {Math.round(targetSec / 60)}m
+                            </span>
+                          );
+                        })()}
                         {currentQ.reps > 0 && (
                           <span className="rounded-md bg-emerald-500/12 px-2 py-0.5 font-semibold text-emerald-700 dark:text-emerald-300">
                             熟练 {currentQ.proficiency}% · 复习 {currentQ.reps} 次
