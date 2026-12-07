@@ -43,6 +43,7 @@ import {
 import type { CommandPaletteAction } from './components/QuickSearchModal';
 import { parseSourceJumpTarget } from './services/videoTimeline';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { SubjectHubPage } from './components/SubjectHubPage';
 import { getUiThemeMeta, resolveUiTheme, UI_THEME_LIST } from './config/uiThemes';
 import { ThemeSwitcherButton } from './components/ThemeSwitcherButton';
 
@@ -90,9 +91,6 @@ const QuestionBankWorkspace = lazy(() =>
 );
 const SubjectStatsPanel = lazy(() =>
   import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
-);
-const SubjectHubPage = lazy(() =>
-  import('./components/SubjectHubPage').then((m) => ({ default: m.SubjectHubPage }))
 );
 const VaultOfflineModal = lazy(() =>
   import('./components/VaultOfflineModal').then((m) => ({ default: m.VaultOfflineModal }))
@@ -213,8 +211,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     void getAppSettings().then(setSettings);
-    void cleanupEmptyDuplicateAttempts();
-    void fetchKbHealth();
+    const idleTimer = window.setTimeout(() => {
+      void cleanupEmptyDuplicateAttempts();
+      void fetchKbHealth();
+    }, 1500);
     // 支持从知识库带参数直达词档 / 笔记 / 某篇真题复盘
     try {
       const usp = new URLSearchParams(window.location.search);
@@ -272,6 +272,7 @@ export const App: React.FC = () => {
     refreshVaultOfflineStatus();
     window.addEventListener('engprep-vault-offline-change', refreshVaultOfflineStatus);
     return () => {
+      window.clearTimeout(idleTimer);
       window.removeEventListener('engprep-auto-sync', onAutoSync);
       window.removeEventListener('engprep-sw-update', onSwUpdate);
       window.removeEventListener('engprep-custom-channels', onCustomChannels);
@@ -281,15 +282,24 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // #80 / #99 Async category chunk load with brief skeleton state
+  const needsEnglishPapers =
+    (workspaceView === 'subject' && activeSubject === 'english') ||
+    workspaceView === 'all_stats' ||
+    showQuickSearch ||
+    showAnalytics ||
+    pendingDeepLink !== null ||
+    activeSession !== null;
+
+  // #80 / #99 Async category chunk load (deferred until English or full-stats is actually needed)
   useEffect(() => {
+    if (!needsEnglishPapers) return;
     if (lazyPapersByCat[activeCategory]) return;
     setLoadingCategory(true);
     void loadBuiltinPapersByCategory(activeCategory).then((list) => {
       setLazyPapersByCat((prev) => ({ ...prev, [activeCategory]: list }));
       setLoadingCategory(false);
     });
-  }, [activeCategory, lazyPapersByCat]);
+  }, [needsEnglishPapers, activeCategory, lazyPapersByCat]);
 
   useEffect(() => {
     if (!pendingDeepLink) return;
@@ -863,48 +873,40 @@ export const App: React.FC = () => {
           </header>
 
           {workspaceView === 'hub' ? (
-            <Suspense
-              fallback={
-                <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
-                  正在加载选科首页与今日任务总控台…
-                </div>
-              }
-            >
-              <SubjectHubPage
-                examName={settings.targetExamName || '考研'}
-                daysLeft={studyBannerStats.daysLeft}
-                todayMinutes={studyBannerStats.todayMin}
-                dailyGoalMinutes={studyBannerStats.goalMin}
-                englishDueItems={ebbinghausDue}
-                wordDossierCount={wordDossierCount || 0}
-                unexportedAnkiCount={unexportedAnkiCount || 0}
-                customChannels={customChannels}
-                onEnterSubject={(subj, mode, filter) => {
-                  setActiveCustomChannelId(null);
-                  setActiveSubject(subj);
-                  try {
-                    localStorage.setItem('engprep_active_subject', subj);
-                  } catch {
-                    // ignore
-                  }
-                  setSubjectMode(mode || (subj === 'vault' ? 'notes' : 'practice'));
-                  setQbankFilterJump(filter || null);
-                  setWorkspaceView('subject');
-                }}
-                onEnterCustomChannel={(channelId) => {
-                  setActiveCustomChannelId(channelId);
-                  setSubjectMode('notes');
-                  setWorkspaceView('subject');
-                }}
-                onOpenAllStats={() => setWorkspaceView('all_stats')}
-                onOpenEnglishModal={(modal) => {
-                  if (modal === 'dossier') setShowDossier(true);
-                  else if (modal === 'anki') setShowAnkiDrawer(true);
-                  else if (modal === 'writing') setShowWritingNotes(true);
-                  else if (modal === 'video') setShowVideoStudio(true);
-                }}
-              />
-            </Suspense>
+            <SubjectHubPage
+              examName={settings.targetExamName || '考研'}
+              daysLeft={studyBannerStats.daysLeft}
+              todayMinutes={studyBannerStats.todayMin}
+              dailyGoalMinutes={studyBannerStats.goalMin}
+              englishDueItems={ebbinghausDue}
+              wordDossierCount={wordDossierCount || 0}
+              unexportedAnkiCount={unexportedAnkiCount || 0}
+              customChannels={customChannels}
+              onEnterSubject={(subj, mode, filter) => {
+                setActiveCustomChannelId(null);
+                setActiveSubject(subj);
+                try {
+                  localStorage.setItem('engprep_active_subject', subj);
+                } catch {
+                  // ignore
+                }
+                setSubjectMode(mode || (subj === 'vault' ? 'notes' : 'practice'));
+                setQbankFilterJump(filter || null);
+                setWorkspaceView('subject');
+              }}
+              onEnterCustomChannel={(channelId) => {
+                setActiveCustomChannelId(channelId);
+                setSubjectMode('notes');
+                setWorkspaceView('subject');
+              }}
+              onOpenAllStats={() => setWorkspaceView('all_stats')}
+              onOpenEnglishModal={(modal) => {
+                if (modal === 'dossier') setShowDossier(true);
+                else if (modal === 'anki') setShowAnkiDrawer(true);
+                else if (modal === 'writing') setShowWritingNotes(true);
+                else if (modal === 'video') setShowVideoStudio(true);
+              }}
+            />
           ) : workspaceView === 'all_stats' ? (
             <>
               <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2 text-xs">

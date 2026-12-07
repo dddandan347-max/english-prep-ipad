@@ -31,7 +31,8 @@ export default defineConfig({
             !d.includes('data-kaoyan2') &&
             !d.includes('data-vocab') &&
             !d.includes('data-writing') &&
-            !d.includes('vendor-katex')
+            !d.includes('vendor-katex') &&
+            !d.includes('vendor-anki')
         ),
     },
     rollupOptions: {
@@ -45,6 +46,16 @@ export default defineConfig({
           if (id.includes('node_modules/katex')) return 'vendor-katex';
           if (id.includes('node_modules/sql.js') || id.includes('node_modules/jszip')) {
             return 'vendor-anki';
+          }
+          if (
+            id.includes('node_modules/react/') ||
+            id.includes('node_modules/react-dom/') ||
+            id.includes('node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (id.includes('node_modules/dexie') || id.includes('node_modules/dexie-react-hooks')) {
+            return 'vendor-db';
           }
         },
       },

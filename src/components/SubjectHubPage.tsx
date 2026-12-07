@@ -18,6 +18,8 @@ import type { ExamAttempt, ExamPaper } from '@/types/exam';
 export type HubSubjectKey = 'english' | 'math' | 'control' | 'vault';
 export type HubModeKey = 'notes' | 'practice' | 'review' | 'stats';
 
+const HUB_STATS_SNAP_KEY = 'engprep_hub_stats_snap_v1';
+
 interface SubjectHubPageProps {
   examName: string;
   daysLeft: number | null;
@@ -51,7 +53,15 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
   onOpenAllStats,
   onOpenEnglishModal,
 }) => {
-  const [vaultStats, setVaultStats] = useState<VaultSubjectStatsResponse | null>(null);
+  const [vaultStats, setVaultStats] = useState<VaultSubjectStatsResponse | null>(() => {
+    try {
+      const cached = localStorage.getItem(HUB_STATS_SNAP_KEY);
+      if (cached) return JSON.parse(cached) as VaultSubjectStatsResponse;
+    } catch {
+      /* ignore */
+    }
+    return null;
+  });
   const mathQuotaCfg = loadDailyQuota('math');
   const mathQuotaProg = loadTodayQuotaProgress('math');
   const ctrlQuotaCfg = loadDailyQuota('control');
@@ -59,7 +69,14 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
 
   useEffect(() => {
     void fetchVaultStats('all')
-      .then(setVaultStats)
+      .then((data) => {
+        setVaultStats(data);
+        try {
+          localStorage.setItem(HUB_STATS_SNAP_KEY, JSON.stringify(data));
+        } catch {
+          /* ignore */
+        }
+      })
       .catch(() => {});
   }, []);
 

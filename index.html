@@ -38,10 +38,11 @@
         } catch (_) {}
       })();
     </script>
-    <!-- 启动探针：只在真的白屏（#root 12 秒仍为空）时把失败原因印出来，正常使用零打扰 -->
+    <!-- 启动探针：资源 404（旧壳命中）时自动清壳自愈一次；12 秒仍空白则展示诊断信息 -->
     <script>
       (function () {
         var buffer = [];
+        var hasAssetError = false;
         function record(kind, detail) {
           if (buffer.length < 12) buffer.push('[' + kind + '] ' + detail);
         }
@@ -49,7 +50,9 @@
           'error',
           function (e) {
             if (e.target && e.target !== window && e.target.tagName) {
-              record('资源加载失败', e.target.tagName + ' → ' + (e.target.src || e.target.href || '?'));
+              var src = e.target.src || e.target.href || '?';
+              if (src.indexOf('/assets/') !== -1) hasAssetError = true;
+              record('资源加载失败', e.target.tagName + ' → ' + src);
               return;
             }
             record('脚本异常', (e.message || '未知') + ' @ ' + (e.filename || '?') + ':' + (e.lineno || 0));
@@ -60,6 +63,45 @@
           var r = e.reason;
           record('未处理 Promise', r && r.message ? r.message : String(r));
         });
+        window.setTimeout(function () {
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) {
+            try { sessionStorage.removeItem('engprep_boot_recover'); } catch (_) {}
+            return;
+          }
+          if (!hasAssetError) return;
+          try {
+            if (sessionStorage.getItem('engprep_boot_recover') === '1') return;
+            sessionStorage.setItem('engprep_boot_recover', '1');
+          } catch (_) {}
+          var tasks = [];
+          if (window.caches && caches.keys) {
+            tasks.push(
+              caches.keys().then(function (keys) {
+                return Promise.all(
+                  keys.map(function (k) {
+                    if (k.indexOf('engprep-offline-') === 0) {
+                      return caches.open(k).then(function (c) {
+                        return c.delete('./index.html').catch(function () { return false; });
+                      });
+                    }
+                    return Promise.resolve(false);
+                  })
+                );
+              })
+            );
+          }
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+            tasks.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.update().catch(function () {}); }));
+              })
+            );
+          }
+          Promise.all(tasks).finally(function () {
+            window.location.reload();
+          });
+        }, 1800);
         window.setTimeout(function () {
           var root = document.getElementById('root');
           if (!root || root.childElementCount > 0) return;

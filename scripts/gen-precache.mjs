@@ -44,9 +44,33 @@ function toPosix(rel) {
   return rel.split(path.sep).join('/');
 }
 
-async function main() {
+const CORE_STATIC_SHELL = new Set([
+  './index.html',
+  './manifest.webmanifest',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
+]);
+
+async function collectEntryShellAssets(indexHtmlPath) {
+  const coreAssets = new Set(CORE_STATIC_SHELL);
   try {
-    await fsp.access(path.join(DIST, 'index.html'));
+    const html = await fsp.readFile(indexHtmlPath, 'utf8');
+    const re = /(?:src|href)="(\.\/assets\/[^"]+)"/g;
+    let match;
+    while ((match = re.exec(html)) !== null) {
+      coreAssets.add(match[1]);
+    }
+  } catch {
+    /* ignore */
+  }
+  return coreAssets;
+}
+
+async function main() {
+  const indexHtmlPath = path.join(DIST, 'index.html');
+  try {
+    await fsp.access(indexHtmlPath);
   } catch {
     console.error('[precache] 找不到 dist/index.html，请先执行 vite build');
     process.exit(1);
@@ -58,6 +82,14 @@ async function main() {
     .filter((f) => path.basename(f) !== 'sw.js')
     .map((f) => `./${toPosix(path.relative(DIST, f))}`)
     .sort();
+
+  const coreSet = await collectEntryShellAssets(indexHtmlPath);
+  const coreFiles = [];
+  const deferredFiles = [];
+  for (const rel of relFiles) {
+    if (coreSet.has(rel)) coreFiles.push(rel);
+    else deferredFiles.push(rel);
+  }
 
   // 指纹来源分两类：
   //   assets/ 下的文件名自带 Vite 的内容 hash，直接用文件名；
@@ -84,7 +116,10 @@ async function main() {
     version: fingerprint,
     generatedAt: new Date().toISOString(),
     fileCount: relFiles.length,
+    coreCount: coreFiles.length,
     files: relFiles,
+    coreFiles,
+    deferredFiles,
   };
   await fsp.writeFile(
     path.join(DIST, 'precache-manifest.json'),
@@ -112,7 +147,7 @@ async function main() {
   ).reduce((a, b) => a + b, 0);
 
   console.log(
-    `[precache] v${fingerprint} · ${relFiles.length} 个文件 · ${(totalBytes / 1024 / 1024).toFixed(1)} MB 已写入离线包清单`
+    `[precache] v${fingerprint} · 核心 ${coreFiles.length} / 全量 ${relFiles.length} 个文件 · ${(totalBytes / 1024 / 1024).toFixed(1)} MB 已写入离线包清单`
   );
 }
 

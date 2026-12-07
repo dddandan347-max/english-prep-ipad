@@ -1107,3 +1107,36 @@ test('questionTimerStore analytics & pace coach and controlSystemsMath Root Locu
   assert.equal(rl.asymptoteCentroid, -1);
   assert.deepEqual(rl.asymptoteAnglesDeg, [60, 180, 300]);
 });
+
+test('startup performance & SW cross-generation cache reuse invariants', () => {
+  const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
+  assert.ok(swText.includes('findInOldCaches'), 'sw.js should reuse immutable hashed assets across generations');
+  assert.ok(swText.includes('isImmutableAssetUrl'), 'sw.js should detect immutable /assets/ files');
+  assert.ok(swText.includes('precacheCoreOnInstall'), 'sw.js should precache only core shell during install');
+  assert.ok(swText.includes('precacheDeferredInBackground'), 'sw.js should defer heavy chunks after activation');
+
+  const manifestPath = path.join(process.cwd(), 'dist', 'precache-manifest.json');
+  const distHtmlPath = path.join(process.cwd(), 'dist', 'index.html');
+  assert.ok(fs.existsSync(manifestPath), 'dist/precache-manifest.json must exist after build');
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+  assert.ok(Array.isArray(manifest.coreFiles) && manifest.coreFiles.length > 0 && manifest.coreFiles.length < 30);
+  assert.ok(manifest.files.length > 100);
+  assert.ok(!manifest.coreFiles.some((f) => f.includes('data-kaoyan1') || f.includes('data-cet6') || f.includes('vendor-anki')));
+
+  assert.ok(fs.existsSync(distHtmlPath), 'dist/index.html must exist after build');
+  const html = fs.readFileSync(distHtmlPath, 'utf8');
+  assert.ok(!html.includes('vendor-anki'), 'dist/index.html should not eagerly modulepreload vendor-anki');
+  assert.ok(!html.includes('data-kaoyan1'), 'dist/index.html should not eagerly modulepreload data-kaoyan1');
+  assert.ok(!html.includes('data-cet6'), 'dist/index.html should not eagerly modulepreload data-cet6');
+  assert.ok(!html.includes('vendor-katex'), 'dist/index.html should not eagerly modulepreload vendor-katex');
+
+  const dataIndexText = fs.readFileSync(path.join(process.cwd(), 'src', 'data', 'index.ts'), 'utf8');
+  assert.ok(
+    !dataIndexText.includes("from './papers/kaoyan1'"),
+    'src/data/index.ts must not statically import kaoyan1'
+  );
+  assert.ok(
+    !dataIndexText.includes("from './papers/cet6'"),
+    'src/data/index.ts must not statically import cet6'
+  );
+});

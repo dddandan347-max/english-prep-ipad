@@ -18,8 +18,13 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
       if (!hadController || refreshing) return;
-      refreshing = true;
-      window.location.reload();
+      const root = document.getElementById('root');
+      if (!root || root.childElementCount === 0) {
+        refreshing = true;
+        window.location.reload();
+        return;
+      }
+      window.dispatchEvent(new CustomEvent('engprep-sw-update'));
     });
 
     navigator.serviceWorker

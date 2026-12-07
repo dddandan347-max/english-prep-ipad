@@ -231,10 +231,28 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
         const cacheName = `engprep-offline-${manifest.version}`;
         const cache = await caches.open(cacheName);
         const absFiles = manifest.files.map((f) => new URL(f, window.location.href).href);
+        const allKeys = await caches.keys();
+        const oldOfflineCaches = await Promise.all(
+          allKeys
+            .filter((k) => k !== cacheName && k.startsWith('engprep-offline-'))
+            .map((k) => caches.open(k))
+        );
         const missing: string[] = [];
         for (const url of absFiles) {
           const hit = await cache.match(url, { ignoreVary: true });
-          if (!hit) missing.push(url);
+          if (hit) continue;
+          let reused = false;
+          if (url.includes('/assets/')) {
+            for (const oldCache of oldOfflineCaches) {
+              const oldHit = await oldCache.match(url, { ignoreVary: true });
+              if (oldHit && oldHit.ok) {
+                await cache.put(url, oldHit.clone());
+                reused = true;
+                break;
+              }
+            }
+          }
+          if (!reused) missing.push(url);
         }
 
         let failed = 0;
@@ -246,7 +264,8 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
             await Promise.all(
               batch.map(async (url) => {
                 try {
-                  const r = await fetch(new Request(url, { cache: 'reload' }));
+                  const mode = url.includes('/assets/') ? 'default' : 'no-cache';
+                  const r = await fetch(new Request(url, { cache: mode }));
                   if (r.ok) {
                     await cache.put(url, r);
                   } else {

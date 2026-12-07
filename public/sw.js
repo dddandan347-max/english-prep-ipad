@@ -32,34 +32,79 @@ function toAbsolute(url) {
   return new URL(url, self.registration.scope).toString();
 }
 
+function isImmutableAssetUrl(url) {
+  return url.includes('/assets/');
+}
+
+async function openOldOfflineCaches() {
+  try {
+    const keys = await caches.keys();
+    const oldKeys = keys.filter((k) => k !== CACHE_NAME && k.startsWith(CACHE_PREFIX));
+    return Promise.all(oldKeys.map((k) => caches.open(k)));
+  } catch {
+    return [];
+  }
+}
+
+async function findInOldCaches(url, oldCaches) {
+  for (const oldCache of oldCaches) {
+    try {
+      const hit = await oldCache.match(url, { ignoreVary: true });
+      if (hit && hit.ok) return hit;
+    } catch {
+      /* ignore */
+    }
+  }
+  return null;
+}
+
 /**
- * 逐个下载而不是 cache.addAll：addAll 是全有或全无，
- * 一个 404 就让整个离线包失效。这里允许个别失败，下一轮 install 再补。
+ * 逐个检查并复用旧代内容hash资源，再分批下载剩余缺失项：
+ * 1) /assets/ 下文件名自带 Vite 内容 hash，跨代直接从旧缓存零网络拷贝；
+ * 2) install 期只拉取 coreFiles，大型数据块（真题/词库/视频课）激活后延后低并发补全。
  */
-async function precacheAll() {
-  const manifest = await readManifest();
+async function precacheList(urls, options = {}) {
+  const { concurrency = 6, reuseOld = true, fetchMissing = true } = options;
   const cache = await caches.open(CACHE_NAME);
-  const files = (manifest.files || []).map(toAbsolute);
+  const oldCaches = reuseOld ? await openOldOfflineCaches() : [];
 
-  // 逐个检查清单里的每个文件是否已在缓存中，只下载缺失项（避免额外缓存条目干扰计数）
+  let ok = 0;
+  let reusedFromOld = 0;
   const missing = [];
-  for (const url of files) {
+  for (const url of urls) {
     const hit = await cache.match(url, { ignoreVary: true });
-    if (!hit) missing.push(url);
-  }
-  if (missing.length === 0 && files.length > 0) {
-    return { total: files.length, ok: files.length, failed: 0, version: manifest.version, reused: true };
+    if (hit) {
+      ok += 1;
+      continue;
+    }
+    if (reuseOld && isImmutableAssetUrl(url) && oldCaches.length > 0) {
+      const oldHit = await findInOldCaches(url, oldCaches);
+      if (oldHit) {
+        try {
+          await cache.put(url, oldHit.clone());
+          ok += 1;
+          reusedFromOld += 1;
+          continue;
+        } catch {
+          /* fall through to network */
+        }
+      }
+    }
+    missing.push(url);
   }
 
-  let ok = files.length - missing.length;
+  if (!fetchMissing || missing.length === 0) {
+    return { total: urls.length, ok, reusedFromOld, missing: missing.length, failed: 0 };
+  }
+
   let failed = 0;
-  const BATCH = 6;
-  for (let i = 0; i < missing.length; i += BATCH) {
-    const batch = missing.slice(i, i + BATCH);
+  for (let i = 0; i < missing.length; i += concurrency) {
+    const batch = missing.slice(i, i + concurrency);
     await Promise.all(
       batch.map(async (url) => {
         try {
-          const res = await fetch(new Request(url, { cache: 'reload' }));
+          const cacheMode = isImmutableAssetUrl(url) ? 'default' : 'no-cache';
+          const res = await fetch(new Request(url, { cache: cacheMode }));
           if (res && res.ok) {
             await cache.put(url, res);
             ok += 1;
@@ -72,7 +117,54 @@ async function precacheAll() {
       })
     );
   }
-  return { total: files.length, ok, failed, version: manifest.version };
+  return { total: urls.length, ok, reusedFromOld, failed };
+}
+
+async function precacheAll() {
+  const manifest = await readManifest();
+  const files = (manifest.files || []).map(toAbsolute);
+  const stat = await precacheList(files, { concurrency: 4, reuseOld: true, fetchMissing: true });
+  return { ...stat, version: manifest.version };
+}
+
+async function precacheCoreOnInstall() {
+  const manifest = await readManifest();
+  const allFiles = (manifest.files || []).map(toAbsolute);
+  const coreFiles = (manifest.coreFiles && manifest.coreFiles.length > 0
+    ? manifest.coreFiles
+    : manifest.files || []
+  ).map(toAbsolute);
+
+  // 先把旧代缓存里不变的 /assets/* 全部无网络拷贝过来（含大题库 chunk）
+  const reuseStat = await precacheList(allFiles, {
+    concurrency: 6,
+    reuseOld: true,
+    fetchMissing: false,
+  });
+  // 只下载核心壳里还缺的文件（通常仅几十到几百 KB，毫秒~1秒内完成）
+  const coreStat = await precacheList(coreFiles, {
+    concurrency: 6,
+    reuseOld: true,
+    fetchMissing: true,
+  });
+  return {
+    version: manifest.version,
+    core: coreStat,
+    reusedAcrossAll: reuseStat.reusedFromOld,
+  };
+}
+
+async function precacheDeferredInBackground() {
+  await new Promise((r) => setTimeout(r, 3000));
+  const manifest = await readManifest();
+  const deferredFiles = (manifest.deferredFiles || manifest.files || []).map(toAbsolute);
+  if (deferredFiles.length === 0) return;
+  const stat = await precacheList(deferredFiles, {
+    concurrency: 2,
+    reuseOld: false,
+    fetchMissing: true,
+  });
+  console.info('[sw] deferred precache finished', stat);
 }
 
 self.addEventListener('message', (event) => {
@@ -96,8 +188,8 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       try {
-        const stat = await precacheAll();
-        console.info('[sw] precached', stat);
+        const stat = await precacheCoreOnInstall();
+        console.info('[sw] core precached', stat);
       } catch (err) {
         // 首次安装时如果完全离线，保留现状（无 SW），等下次联网再装。
         console.warn('[sw] precache skipped:', err);
@@ -123,6 +215,8 @@ self.addEventListener('activate', (event) => {
           .map((k) => caches.delete(k))
       );
       await self.clients.claim();
+      // 激活并接管页面后再异步低优先级补全大文件包，不抢占首屏带宽
+      precacheDeferredInBackground().catch(() => {});
     })()
   );
 });
@@ -220,7 +314,7 @@ self.addEventListener('fetch', (event) => {
   // 动态接口：TTS、音频代理、转写、备份、同步，全部走网络，绝不缓存
   if (url.pathname.startsWith('/api/')) return;
 
-  // 页面导航：应用入口走「网络优先（1.5s 超时）-> 离线缓存兜底」；
+  // 页面导航：应用入口走「网络优先（3s 超时）-> 离线缓存兜底」；
   // 这样联网时每次打开都第一时间拿到最新版本，断网/弱网依然毫秒级秒开离线包。
   // 非入口路径走网络，避免访问 /whatever 被静默替换成首页。
   if (request.mode === 'navigate') {
@@ -240,7 +334,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 3000) : null;
         try {
           const networkRes = await fetch(
             request,
