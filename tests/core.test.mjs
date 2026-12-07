@@ -16,6 +16,7 @@ import {
 } from '../src/services/scratchpadHelpers.ts';
 import {
   extractMarkdownHeadings,
+  parseSimpleMermaidGraph,
   protectMarkdownMath,
   renderProtectedKatex,
   splitTableRowSafe,
@@ -797,4 +798,39 @@ test('scratchpadHelpers handles zoom bounds, multi-page anchors, and focal pinch
   });
   // Unscaled point (250, 200) at 2x is (500, 400); minus focal (200, 160) => (300, 240)
   assert.deepEqual(anchored, { scrollLeft: 300, scrollTop: 240 });
+});
+
+test('parseSimpleMermaidGraph parses subgraphs & labeled edges and notes renderer avoids solid black boxes', () => {
+  const sample = [
+    'graph TD',
+    '  subgraph 高数',
+    '  A1[01 函数极限连续] --> A2[02 一元函数微分学]',
+    '  end',
+    '  subgraph 概率',
+    '  P3[第3讲 多维RV]',
+    '  end',
+    '  A2 -.变限.-> P3',
+  ].join('\n');
+  const parsed = parseSimpleMermaidGraph(sample);
+  assert.ok(parsed);
+  assert.equal(parsed.groups.length, 3);
+  assert.equal(parsed.groups[0].title, '高数');
+  assert.deepEqual(parsed.groups[0].edges[0], {
+    from: '01 函数极限连续',
+    to: '02 一元函数微分学',
+    label: undefined,
+    dashed: false,
+  });
+  assert.deepEqual(parsed.groups[2].edges[0], {
+    from: '02 一元函数微分学',
+    to: '第3讲 多维RV',
+    label: '变限',
+    dashed: true,
+  });
+
+  const rendererSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'VaultMarkdownRenderer.tsx'),
+    'utf8'
+  );
+  assert.ok(!rendererSrc.includes('bg-stone-900'));
 });

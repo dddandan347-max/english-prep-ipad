@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import 'katex/dist/katex.min.css';
 import { vaultAssetUrl } from '@/services/vaultService';
 import {
+  parseSimpleMermaidGraph,
   protectMarkdownMath,
   renderProtectedKatex,
   splitTableRowSafe,
@@ -63,6 +64,92 @@ const MaskSpan: React.FC<MaskChipProps> = ({
     >
       {children}
     </Tag>
+  );
+};
+
+const MermaidFlowCard: React.FC<{ code: string }> = ({ code }) => {
+  const parsed = useMemo(() => parseSimpleMermaidGraph(code), [code]);
+  const [showRaw, setShowRaw] = useState(false);
+
+  if (!parsed || showRaw) {
+    return (
+      <div className="my-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-3">
+        <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+          <span>🗺️ 知识图谱</span>
+          {parsed && (
+            <button
+              type="button"
+              onClick={() => setShowRaw(false)}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] hover:border-indigo-500"
+            >
+              切换卡片视图
+            </button>
+          )}
+        </div>
+        <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-[var(--text-primary)]">
+          <code>{code}</code>
+        </pre>
+      </div>
+    );
+  }
+
+  return (
+    <div className="my-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/65 p-3.5">
+      <div className="mb-2.5 flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+        <span>🗺️ 知识图谱</span>
+        <button
+          type="button"
+          onClick={() => setShowRaw(true)}
+          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-semibold hover:border-indigo-500"
+        >
+          查看源码
+        </button>
+      </div>
+      <div className="space-y-3">
+        {parsed.groups.map((grp, gi) => (
+          <div key={gi} className="space-y-1.5">
+            {parsed.groups.length > 1 && (
+              <div className="inline-block rounded-md bg-indigo-500/12 px-2 py-0.5 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                {grp.title}
+              </div>
+            )}
+            <div className="space-y-1.5">
+              {grp.edges.map((edge, ei) => (
+                <div key={ei} className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs">
+                    {edge.from}
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
+                    <span>{edge.dashed ? '┄' : '──'}</span>
+                    {edge.label && (
+                      <span className="rounded bg-amber-500/15 px-1.5 py-0.2 text-[10px] font-semibold text-amber-800 dark:text-amber-200">
+                        {edge.label}
+                      </span>
+                    )}
+                    <span>→</span>
+                  </span>
+                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs">
+                    {edge.to}
+                  </span>
+                </div>
+              ))}
+              {grp.edges.length === 0 && grp.standaloneNodes.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 text-xs">
+                  {grp.standaloneNodes.map((n, ni) => (
+                    <span
+                      key={ni}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)]"
+                    >
+                      {n}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 };
 
@@ -227,7 +314,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
     const codeMatch = line.match(/^\s*\u0000CODE_(\d+)\u0000\s*$/);
     if (codeMatch) {
       const cb = data.codeBlocks[Number(codeMatch[1])];
-      if (cb) {
+      if (cb && cb.code.trim()) {
         if (cb.lang === 'dataview' || cb.lang === 'dataviewjs') {
           blocks.push(
             <div
@@ -237,11 +324,13 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
               📊 Obsidian Dataview 交互区（做题/复习排期已由顶部「✍️ 做题模式 / 🔁 复习模式」原生接管）
             </div>
           );
+        } else if (cb.lang === 'mermaid') {
+          blocks.push(<MermaidFlowCard key={`mm-${bIdx++}`} code={cb.code} />);
         } else {
           blocks.push(
             <pre
               key={`code-${bIdx++}`}
-              className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-stone-900 p-3 font-mono text-xs text-stone-100"
+              className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 p-3 font-mono text-xs leading-relaxed text-[var(--text-primary)]"
             >
               <code>{cb.code}</code>
             </pre>

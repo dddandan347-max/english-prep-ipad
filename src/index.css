@@ -154,11 +154,6 @@
   .dark .ipad-scroll::-webkit-scrollbar-thumb {
     background: rgba(148, 163, 184, 0.32);
   }
-
-  :focus-visible {
-    outline: 2px solid var(--accent, #2563eb);
-    outline-offset: 1px;
-  }
 }
 
 /* Clean horizontal scrollbar for wide KaTeX display formulas on iPad */

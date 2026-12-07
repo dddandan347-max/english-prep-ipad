@@ -162,3 +162,137 @@ export function extractMarkdownHeadings(markdown: string): VaultHeadingItem[] {
 
   return out;
 }
+
+export interface MermaidFlowEdge {
+  from: string;
+  to: string;
+  label?: string;
+  dashed?: boolean;
+}
+
+export interface MermaidFlowGroup {
+  title: string;
+  edges: MermaidFlowEdge[];
+  standaloneNodes: string[];
+}
+
+export interface ParsedMermaidGraph {
+  groups: MermaidFlowGroup[];
+}
+
+function cleanMermaidLabel(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/<br\s*\/?>/gi, ' · ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Parses Obsidian/Kaoyan Mermaid `graph` / `flowchart` blocks into structured
+ * groups & labeled edges so notes can render native theme-friendly cards
+ * without dark boxes or external heavy SVG runtimes.
+ */
+export function parseSimpleMermaidGraph(code: string): ParsedMermaidGraph | null {
+  const lines = code
+    .replace(/\r\n/g, '\n')
+    .split('\n')
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('%%'));
+
+  if (lines.length === 0) return null;
+  if (!/^(graph|flowchart)\b/i.test(lines[0])) return null;
+
+  const nodeLabels = new Map<string, string>();
+  const groups: MermaidFlowGroup[] = [];
+  const stack: MermaidFlowGroup[] = [];
+  let rootGroup: MermaidFlowGroup | null = null;
+
+  const ensureGroup = (): MermaidFlowGroup => {
+    if (stack.length > 0) return stack[stack.length - 1];
+    if (!rootGroup) {
+      rootGroup = {
+        title: groups.length > 0 ? '跨模块关联' : '知识脉络',
+        edges: [],
+        standaloneNodes: [],
+      };
+      groups.push(rootGroup);
+    }
+    return rootGroup;
+  };
+
+  const resolveToken = (token: string): string => {
+    const t = token.trim();
+    const m = /^([A-Za-z0-9_-]+)\s*(?:\[\s*([\s\S]+?)\s*\]|\(\s*([\s\S]+?)\s*\)|\{\s*([\s\S]+?)\s*\})$/.exec(t);
+    if (m) {
+      const id = m[1];
+      const lbl = cleanMermaidLabel(m[2] ?? m[3] ?? m[4] ?? id);
+      nodeLabels.set(id, lbl);
+      return lbl;
+    }
+    const bare = /^([A-Za-z0-9_-]+)$/.exec(t);
+    if (bare) {
+      return nodeLabels.get(bare[1]) || bare[1];
+    }
+    return cleanMermaidLabel(t);
+  };
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^(style|classDef|class|click|linkStyle|direction)\b/i.test(line)) continue;
+
+    const subMatch = /^subgraph\s+(.+)$/i.exec(line);
+    if (subMatch) {
+      const g: MermaidFlowGroup = {
+        title: cleanMermaidLabel(subMatch[1]) || '分组',
+        edges: [],
+        standaloneNodes: [],
+      };
+      groups.push(g);
+      stack.push(g);
+      continue;
+    }
+
+    if (/^end$/i.test(line)) {
+      if (stack.length > 0) stack.pop();
+      continue;
+    }
+
+    // Parse common Mermaid edge forms:
+    // A -.label.-> B | A -.-> B | A -->|label| B | A -- label --> B | A --> B | A ==> B
+    let matchedEdge = false;
+    const edgePatterns: Array<{ re: RegExp; dashed: boolean; hasLabel: boolean }> = [
+      { re: /^(.+?)\s+-\.\s*([^.]+?)\s*\.->\s+(.+)$/, dashed: true, hasLabel: true },
+      { re: /^(.+?)\s+-\.->\|([^|]+)\|\s*(.+)$/, dashed: true, hasLabel: true },
+      { re: /^(.+?)\s+-\.->\s+(.+)$/, dashed: true, hasLabel: false },
+      { re: /^(.+?)\s+-->\|([^|]+)\|\s*(.+)$/, dashed: false, hasLabel: true },
+      { re: /^(.+?)\s+--\s+([^-]+?)\s+-->\s+(.+)$/, dashed: false, hasLabel: true },
+      { re: /^(.+?)\s+(?:-->|==>|---|->)\s+(.+)$/, dashed: false, hasLabel: false },
+    ];
+
+    for (const pat of edgePatterns) {
+      const em = pat.re.exec(line);
+      if (em) {
+        const from = resolveToken(em[1]);
+        const label = pat.hasLabel ? cleanMermaidLabel(em[2]) : undefined;
+        const to = resolveToken(pat.hasLabel ? em[3] : em[2]);
+        ensureGroup().edges.push({ from, to, label, dashed: pat.dashed });
+        matchedEdge = true;
+        break;
+      }
+    }
+
+    if (!matchedEdge) {
+      const lbl = resolveToken(line);
+      if (lbl) {
+        const g = ensureGroup();
+        if (!g.standaloneNodes.includes(lbl)) g.standaloneNodes.push(lbl);
+      }
+    }
+  }
+
+  const nonEmpty = groups.filter((g) => g.edges.length > 0 || g.standaloneNodes.length > 0);
+  if (nonEmpty.length === 0) return null;
+  return { groups: nonEmpty };
+}
