@@ -1,7 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import katex from 'katex';
+import React, { useEffect, useMemo, useState } from 'react';
 import 'katex/dist/katex.min.css';
 import { vaultAssetUrl } from '@/services/vaultService';
+import {
+  protectMarkdownMath,
+  renderProtectedKatex,
+  splitTableRowSafe,
+  type ProtectedMarkdown,
+} from '@/services/vaultMathProtect';
 
 export type MaskMode = 'off' | 'all' | 'math' | 'bold';
 
@@ -12,6 +17,8 @@ interface VaultMarkdownRendererProps {
   forceRevealAll?: boolean;
   onNavigateLink?: (target: string) => void;
   onZoomImage?: (src: string, alt?: string) => void;
+  /** Internal: pre-protected slice for nested callout recursion without double-tokenizing */
+  protectedData?: ProtectedMarkdown;
 }
 
 interface MaskChipProps {
@@ -59,18 +66,6 @@ const MaskSpan: React.FC<MaskChipProps> = ({
   );
 };
 
-function renderMathHtml(tex: string, displayMode: boolean): string {
-  try {
-    return katex.renderToString(tex.trim(), {
-      displayMode,
-      throwOnError: false,
-      strict: false,
-    });
-  } catch {
-    return tex;
-  }
-}
-
 export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   markdown,
   maskMode = 'off',
@@ -78,15 +73,20 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   forceRevealAll = false,
   onNavigateLink,
   onZoomImage,
+  protectedData,
 }) => {
   const maskMath = maskMode === 'all' || maskMode === 'math';
   const maskBold = maskMode === 'all' || maskMode === 'bold';
 
-  const renderInline = (text: string, keyPrefix: string): React.ReactNode[] => {
+  const data = useMemo(
+    () => protectedData ?? protectMarkdownMath(markdown),
+    [markdown, protectedData]
+  );
+
+  const renderInline = (text: string, keyPrefix: string, depth = 0): React.ReactNode[] => {
     const out: React.ReactNode[] = [];
-    // Tokenize: ![[img]], [[link]], **bold**, `code`, $inlineMath$, [mdLink](url)
     const tokenRe =
-      /!\[\[([^\]]+?)\]\]|\[\[([^\]]+?)\]\]|\$\$([\s\S]+?)\$\$|\$([^$\n]+?)\$|\*\*([^*]+?)\*\*|`([^`]+?)`|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+      /\u0000MATH_(\d+)\u0000|\u0000ICODE_(\d+)\u0000|!\[\[([^\]]+?)\]\]|\[\[([^\]]+?)\]\]|\*\*([^\n]+?)\*\*|==([^\n]+?)==|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
     let lastIndex = 0;
     let match: RegExpExecArray | null;
     let idx = 0;
@@ -96,8 +96,48 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
         out.push(text.slice(lastIndex, match.index));
       }
       const k = `${keyPrefix}-${idx++}`;
+
       if (match[1] !== undefined) {
-        const parts = match[1].split('|');
+        const item = data.mathStore[Number(match[1])];
+        if (item) {
+          const html = renderProtectedKatex(item.tex, item.display);
+          if (item.display) {
+            out.push(
+              <MaskSpan
+                key={k}
+                enabled={maskMath}
+                generation={maskGeneration}
+                forceReveal={forceRevealAll}
+                block
+              >
+                <div className="my-1.5 overflow-x-auto py-1" dangerouslySetInnerHTML={{ __html: html }} />
+              </MaskSpan>
+            );
+          } else {
+            out.push(
+              <MaskSpan
+                key={k}
+                enabled={maskMath}
+                generation={maskGeneration}
+                forceReveal={forceRevealAll}
+              >
+                <span className="inline-block align-baseline" dangerouslySetInnerHTML={{ __html: html }} />
+              </MaskSpan>
+            );
+          }
+        }
+      } else if (match[2] !== undefined) {
+        const codeText = data.inlineCodes[Number(match[2])] ?? '';
+        out.push(
+          <code
+            key={k}
+            className="rounded bg-stone-500/12 px-1.5 py-0.5 font-mono text-[0.88em] text-rose-700 dark:text-rose-300"
+          >
+            {codeText}
+          </code>
+        );
+      } else if (match[3] !== undefined) {
+        const parts = match[3].split('|');
         const imgName = parts[0].trim();
         const widthHint = parts[1] && /^\d+$/.test(parts[1].trim()) ? Number(parts[1].trim()) : undefined;
         const src = vaultAssetUrl(imgName);
@@ -112,8 +152,8 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             className="my-2 max-h-[520px] max-w-full cursor-zoom-in rounded-xl border border-[var(--border-subtle)] bg-white p-1 object-contain shadow-2xs"
           />
         );
-      } else if (match[2] !== undefined) {
-        const [rawTarget, alias] = match[2].split('|');
+      } else if (match[4] !== undefined) {
+        const [rawTarget, alias] = match[4].split('|');
         const target = rawTarget.split('#')[0].trim();
         const label = (alias || target).trim();
         out.push(
@@ -126,40 +166,29 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             [[{label}]]
           </button>
         );
-      } else if (match[3] !== undefined) {
-        const html = renderMathHtml(match[3], true);
+      } else if (match[5] !== undefined) {
+        const inner = match[5];
         out.push(
           <MaskSpan
             key={k}
-            enabled={maskMath}
+            enabled={maskBold}
             generation={maskGeneration}
             forceReveal={forceRevealAll}
-            block
           >
-            <div className="overflow-x-auto py-1" dangerouslySetInnerHTML={{ __html: html }} />
-          </MaskSpan>
-        );
-      } else if (match[4] !== undefined) {
-        const html = renderMathHtml(match[4], false);
-        out.push(
-          <MaskSpan key={k} enabled={maskMath} generation={maskGeneration} forceReveal={forceRevealAll}>
-            <span className="inline-block align-baseline" dangerouslySetInnerHTML={{ __html: html }} />
-          </MaskSpan>
-        );
-      } else if (match[5] !== undefined) {
-        out.push(
-          <MaskSpan key={k} enabled={maskBold} generation={maskGeneration} forceReveal={forceRevealAll}>
-            <strong className="font-bold text-[var(--text-primary)]">{match[5]}</strong>
+            <strong className="font-bold text-[var(--text-primary)]">
+              {depth < 3 ? renderInline(inner, `${k}-b`, depth + 1) : inner}
+            </strong>
           </MaskSpan>
         );
       } else if (match[6] !== undefined) {
+        const inner = match[6];
         out.push(
-          <code
+          <mark
             key={k}
-            className="rounded bg-stone-500/12 px-1.5 py-0.5 font-mono text-[0.88em] text-rose-700 dark:text-rose-300"
+            className="rounded bg-amber-300/45 px-1 text-[var(--text-primary)] dark:bg-amber-500/30"
           >
-            {match[6]}
-          </code>
+            {depth < 3 ? renderInline(inner, `${k}-hi`, depth + 1) : inner}
+          </mark>
         );
       } else if (match[7] !== undefined && match[8] !== undefined) {
         out.push(
@@ -174,6 +203,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
           </a>
         );
       }
+
       lastIndex = tokenRe.lastIndex;
     }
 
@@ -183,8 +213,8 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
     return out;
   };
 
-  // Block-level parser
-  const lines = markdown.replace(/\r\n/g, '\n').split('\n');
+  // Block-level parser running on protected text
+  const lines = data.text.split('\n');
   const blocks: React.ReactNode[] = [];
   let i = 0;
   let bIdx = 0;
@@ -192,74 +222,58 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   while (i < lines.length) {
     const line = lines[i];
 
-    // 1. Fenced code block (```dataview / ```dataviewjs / regular)
-    if (line.trim().startsWith('```')) {
-      const lang = line.trim().slice(3).trim().toLowerCase();
-      const codeLines: string[] = [];
+    // 1. Standalone fenced code placeholder
+    const codeMatch = line.match(/^\s*\u0000CODE_(\d+)\u0000\s*$/);
+    if (codeMatch) {
+      const cb = data.codeBlocks[Number(codeMatch[1])];
+      if (cb) {
+        if (cb.lang === 'dataview' || cb.lang === 'dataviewjs') {
+          blocks.push(
+            <div
+              key={`dv-${bIdx++}`}
+              className="my-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-1.5 text-[11px] text-[var(--text-secondary)]"
+            >
+              📊 Obsidian Dataview 交互区（做题/复习排期已由顶部「✍️ 做题模式 / 🔁 复习模式」原生接管）
+            </div>
+          );
+        } else {
+          blocks.push(
+            <pre
+              key={`code-${bIdx++}`}
+              className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-stone-900 p-3 font-mono text-xs text-stone-100"
+            >
+              <code>{cb.code}</code>
+            </pre>
+          );
+        }
+      }
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        codeLines.push(lines[i]);
-        i++;
-      }
-      i++; // skip closing ```
-      if (lang === 'dataview' || lang === 'dataviewjs') {
-        blocks.push(
-          <div
-            key={`dv-${bIdx++}`}
-            className="my-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-1.5 text-[11px] text-[var(--text-secondary)]"
-          >
-            📊 Obsidian Dataview 交互区（做题/复习排期已由顶部「✍️ 做题模式 / 🔁 复习模式」原生接管）
-          </div>
-        );
-      } else {
-        blocks.push(
-          <pre
-            key={`code-${bIdx++}`}
-            className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-stone-900 p-3 font-mono text-xs text-stone-100"
-          >
-            <code>{codeLines.join('\n')}</code>
-          </pre>
-        );
-      }
       continue;
     }
 
-    // 2. Display math block $$ ... $$
-    if (line.trim().startsWith('$$')) {
-      let mathBody = '';
-      const trimmed = line.trim();
-      if (trimmed.length > 4 && trimmed.endsWith('$$')) {
-        mathBody = trimmed.slice(2, -2);
+    // 2. Standalone display math placeholder
+    const dispMathMatch = line.match(/^\s*\u0000MATH_(\d+)\u0000\s*$/);
+    if (dispMathMatch) {
+      const item = data.mathStore[Number(dispMathMatch[1])];
+      if (item && item.display) {
+        const html = renderProtectedKatex(item.tex, true);
+        blocks.push(
+          <MaskSpan
+            key={`dm-${bIdx++}`}
+            enabled={maskMath}
+            generation={maskGeneration}
+            forceReveal={forceRevealAll}
+            block
+          >
+            <div
+              className="my-2 overflow-x-auto rounded-xl bg-[var(--bg-card)]/60 px-3 py-2 text-center"
+              dangerouslySetInnerHTML={{ __html: html }}
+            />
+          </MaskSpan>
+        );
         i++;
-      } else {
-        const mathLines = [trimmed.slice(2)];
-        i++;
-        while (i < lines.length && !lines[i].trim().endsWith('$$')) {
-          mathLines.push(lines[i]);
-          i++;
-        }
-        if (i < lines.length) {
-          mathLines.push(lines[i].trim().slice(0, -2));
-          i++;
-        }
-        mathBody = mathLines.join('\n');
+        continue;
       }
-      const html = renderMathHtml(mathBody, true);
-      blocks.push(
-        <MaskSpan
-          key={`dm-${bIdx++}`}
-          enabled={maskMath}
-          generation={maskGeneration}
-          forceReveal={forceRevealAll}
-          block
-        >
-          <div
-            className="my-2 overflow-x-auto rounded-xl bg-[var(--bg-card)]/60 px-3 py-2 text-center"
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-        </MaskSpan>
-      );
-      continue;
     }
 
     // 3. Obsidian Callout > [!type] title
@@ -286,7 +300,8 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       const bodyNode = (
         <div className="mt-2">
           <VaultMarkdownRenderer
-            markdown={innerLines.join('\n')}
+            markdown=""
+            protectedData={{ ...data, text: innerLines.join('\n') }}
             maskMode={maskMode}
             maskGeneration={maskGeneration}
             forceRevealAll={forceRevealAll}
@@ -330,11 +345,15 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
           key={`bq-${bIdx++}`}
           className="my-2 border-l-4 border-indigo-500/50 bg-[var(--bg-card)]/60 py-1.5 pl-3 pr-2 text-sm text-[var(--text-secondary)]"
         >
-          {qLines.map((ql, qi) => (
-            <p key={qi} className="leading-relaxed">
-              {renderInline(ql, `bq-${bIdx}-${qi}`)}
-            </p>
-          ))}
+          <VaultMarkdownRenderer
+            markdown=""
+            protectedData={{ ...data, text: qLines.join('\n') }}
+            maskMode={maskMode}
+            maskGeneration={maskGeneration}
+            forceRevealAll={forceRevealAll}
+            onNavigateLink={onNavigateLink}
+            onZoomImage={onZoomImage}
+          />
         </blockquote>
       );
       continue;
@@ -368,22 +387,15 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       continue;
     }
 
-    // 7. Markdown Table
+    // 7. Markdown Table (pipes inside math are already safely protected!)
     if (line.includes('|') && i + 1 < lines.length && /^\s*\|?\s*[-:]+/.test(lines[i + 1])) {
       const tLines: string[] = [];
       while (i < lines.length && lines[i].includes('|')) {
         tLines.push(lines[i]);
         i++;
       }
-      const parseRow = (r: string) =>
-        r
-          .trim()
-          .replace(/^\|/, '')
-          .replace(/\|$/, '')
-          .split('|')
-          .map((c) => c.trim());
-      const headers = parseRow(tLines[0]);
-      const rows = tLines.slice(2).map(parseRow);
+      const headers = splitTableRowSafe(tLines[0]);
+      const rows = tLines.slice(2).map(splitTableRowSafe);
       blocks.push(
         <div key={`tbl-${bIdx++}`} className="my-2.5 overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
           <table className="w-full border-collapse text-xs">
@@ -413,17 +425,28 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       continue;
     }
 
-    // 8. Bullet / Numbered list
+    // 8. Bullet / Numbered / Task list
     if (/^\s*(?:[-*+]|\d+\.)\s+/.test(line)) {
-      const listItems: string[] = [];
+      const listItems: Array<{ checked: boolean | null; text: string }> = [];
       while (i < lines.length && /^\s*(?:[-*+]|\d+\.)\s+/.test(lines[i])) {
-        listItems.push(lines[i].replace(/^\s*(?:[-*+]|\d+\.)\s+/, ''));
+        const stripped = lines[i].replace(/^\s*(?:[-*+]|\d+\.)\s+/, '');
+        const task = stripped.match(/^\[([ xX])\]\s+(.*)$/);
+        if (task) {
+          listItems.push({ checked: task[1].toLowerCase() === 'x', text: task[2] });
+        } else {
+          listItems.push({ checked: null, text: stripped });
+        }
         i++;
       }
       blocks.push(
         <ul key={`ul-${bIdx++}`} className="my-2 space-y-1 pl-5 list-disc text-sm leading-relaxed">
           {listItems.map((it, li) => (
-            <li key={li}>{renderInline(it, `li-${bIdx}-${li}`)}</li>
+            <li key={li} className={it.checked !== null ? 'list-none -ml-3 flex items-start gap-1.5' : undefined}>
+              {it.checked !== null && (
+                <input type="checkbox" readOnly checked={it.checked} className="mt-1 h-3.5 w-3.5 accent-indigo-600" />
+              )}
+              <span>{renderInline(it.text, `li-${bIdx}-${li}`)}</span>
+            </li>
           ))}
         </ul>
       );

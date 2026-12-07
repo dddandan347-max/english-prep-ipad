@@ -3,6 +3,11 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  protectMarkdownMath,
+  renderProtectedKatex,
+  splitTableRowSafe,
+} from '../src/services/vaultMathProtect.ts';
+import {
   DEFAULT_FSRS_CONFIG,
   FSRS_RATINGS,
   patchFrontmatterFields,
@@ -613,4 +618,49 @@ test('vaultEngine safely indexes G:\\_知识库网页\\vault math & control bank
   const imgA = await resolveVaultAsset('gs-01-F1-001-a.png');
   assert.ok(imgQ && imgQ.contentType === 'image/png');
   assert.ok(imgA && imgA.contentType === 'image/png');
+});
+
+test('vaultMathProtect protects math pipes in tables, bold/highlight math, callouts, and macros', () => {
+  const md = [
+    '| 性质 | 公式 | 条件概率 |',
+    '| --- | --- | --- |',
+    '| 绝对值 | $|x| \\le 1$ | $P(A|B)$ |',
+    '',
+    '**重要结论：$f\'(x)=0$** 与 ==$e^x \\ge x+1$==',
+    '',
+    '> [!note] 多行公式',
+    '> $$',
+    '> \\int_a^b \\dd x = b - a \\tag{1}',
+    '> $$',
+    '',
+    '行内括号 \\(\\C\\) 与块括号 \\[\\Z\\]',
+    '```bash',
+    'echo $HOME',
+    '```',
+  ].join('\n');
+
+  const res = protectMarkdownMath(md);
+  // Code block with $HOME must NOT enter mathStore
+  assert.equal(res.codeBlocks.length, 1);
+  assert.equal(res.mathStore.length, 7);
+
+  // Table row splitting must preserve 3 exact cells and keep $|x|\le 1$ + $P(A|B)$ intact
+  const tableLine = res.text.split('\n')[2];
+  const cells = splitTableRowSafe(tableLine);
+  assert.equal(cells.length, 3);
+  assert.equal(cells[0], '绝对值');
+  assert.match(cells[1], /^\u0000MATH_\d+\u0000$/);
+  assert.match(cells[2], /^\u0000MATH_\d+\u0000$/);
+
+  // Bold & highlight preserve math placeholders inside formatting
+  assert.match(res.text, /\*\*重要结论：\u0000MATH_\d+\u0000\*\*/);
+  assert.match(res.text, /==\u0000MATH_\d+\u0000==/);
+
+  // Callout multiline $$ stripped inner "> " cleanly and renders without KaTeX error
+  for (const item of res.mathStore) {
+    assert.ok(!item.tex.includes('\n> '), `unstripped blockquote prefix in ${item.tex}`);
+    const html = renderProtectedKatex(item.tex, item.display);
+    assert.ok(html.includes('katex'), 'expected rendered katex markup');
+    assert.ok(!html.includes('katex-error'), `unexpected katex-error for ${item.tex}`);
+  }
 });
