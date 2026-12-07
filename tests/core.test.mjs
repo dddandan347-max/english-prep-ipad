@@ -3,6 +3,13 @@ import path from 'node:path';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  DEFAULT_FSRS_CONFIG,
+  FSRS_RATINGS,
+  patchFrontmatterFields,
+  scheduleFsrsCard,
+} from '../src/services/fsrsScheduler.ts';
+import { getVaultIndex, resolveVaultAsset } from '../server/vaultEngine.ts';
+import {
   formatClock,
   matchParagraphTimestamps,
   parseSourceJumpTarget,
@@ -554,4 +561,56 @@ test('precache-manifest.json includes offline video courses and excludes sw.js',
   assert.ok(Array.isArray(manifest.files) && manifest.files.length > 0);
   assert.ok(manifest.files.includes('./video-courses/BV1xV4y1N7hZ.json'));
   assert.ok(!manifest.files.includes('./sw.js'));
+});
+
+test('fsrsScheduler computes all 5 grades, graduation state, same-day guard, and YAML patching', () => {
+  const day = new Date('2026-12-06T00:00:00');
+  const fresh = { 复习次数: 0, 错误次数: 0, 熟练度: 0, ease: 2.5, 间隔天: 0 };
+
+  for (const r of FSRS_RATINGS) {
+    const out = scheduleFsrsCard(fresh, r, day, DEFAULT_FSRS_CONFIG, 'test-seed');
+    assert.equal(out.上次评分, r);
+    assert.equal(out.上次复习, '2026-12-06');
+    assert.equal(out.复习次数, 1);
+    if (r === '完全理解') {
+      assert.equal(out.下次复习, '');
+      assert.equal(out.间隔天, 0);
+      assert.equal(out.熟练度, 100);
+    } else {
+      assert.ok(out.间隔天 >= 1);
+      assert.ok(/^\d{4}-\d{2}-\d{2}$/.test(out.下次复习));
+    }
+  }
+
+  // Same-day guard keeps interval/due unchanged when rating != 忘了 and != 完全理解
+  const repeated = scheduleFsrsCard(
+    { 复习次数: 2, 错误次数: 0, 熟练度: 40, ease: 2.5, 间隔天: 7, 上次复习: '2026-12-06', 下次复习: '2026-12-13' },
+    '良好',
+    day,
+    DEFAULT_FSRS_CONFIG,
+    'test-seed'
+  );
+  assert.equal(repeated.间隔天, 7);
+  assert.equal(repeated.下次复习, '2026-12-13');
+  assert.equal(repeated.复习次数, 2);
+
+  // patchFrontmatterFields preserves comments and body
+  const sampleMd = `---\n# comment\n题号: gs-01\n熟练度: 10\n复习次数: 1\n---\n\n# Title\nBody stays intact.\n`;
+  const patched = patchFrontmatterFields(sampleMd, { 熟练度: 18, 复习次数: 2, 下次复习: '2026-12-10' });
+  assert.ok(patched.includes('# comment'));
+  assert.ok(patched.includes('熟练度: 18'));
+  assert.ok(patched.includes('下次复习: 2026-12-10'));
+  assert.ok(patched.includes('# Title\nBody stays intact.'));
+});
+
+test('vaultEngine safely indexes G:\\_知识库网页\\vault math & control banks (read-only)', async () => {
+  const idx = await getVaultIndex();
+  const mathQs = idx.questionsList.filter((q) => q.subject === 'math');
+  const ctrlQs = idx.questionsList.filter((q) => q.subject === 'control');
+  assert.ok(mathQs.length >= 3000, `expected >= 3000 math questions, got ${mathQs.length}`);
+  assert.ok(ctrlQs.length >= 2000, `expected >= 2000 control questions, got ${ctrlQs.length}`);
+  const imgQ = await resolveVaultAsset('gs-01-F1-001-q.png');
+  const imgA = await resolveVaultAsset('gs-01-F1-001-a.png');
+  assert.ok(imgQ && imgQ.contentType === 'image/png');
+  assert.ok(imgA && imgA.contentType === 'image/png');
 });

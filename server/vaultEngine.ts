@@ -1,0 +1,791 @@
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import {
+  DEFAULT_FSRS_CONFIG,
+  FSRS_RATINGS,
+  patchFrontmatterFields,
+  scheduleFsrsCard,
+  type FsrsConfig,
+  type FsrsRating,
+} from '../src/services/fsrsScheduler';
+
+export type VaultSubject = 'math' | 'control' | 'english' | 'other';
+
+export interface VaultNoteMeta {
+  rel: string; // POSIX relative path from vault root
+  title: string;
+  subject: VaultSubject;
+  sp: number; // sort priority (总览=-1, source_para/seq, else 999999)
+  tags: string[];
+}
+
+export interface VaultTreeNode {
+  name: string;
+  rel: string;
+  kind: 'dir' | 'file';
+  subject?: VaultSubject;
+  sp?: number;
+  children?: VaultTreeNode[];
+}
+
+export interface VaultQuestionItem {
+  rel: string;
+  id: string; // 题号 or basename
+  title: string;
+  subject: 'math' | 'control';
+  book: string;
+  chapter: string;
+  qtype: string;
+  tag: string;
+  difficulty: string;
+  source: string;
+  linkedConcept: string;
+  linkedConceptPath: string | null;
+  videoUrl: string | null;
+  videoTitle: string | null;
+  questionImages: string[];
+  answerImages: string[];
+  answerText: string;
+  lastRating: string;
+  lastReview: string;
+  nextReview: string;
+  intervalDays: number;
+  proficiency: number;
+  reps: number;
+  errors: number;
+  ease: number;
+}
+
+export interface VaultIndexSnapshot {
+  vaultRoot: string;
+  notesByRel: Map<string, VaultNoteMeta>;
+  notePathByBasename: Map<string, string>;
+  assetPathByBasename: Map<string, string>;
+  questionsByRel: Map<string, VaultQuestionItem>;
+  questionsList: VaultQuestionItem[];
+  scannedAt: number;
+}
+
+const SKIP_DIRS = new Set([
+  '.obsidian',
+  '.smart-env',
+  '.workbuddy',
+  '.build',
+  '__pycache__',
+  '_归档',
+  '_备份',
+  '_probe',
+  '_工具',
+  '_组件',
+  '_索引源',
+  '_速测',
+  '_抽帧',
+  '_抽帧工具',
+  '_云端回收',
+  '_导出',
+  '_已并入考点库',
+]);
+
+const MIME_BY_EXT: Record<string, string> = {
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.gif': 'image/gif',
+  '.svg': 'image/svg+xml',
+  '.pdf': 'application/pdf',
+  '.mp3': 'audio/mpeg',
+  '.mp4': 'video/mp4',
+};
+
+let cachedIndex: VaultIndexSnapshot | null = null;
+let scanningPromise: Promise<VaultIndexSnapshot> | null = null;
+
+export function getVaultRoot(): string {
+  return path.resolve(process.env.KB_VAULT_ROOT || 'G:\\_知识库网页\\vault');
+}
+
+export function classifySubject(relPosix: string): VaultSubject {
+  const top = relPosix.split('/')[0] || '';
+  if (top === '考研数学') return 'math';
+  if (top === '考研自控') return 'control';
+  if (top === '英语') return 'english';
+  return 'other';
+}
+
+export function parseFrontmatter(text: string): { fm: Record<string, unknown>; body: string } {
+  const m = text.match(/^---[ \t]*\r?\n([\s\S]*?)\r?\n---(?:[ \t]*(?:\r?\n|$))/);
+  if (!m) return { fm: {}, body: text };
+
+  const fm: Record<string, unknown> = {};
+  const lines = m[1].split(/\r?\n/);
+  let currentListKey: string | null = null;
+
+  for (const rawLine of lines) {
+    if (!rawLine.trim() || rawLine.trim().startsWith('#')) continue;
+    const listItem = rawLine.match(/^\s+-\s+(.*)$/);
+    if (listItem && currentListKey) {
+      const arr = Array.isArray(fm[currentListKey]) ? (fm[currentListKey] as unknown[]) : [];
+      arr.push(stripQuotes(listItem[1].trim()));
+      fm[currentListKey] = arr;
+      continue;
+    }
+    const kv = rawLine.match(/^([^\s:#][^:]*?):\s*(.*)$/);
+    if (!kv) {
+      currentListKey = null;
+      continue;
+    }
+    const key = kv[1].trim();
+    const rawVal = kv[2].trim();
+    if (rawVal === '') {
+      fm[key] = '';
+      currentListKey = key;
+    } else {
+      currentListKey = null;
+      fm[key] = parseScalar(rawVal);
+    }
+  }
+  return { fm, body: text.slice(m[0].length) };
+}
+
+function stripQuotes(s: string): string {
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
+function parseScalar(raw: string): unknown {
+  if (raw.startsWith('[') && raw.endsWith(']')) {
+    return raw
+      .slice(1, -1)
+      .split(',')
+      .map((x) => stripQuotes(x.trim()))
+      .filter(Boolean);
+  }
+  const unquoted = stripQuotes(raw);
+  if (raw !== unquoted) return unquoted;
+  if (/^-?\d+(\.\d+)?$/.test(unquoted)) return Number(unquoted);
+  return unquoted;
+}
+
+function computeSortPriority(title: string, fm: Record<string, unknown>): number {
+  if (title.includes('总览')) return -1;
+  const sp = Number(fm.source_para ?? fm.seq);
+  if (Number.isFinite(sp)) return sp;
+  const m = title.match(/^(\d+(?:\.\d+)?)/);
+  if (m) return Number(m[1]) * 100;
+  return 999999;
+}
+
+function extractWikiEmbeds(section: string): string[] {
+  const out: string[] = [];
+  const re = /!\[\[([^\]|#]+?)(?:\|[^\]]*)?\]\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(section)) !== null) {
+    const name = m[1].trim();
+    if (name && !out.includes(name)) out.push(name);
+  }
+  return out;
+}
+
+function inferBook(relPosix: string, fm: Record<string, unknown>): string {
+  const parts = relPosix.split('/');
+  const idx = parts.indexOf('题库');
+  if (idx >= 0 && parts.length > idx + 1) {
+    // e.g. 考研数学/题库/01-函数极限连续/880/题-... -> 880
+    // e.g. 考研自控/题库/真题库/1996/题-... -> 真题库
+    if (parts[idx + 1] === '真题库') return '真题库';
+    if (parts.length > idx + 3) return parts[idx + 2];
+  }
+  const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
+  for (const cand of ['880', '900题', '1000题', '108题', '120题', '真题', '起点1000题']) {
+    if (tags.some((t) => t.includes(cand)) || String(fm.来源 || '').includes(cand)) {
+      return cand === '起点1000题' ? '1000题' : cand;
+    }
+  }
+  return '其他';
+}
+
+function parseQuestionCard(
+  relPosix: string,
+  subject: 'math' | 'control',
+  rawText: string,
+  notePathByBasename: Map<string, string>
+): VaultQuestionItem {
+  const { fm, body } = parseFrontmatter(rawText);
+  const titleBase = path.posix.basename(relPosix, '.md');
+  const h1Match = body.match(/^#\s+(.+)$/m);
+  const title = (h1Match ? h1Match[1].trim() : titleBase).replace(/^题-\S+\s*/, (m) => m);
+
+  // Split callout sections for question & answer images
+  const qSectionMatch = body.match(/>\s*\[!question\][^\r\n]*\r?\n([\s\S]*?)(?=\r?\n(?:##|\s*---|\s*>\s*\[!))/i);
+  const qImgs = qSectionMatch ? extractWikiEmbeds(qSectionMatch[1]) : [];
+  if (qImgs.length === 0 && fm.图片) {
+    qImgs.push(String(fm.图片));
+  }
+
+  const ansSectionMatch = body.match(/>\s*\[!success\][^\r\n]*\r?\n([\s\S]*?)(?=\r?\n(?:##\s+关联|##\s+AI|\s*>\s*\[!note\])|$)/i);
+  const aImgs = ansSectionMatch ? extractWikiEmbeds(ansSectionMatch[1]) : [];
+
+  const ansTextClean = ansSectionMatch
+    ? ansSectionMatch[1]
+        .replace(/!\[\[[^\]]+\]\]/g, '')
+        .replace(/^>\s?/gm, '')
+        .trim()
+    : '';
+
+  const tipMatch = body.match(/\[播放\]\((https?:\/\/[^\s)]+)\)/);
+  const videoUrl = fm.视频 ? String(fm.视频) : tipMatch ? tipMatch[1] : null;
+  const videoTitle = fm.视频集 ? String(fm.视频集) : null;
+
+  const linkedConcept = String(fm.考点 || '').trim();
+  const cleanConceptKey = linkedConcept.replace(/^【?([^】]+)】?$/, '$1').toLowerCase();
+  const linkedConceptPath =
+    (cleanConceptKey && notePathByBasename.get(cleanConceptKey)) ||
+    (body.match(/##\s*关联考点[\s\S]*?\[\[([^\]|#]+)/)?.[1]
+      ? notePathByBasename.get(body.match(/##\s*关联考点[\s\S]*?\[\[([^\]|#]+)/)![1].trim().toLowerCase()) || null
+      : null);
+
+  return {
+    rel: relPosix,
+    id: String(fm.题号 || titleBase),
+    title,
+    subject,
+    book: inferBook(relPosix, fm),
+    chapter: String(fm.章节 || '未分章'),
+    qtype: String(fm.题型 || '未分类'),
+    tag: String(fm.题型标签 || ''),
+    difficulty: String(fm.难度 || '未标'),
+    source: String(fm.来源 || ''),
+    linkedConcept,
+    linkedConceptPath,
+    videoUrl,
+    videoTitle,
+    questionImages: qImgs,
+    answerImages: aImgs,
+    answerText: ansTextClean,
+    lastRating: String(fm.上次评分 || '未做'),
+    lastReview: String(fm.上次复习 || ''),
+    nextReview: String(fm.下次复习 || ''),
+    intervalDays: Number(fm.间隔天) || 0,
+    proficiency: Number(fm.熟练度) || 0,
+    reps: Number(fm.复习次数) || 0,
+    errors: Number(fm.错误次数) || 0,
+    ease: Number(fm.ease) || 2.5,
+  };
+}
+
+async function scanVaultInternal(): Promise<VaultIndexSnapshot> {
+  const vaultRoot = getVaultRoot();
+  const notesByRel = new Map<string, VaultNoteMeta>();
+  const notePathByBasename = new Map<string, string>();
+  const assetPathByBasename = new Map<string, string>();
+  const rawQuestionFiles: Array<{ relPosix: string; subject: 'math' | 'control'; abs: string }> = [];
+
+  async function walk(absDir: string, relDirPosix: string): Promise<void> {
+    let entries: fs.Dirent[];
+    try {
+      entries = await fsp.readdir(absDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+
+    for (const ent of entries) {
+      const name = ent.name;
+      if (ent.isDirectory()) {
+        if (SKIP_DIRS.has(name) || name.startsWith('_tmp') || name.startsWith('_备份')) continue;
+        const childRel = relDirPosix ? `${relDirPosix}/${name}` : name;
+        await walk(path.join(absDir, name), childRel);
+        continue;
+      }
+      if (!ent.isFile()) continue;
+
+      const relPosix = relDirPosix ? `${relDirPosix}/${name}` : name;
+      const ext = path.extname(name).toLowerCase();
+
+      if (ext !== '.md') {
+        if (MIME_BY_EXT[ext]) {
+          const baseLower = name.toLowerCase();
+          if (!assetPathByBasename.has(baseLower)) {
+            assetPathByBasename.set(baseLower, relPosix);
+          }
+          assetPathByBasename.set(relPosix.toLowerCase(), relPosix);
+        }
+        continue;
+      }
+
+      const subject = classifySubject(relPosix);
+      const baseNoExt = name.slice(0, -3);
+
+      // Question cards inside 考研数学/题库/ or 考研自控/题库/
+      if ((subject === 'math' || subject === 'control') && relPosix.includes('/题库/') && name.startsWith('题-')) {
+        rawQuestionFiles.push({ relPosix, subject, abs: path.join(absDir, name) });
+        notePathByBasename.set(baseNoExt.toLowerCase(), relPosix);
+        continue;
+      }
+
+      // Regular knowledge note
+      let head = '';
+      try {
+        const fh = await fsp.open(path.join(absDir, name), 'r');
+        const buf = Buffer.alloc(1200);
+        const { bytesRead } = await fh.read(buf, 0, 1200, 0);
+        await fh.close();
+        head = buf.toString('utf8', 0, bytesRead);
+      } catch {
+        head = '';
+      }
+      const { fm } = parseFrontmatter(head);
+      const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
+      notesByRel.set(relPosix, {
+        rel: relPosix,
+        title: baseNoExt,
+        subject,
+        sp: computeSortPriority(baseNoExt, fm),
+        tags,
+      });
+      if (!notePathByBasename.has(baseNoExt.toLowerCase())) {
+        notePathByBasename.set(baseNoExt.toLowerCase(), relPosix);
+      }
+    }
+  }
+
+  await walk(vaultRoot, '');
+
+  const questionsByRel = new Map<string, VaultQuestionItem>();
+  const questionsList: VaultQuestionItem[] = [];
+
+  // Parse question files in bounded concurrency batches
+  const BATCH = 64;
+  for (let i = 0; i < rawQuestionFiles.length; i += BATCH) {
+    const chunk = rawQuestionFiles.slice(i, i + BATCH);
+    const parsedChunk = await Promise.all(
+      chunk.map(async ({ relPosix, subject, abs }) => {
+        try {
+          const text = await fsp.readFile(abs, 'utf8');
+          return parseQuestionCard(relPosix, subject, text, notePathByBasename);
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const q of parsedChunk) {
+      if (q) {
+        questionsByRel.set(q.rel, q);
+        questionsList.push(q);
+      }
+    }
+  }
+
+  questionsList.sort((a, b) => a.chapter.localeCompare(b.chapter) || a.id.localeCompare(b.id));
+
+  const snapshot: VaultIndexSnapshot = {
+    vaultRoot,
+    notesByRel,
+    notePathByBasename,
+    assetPathByBasename,
+    questionsByRel,
+    questionsList,
+    scannedAt: Date.now(),
+  };
+  cachedIndex = snapshot;
+  return snapshot;
+}
+
+export async function getVaultIndex(forceRescan = false): Promise<VaultIndexSnapshot> {
+  if (cachedIndex && !forceRescan) return cachedIndex;
+  if (scanningPromise) return scanningPromise;
+  scanningPromise = scanVaultInternal().finally(() => {
+    scanningPromise = null;
+  });
+  return scanningPromise;
+}
+
+export async function buildNotesTree(subject: VaultSubject | 'all'): Promise<VaultTreeNode[]> {
+  const idx = await getVaultIndex();
+  const rootMap = new Map<string, VaultTreeNode>();
+
+  const rootChildren: VaultTreeNode[] = [];
+
+  const getOrCreateDir = (dirPath: string, name: string, parentChildren: VaultTreeNode[]): VaultTreeNode => {
+    let existing = rootMap.get(dirPath);
+    if (!existing) {
+      existing = { name, rel: dirPath, kind: 'dir', sp: name.includes('总览') ? -1 : 0, children: [] };
+      rootMap.set(dirPath, existing);
+      parentChildren.push(existing);
+    }
+    return existing;
+  };
+
+  for (const meta of idx.notesByRel.values()) {
+    if (subject !== 'all' && meta.subject !== subject) continue;
+    const parts = meta.rel.split('/');
+    // Hide raw OCR question artifacts inside 题库 subfolders from the notes tree (keep top-level dashboards)
+    if (parts.includes('题库') && meta.title.startsWith('题-')) continue;
+
+    let currentList = rootChildren;
+    let accum = '';
+    for (let i = 0; i < parts.length - 1; i++) {
+      const seg = parts[i];
+      accum = accum ? `${accum}/${seg}` : seg;
+      const dirNode = getOrCreateDir(accum, seg, currentList);
+      currentList = dirNode.children!;
+    }
+    currentList.push({
+      name: meta.title,
+      rel: meta.rel,
+      kind: 'file',
+      subject: meta.subject,
+      sp: meta.sp,
+    });
+  }
+
+  const sortTree = (nodes: VaultTreeNode[]) => {
+    nodes.sort((a, b) => {
+      if (a.kind !== b.kind) {
+        if (a.name.startsWith('00')) return -1;
+        if (b.name.startsWith('00')) return 1;
+        return a.kind === 'dir' ? -1 : 1;
+      }
+      const spA = a.sp ?? 999999;
+      const spB = b.sp ?? 999999;
+      if (spA !== spB) return spA - spB;
+      return a.name.localeCompare(b.name, 'zh-CN', { numeric: true });
+    });
+    for (const n of nodes) {
+      if (n.children) sortTree(n.children);
+    }
+  };
+
+  sortTree(rootChildren);
+  return rootChildren;
+}
+
+export function resolveSafeVaultAbs(relOrAbs: string): string | null {
+  const root = getVaultRoot();
+  const normalizedRel = relOrAbs.replace(/\\/g, '/').replace(/^\/+/, '');
+  const resolved = path.resolve(root, normalizedRel);
+  const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
+  if (resolved !== root && !resolved.startsWith(rootWithSep)) {
+    return null;
+  }
+  return resolved;
+}
+
+export async function readVaultNote(query: { path?: string; link?: string }): Promise<{
+  ok: boolean;
+  rel?: string;
+  title?: string;
+  frontmatter?: Record<string, unknown>;
+  content?: string;
+  raw?: string;
+  error?: string;
+}> {
+  const idx = await getVaultIndex();
+  let targetRel = query.path ? query.path.replace(/\\/g, '/').replace(/^\/+/, '') : '';
+
+  if (!targetRel && query.link) {
+    const cleanLink = query.link
+      .replace(/^\[\[|\]\]$/g, '')
+      .split('|')[0]
+      .split('#')[0]
+      .trim()
+      .replace(/\.md$/i, '');
+    targetRel =
+      idx.notePathByBasename.get(cleanLink.toLowerCase()) ||
+      idx.notePathByBasename.get(path.posix.basename(cleanLink).toLowerCase()) ||
+      (cleanLink.includes('/') ? `${cleanLink}.md` : '');
+  }
+
+  if (!targetRel) return { ok: false, error: '未指定或未找到对应笔记路径' };
+  if (!targetRel.endsWith('.md') && !fs.existsSync(resolveSafeVaultAbs(targetRel) || '')) {
+    const byName = idx.notePathByBasename.get(path.posix.basename(targetRel).toLowerCase());
+    if (byName) targetRel = byName;
+  }
+
+  const abs = resolveSafeVaultAbs(targetRel);
+  if (!abs || !fs.existsSync(abs)) {
+    return { ok: false, error: `笔记不存在：${targetRel}` };
+  }
+
+  const raw = await fsp.readFile(abs, 'utf8');
+  const { fm, body } = parseFrontmatter(raw);
+  return {
+    ok: true,
+    rel: targetRel,
+    title: path.posix.basename(targetRel, '.md'),
+    frontmatter: fm,
+    content: body,
+    raw,
+  };
+}
+
+export async function atomicWriteVaultFile(relPosix: string, newContent: string): Promise<void> {
+  const abs = resolveSafeVaultAbs(relPosix);
+  if (!abs) throw new Error('禁止写入知识库目录之外的路径');
+
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const backupDir = path.resolve(process.cwd(), '.backups', 'vault-edit', todayStr);
+  await fsp.mkdir(backupDir, { recursive: true });
+  if (fs.existsSync(abs)) {
+    const safeName = relPosix.replace(/[\\/:*?"<>|]/g, '_');
+    const bakPath = path.join(backupDir, `${safeName}.${Date.now()}.bak.md`);
+    await fsp.copyFile(abs, bakPath);
+  }
+
+  const tmpPath = `${abs}.${Date.now()}.tmp`;
+  await fsp.mkdir(path.dirname(abs), { recursive: true });
+  await fsp.writeFile(tmpPath, newContent, 'utf8');
+
+  for (let i = 0; i < 6; i++) {
+    try {
+      await fsp.rename(tmpPath, abs);
+      break;
+    } catch (err) {
+      if (i === 5) {
+        await fsp.rm(tmpPath, { force: true }).catch(() => {});
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, 120 * (i + 1)));
+    }
+  }
+
+  // Incremental index refresh for single file
+  if (cachedIndex) {
+    if (cachedIndex.questionsByRel.has(relPosix)) {
+      const subject = classifySubject(relPosix) === 'control' ? 'control' : 'math';
+      const updatedQ = parseQuestionCard(relPosix, subject, newContent, cachedIndex.notePathByBasename);
+      cachedIndex.questionsByRel.set(relPosix, updatedQ);
+      const idx = cachedIndex.questionsList.findIndex((q) => q.rel === relPosix);
+      if (idx >= 0) cachedIndex.questionsList[idx] = updatedQ;
+    }
+  }
+}
+
+export async function searchVaultNotes(
+  q: string,
+  subject: VaultSubject | 'all' = 'all',
+  limit = 40
+): Promise<Array<{ rel: string; title: string; subject: VaultSubject; snippet: string }>> {
+  const idx = await getVaultIndex();
+  const query = q.trim().toLowerCase();
+  if (!query) return [];
+  const terms = query.split(/\s+/).filter(Boolean);
+
+  const hits: Array<{ rel: string; title: string; subject: VaultSubject; snippet: string; score: number }> = [];
+
+  for (const meta of idx.notesByRel.values()) {
+    if (subject !== 'all' && meta.subject !== subject) continue;
+    const titleLower = `${meta.rel} ${meta.title}`.toLowerCase();
+    let score = 0;
+    if (terms.every((t) => titleLower.includes(t))) {
+      score += 100;
+      if (meta.title.toLowerCase() === query) score += 80;
+    }
+    if (score > 0) {
+      hits.push({
+        rel: meta.rel,
+        title: meta.title,
+        subject: meta.subject,
+        snippet: meta.rel,
+        score,
+      });
+    }
+  }
+
+  // If fewer than limit title hits, also grep note content
+  if (hits.length < limit) {
+    const seen = new Set(hits.map((h) => h.rel));
+    for (const meta of idx.notesByRel.values()) {
+      if (hits.length >= limit * 2) break;
+      if (seen.has(meta.rel)) continue;
+      if (subject !== 'all' && meta.subject !== subject) continue;
+      const abs = resolveSafeVaultAbs(meta.rel);
+      if (!abs) continue;
+      try {
+        const text = await fsp.readFile(abs, 'utf8');
+        const lower = text.toLowerCase();
+        if (terms.every((t) => lower.includes(t))) {
+          const firstPos = lower.indexOf(terms[0]);
+          const start = Math.max(0, firstPos - 40);
+          const snippet = text.slice(start, start + 140).replace(/\s+/g, ' ').trim();
+          hits.push({
+            rel: meta.rel,
+            title: meta.title,
+            subject: meta.subject,
+            snippet,
+            score: 20,
+          });
+        }
+      } catch {
+        // ignore read error
+      }
+    }
+  }
+
+  hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title, 'zh-CN'));
+  return hits.slice(0, limit).map(({ rel, title, subject: s, snippet }) => ({
+    rel,
+    title,
+    subject: s,
+    snippet,
+  }));
+}
+
+export async function queryVaultQuestions(params: {
+  subject?: 'math' | 'control' | 'all';
+  book?: string;
+  chapter?: string;
+  qtype?: string;
+  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong';
+  mode?: 'practice' | 'review';
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<{
+  ok: boolean;
+  total: number;
+  items: VaultQuestionItem[];
+  books: string[];
+  chapters: string[];
+  qtypes: string[];
+  counts: { total: number; started: number; due: number; wrong: number; mastered: number };
+}> {
+  const idx = await getVaultIndex();
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const subjectFilter = params.subject || 'math';
+
+  const baseList = idx.questionsList.filter((item) =>
+    subjectFilter === 'all' ? true : item.subject === subjectFilter
+  );
+
+  const bookSet = new Set<string>();
+  const chapterSet = new Set<string>();
+  const qtypeSet = new Set<string>();
+  let started = 0;
+  let due = 0;
+  let wrong = 0;
+  let mastered = 0;
+
+  for (const item of baseList) {
+    bookSet.add(item.book);
+    chapterSet.add(item.chapter);
+    qtypeSet.add(item.qtype);
+    if (item.reps >= 1) started++;
+    if (item.reps >= 1 && item.nextReview && item.nextReview <= todayIso) due++;
+    if (item.errors > 0 || item.lastRating === '忘了') wrong++;
+    if (item.proficiency >= 100 && item.reps >= 1) mastered++;
+  }
+
+  const qLower = (params.q || '').trim().toLowerCase();
+  let filtered = baseList.filter((item) => {
+    if (params.mode === 'review') {
+      if (item.reps < 1) return false;
+      if (params.status === 'due' && (!item.nextReview || item.nextReview > todayIso)) return false;
+      if (params.status === 'wrong' && item.errors === 0 && item.lastRating !== '忘了') return false;
+    } else if (params.status && params.status !== 'all') {
+      if (params.status === 'todo' && item.reps > 0) return false;
+      if (params.status === 'done' && item.reps === 0) return false;
+      if (params.status === 'due' && (item.reps < 1 || !item.nextReview || item.nextReview > todayIso)) return false;
+      if (params.status === 'wrong' && item.errors === 0 && item.lastRating !== '忘了') return false;
+    }
+    if (params.book && params.book !== 'all' && item.book !== params.book) return false;
+    if (params.chapter && params.chapter !== 'all' && item.chapter !== params.chapter) return false;
+    if (params.qtype && params.qtype !== 'all' && item.qtype !== params.qtype) return false;
+    if (qLower) {
+      const hay = `${item.id} ${item.title} ${item.source} ${item.linkedConcept} ${item.tag}`.toLowerCase();
+      if (!hay.includes(qLower)) return false;
+    }
+    return true;
+  });
+
+  if (params.mode === 'review') {
+    filtered = [...filtered].sort((a, b) => {
+      const aDue = a.nextReview && a.nextReview <= todayIso ? 0 : 1;
+      const bDue = b.nextReview && b.nextReview <= todayIso ? 0 : 1;
+      if (aDue !== bDue) return aDue - bDue;
+      if (a.proficiency !== b.proficiency) return a.proficiency - b.proficiency;
+      return b.errors - a.errors;
+    });
+  }
+
+  const offset = Math.max(0, Number(params.offset) || 0);
+  const limit = Math.min(500, Math.max(1, Number(params.limit) || 120));
+
+  return {
+    ok: true,
+    total: filtered.length,
+    items: filtered.slice(offset, offset + limit),
+    books: Array.from(bookSet).sort(),
+    chapters: Array.from(chapterSet).sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })),
+    qtypes: Array.from(qtypeSet).sort(),
+    counts: { total: baseList.length, started, due, wrong, mastered },
+  };
+}
+
+function loadFsrsCfgFromVault(): FsrsConfig {
+  try {
+    const cfgPath = path.join(getVaultRoot(), '考研复习', '_算法核心.json');
+    if (fs.existsSync(cfgPath)) {
+      return JSON.parse(fs.readFileSync(cfgPath, 'utf8')) as FsrsConfig;
+    }
+  } catch {
+    // fallback
+  }
+  return DEFAULT_FSRS_CONFIG;
+}
+
+export async function rateVaultQuestion(
+  relPosix: string,
+  rating: string
+): Promise<{ ok: boolean; rel?: string; updatedFields?: Record<string, string | number>; error?: string }> {
+  if (!FSRS_RATINGS.includes(rating as FsrsRating)) {
+    return { ok: false, error: `无效评分：${rating}` };
+  }
+  const abs = resolveSafeVaultAbs(relPosix);
+  if (!abs || !fs.existsSync(abs)) {
+    return { ok: false, error: `题卡不存在：${relPosix}` };
+  }
+  const raw = await fsp.readFile(abs, 'utf8');
+  const { fm } = parseFrontmatter(raw);
+  const cfg = loadFsrsCfgFromVault();
+  const seed = path.posix.basename(relPosix, '.md');
+  const updated = scheduleFsrsCard(fm, rating as FsrsRating, new Date(), cfg, seed);
+  const patch: Record<string, string | number> = {
+    上次评分: updated.上次评分,
+    上次复习: updated.上次复习,
+    下次复习: updated.下次复习,
+    间隔天: updated.间隔天,
+    熟练度: updated.熟练度,
+    复习次数: updated.复习次数,
+    错误次数: updated.错误次数,
+    ease: updated.ease,
+  };
+  const nextRaw = patchFrontmatterFields(raw, patch);
+  await atomicWriteVaultFile(relPosix, nextRaw);
+  return { ok: true, rel: relPosix, updatedFields: patch };
+}
+
+export async function resolveVaultAsset(
+  nameOrRel: string
+): Promise<{ abs: string; contentType: string } | null> {
+  const idx = await getVaultIndex();
+  const clean = nameOrRel.replace(/\\/g, '/').replace(/^\/+/, '').split('|')[0].trim();
+  const lower = clean.toLowerCase();
+  const matchedRel =
+    idx.assetPathByBasename.get(lower) ||
+    idx.assetPathByBasename.get(path.posix.basename(clean).toLowerCase()) ||
+    clean;
+
+  const abs = resolveSafeVaultAbs(matchedRel);
+  if (!abs || !fs.existsSync(abs)) return null;
+  const st = fs.statSync(abs);
+  if (!st.isFile()) return null;
+  const ext = path.extname(abs).toLowerCase();
+  return {
+    abs,
+    contentType: MIME_BY_EXT[ext] || 'application/octet-stream',
+  };
+}

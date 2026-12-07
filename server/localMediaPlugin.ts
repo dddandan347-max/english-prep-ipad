@@ -8,6 +8,17 @@ import fsp from 'node:fs/promises';
 import path from 'node:path';
 import type { Plugin } from 'vite';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import {
+  atomicWriteVaultFile,
+  buildNotesTree,
+  getVaultIndex,
+  queryVaultQuestions,
+  rateVaultQuestion,
+  readVaultNote,
+  resolveVaultAsset,
+  searchVaultNotes,
+  type VaultSubject,
+} from './vaultEngine';
 
 const execFileAsync = promisify(execFile);
 const MAX_AUDIO_CACHE_BYTES = 600 * 1024 * 1024;
@@ -1326,6 +1337,186 @@ function attachMediaMiddlewares(
           res.statusCode = 400;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '清理失败' }));
+        });
+      return;
+    }
+
+    // =========================================================================
+    // Unified Vault Knowledge Base + Math / 816 Question Bank APIs
+    // =========================================================================
+    if (parsed.pathname === '/api/vault/tree' && req.method === 'GET') {
+      const subject = (parsed.searchParams.get('subject') || 'all') as VaultSubject | 'all';
+      void buildNotesTree(subject)
+        .then((tree) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, tree }));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '目录树加载失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/note' && req.method === 'GET') {
+      const notePath = parsed.searchParams.get('path') || undefined;
+      const noteLink = parsed.searchParams.get('link') || undefined;
+      void readVaultNote({ path: notePath, link: noteLink })
+        .then((result) => {
+          res.statusCode = result.ok ? 200 : 404;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '读取笔记失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/note' && req.method === 'POST') {
+      void readRequestBody(req, 4 * 1024 * 1024)
+        .then(async (body) => {
+          const { path: noteRel, content } = JSON.parse(body) as { path?: string; content?: string };
+          if (!noteRel || typeof content !== 'string') {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '缺少 path 或 content' }));
+            return;
+          }
+          await atomicWriteVaultFile(noteRel, content);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, rel: noteRel, updatedAt: Date.now() }));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '保存失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/asset' && (req.method === 'GET' || req.method === 'HEAD')) {
+      const name = parsed.searchParams.get('name') || '';
+      void resolveVaultAsset(name)
+        .then((hit) => {
+          if (!hit) {
+            res.statusCode = 404;
+            res.end('Asset not found');
+            return;
+          }
+          const stat = fs.statSync(hit.abs);
+          res.statusCode = 200;
+          res.setHeader('Content-Type', hit.contentType);
+          res.setHeader('Content-Length', String(stat.size));
+          res.setHeader('Cache-Control', 'public, max-age=86400');
+          if (req.method === 'HEAD') {
+            res.end();
+            return;
+          }
+          const stream = fs.createReadStream(hit.abs);
+          res.on('close', () => stream.destroy());
+          stream.on('error', () => {
+            if (!res.writableEnded) res.end();
+          });
+          stream.pipe(res);
+        })
+        .catch(() => {
+          res.statusCode = 500;
+          res.end('Asset error');
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/search' && req.method === 'GET') {
+      const q = parsed.searchParams.get('q') || '';
+      const subject = (parsed.searchParams.get('subject') || 'all') as VaultSubject | 'all';
+      const limit = Number(parsed.searchParams.get('limit')) || 40;
+      void searchVaultNotes(q, subject, limit)
+        .then((hits) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: true, hits }));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, hits: [], error: err instanceof Error ? err.message : '搜索失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions' && req.method === 'GET') {
+      const subject = (parsed.searchParams.get('subject') || 'math') as 'math' | 'control' | 'all';
+      const book = parsed.searchParams.get('book') || 'all';
+      const chapter = parsed.searchParams.get('chapter') || 'all';
+      const qtype = parsed.searchParams.get('qtype') || 'all';
+      const status = (parsed.searchParams.get('status') || 'all') as 'all' | 'todo' | 'done' | 'due' | 'wrong';
+      const mode = (parsed.searchParams.get('mode') || 'practice') as 'practice' | 'review';
+      const q = parsed.searchParams.get('q') || '';
+      const limit = Number(parsed.searchParams.get('limit')) || 120;
+      const offset = Number(parsed.searchParams.get('offset')) || 0;
+      void queryVaultQuestions({ subject, book, chapter, qtype, status, mode, q, limit, offset })
+        .then((data) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(data));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '题库加载失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/rate' && req.method === 'POST') {
+      void readRequestBody(req, 64 * 1024)
+        .then(async (body) => {
+          const { rel, rating } = JSON.parse(body) as { rel?: string; rating?: string };
+          if (!rel || !rating) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '缺少 rel 或 rating' }));
+            return;
+          }
+          const result = await rateVaultQuestion(rel, rating);
+          res.statusCode = result.ok ? 200 : 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '评分写回失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/rescan' && req.method === 'POST') {
+      void getVaultIndex(true)
+        .then((idx) => {
+          const mathCount = idx.questionsList.filter((q) => q.subject === 'math').length;
+          const ctrlCount = idx.questionsList.filter((q) => q.subject === 'control').length;
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(
+            JSON.stringify({
+              ok: true,
+              notes: idx.notesByRel.size,
+              mathQuestions: mathCount,
+              controlQuestions: ctrlCount,
+            })
+          );
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '重扫失败' }));
         });
       return;
     }

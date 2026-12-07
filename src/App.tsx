@@ -69,6 +69,15 @@ const VideoIntensiveWorkspace = lazy(() =>
 const KbBridgeModal = lazy(() =>
   import('./components/KbBridgeModal').then((m) => ({ default: m.KbBridgeModal }))
 );
+const VaultNotesWorkspace = lazy(() =>
+  import('./components/VaultNotesWorkspace').then((m) => ({ default: m.VaultNotesWorkspace }))
+);
+const QuestionBankWorkspace = lazy(() =>
+  import('./components/QuestionBankWorkspace').then((m) => ({ default: m.QuestionBankWorkspace }))
+);
+
+type SubjectChannel = 'english' | 'math' | 'control' | 'vault';
+type SubjectMode = 'notes' | 'practice' | 'review';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -130,6 +139,19 @@ export const App: React.FC = () => {
   const [videoTarget, setVideoTarget] = useState<{ bvid?: string; page?: number } | null>(null);
   const [showKbBridge, setShowKbBridge] = useState(false);
   const [showQuickSearch, setShowQuickSearch] = useState(false);
+  const [activeSubject, setActiveSubject] = useState<SubjectChannel>(() => {
+    try {
+      const saved = localStorage.getItem('engprep_active_subject');
+      if (saved === 'english' || saved === 'math' || saved === 'control' || saved === 'vault') {
+        return saved;
+      }
+    } catch {
+      // ignore
+    }
+    return 'english';
+  });
+  const [subjectMode, setSubjectMode] = useState<SubjectMode>('practice');
+  const [vaultOpenTarget, setVaultOpenTarget] = useState<{ path?: string; link?: string } | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
     sectionId?: string;
@@ -500,7 +522,7 @@ export const App: React.FC = () => {
               />
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base font-extrabold tracking-tight">短短英语</h1>
+                  <h1 className="text-base font-extrabold tracking-tight">短短考研</h1>
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
                       serverOnline === true
@@ -630,7 +652,206 @@ export const App: React.FC = () => {
             </div>
           </header>
 
-          {/* Clean Single-Row Category Switch & Compact Filters */}
+          {/* 4-Channel All-Subject Bar + Unified Modes */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2">
+            <div className="flex flex-wrap items-center gap-1 text-xs font-bold">
+              {(
+                [
+                  { key: 'english', label: '🔤 考研英语' },
+                  { key: 'math', label: '📐 考研数学' },
+                  { key: 'control', label: '⚙️ 816 自控' },
+                  { key: 'vault', label: '💻 全库 / 复试' },
+                ] as const
+              ).map((ch) => (
+                <button
+                  key={ch.key}
+                  type="button"
+                  onClick={() => {
+                    setActiveSubject(ch.key);
+                    try {
+                      localStorage.setItem('engprep_active_subject', ch.key);
+                    } catch {
+                      // ignore
+                    }
+                    if (ch.key === 'vault') setSubjectMode('notes');
+                    else if (subjectMode === 'notes' && ch.key === 'english') setSubjectMode('practice');
+                  }}
+                  className={`rounded-xl px-3 py-1.5 transition-colors ${
+                    activeSubject === ch.key
+                      ? 'bg-indigo-600 text-white shadow-2xs'
+                      : 'bg-[var(--bg-card)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {ch.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-xs font-bold">
+              <button
+                type="button"
+                onClick={() => setSubjectMode('notes')}
+                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                  subjectMode === 'notes'
+                    ? 'bg-emerald-600 text-white shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                📖 {activeSubject === 'vault' ? '全库文档树' : '笔记'}
+              </button>
+              {activeSubject !== 'vault' && (
+                <button
+                  type="button"
+                  onClick={() => setSubjectMode('practice')}
+                  className={`rounded-lg px-2.5 py-1 transition-colors ${
+                    subjectMode === 'practice'
+                      ? 'bg-blue-600 text-white shadow-2xs'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  ✍️ 做题模式
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSubjectMode('review')}
+                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                  subjectMode === 'review'
+                    ? 'bg-amber-600 text-white shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                🔁 {activeSubject === 'vault' ? '全科到期复习' : '复习模式'}
+              </button>
+            </div>
+          </div>
+
+          {activeSubject === 'math' || activeSubject === 'control' || activeSubject === 'vault' ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                    正在加载{activeSubject === 'math' ? '考研数学' : activeSubject === 'control' ? '816 自控' : '知识库'}工作台…
+                  </div>
+                }
+              >
+                {subjectMode === 'notes' ? (
+                  <VaultNotesWorkspace
+                    subject={activeSubject === 'vault' ? 'all' : activeSubject}
+                    initialNotePath={vaultOpenTarget?.path}
+                    initialLink={vaultOpenTarget?.link}
+                  />
+                ) : (
+                  <QuestionBankWorkspace
+                    subject={activeSubject === 'vault' ? 'all' : activeSubject}
+                    mode={subjectMode === 'review' ? 'review' : 'practice'}
+                  />
+                )}
+              </Suspense>
+            </ErrorBoundary>
+          ) : subjectMode === 'notes' ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                    正在加载英语知识库笔记…
+                  </div>
+                }
+              >
+                <VaultNotesWorkspace
+                  subject="english"
+                  initialNotePath={vaultOpenTarget?.path}
+                  initialLink={vaultOpenTarget?.link}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : subjectMode === 'review' ? (
+            <main className="ipad-scroll flex-1 px-5 py-5">
+              <div className="mx-auto max-w-5xl space-y-5">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <button
+                    type="button"
+                    onClick={() => setShowDossier(true)}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-left hover:border-indigo-500"
+                  >
+                    <div className="text-xs font-extrabold text-indigo-600 dark:text-indigo-300">📚 生词词档</div>
+                    <div className="mt-1 text-lg font-extrabold">{wordDossierCount || 0} 词</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">一词多义 · 一键反查原句</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAnkiDrawer(true)}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-left hover:border-blue-500"
+                  >
+                    <div className="text-xs font-extrabold text-blue-600 dark:text-blue-300">🗂️ Anki 制卡篮</div>
+                    <div className="mt-1 text-lg font-extrabold">{unexportedAnkiCount || 0} 待导出</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">导卡至 iPad / Anki</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowWritingNotes(true)}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-left hover:border-amber-500"
+                  >
+                    <div className="text-xs font-extrabold text-amber-600 dark:text-amber-300">✍️ 作文背诵笔记本</div>
+                    <div className="mt-1 text-lg font-extrabold">挖空默写</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">英一图画 · 英二图表 · 185卡</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowVideoStudio(true)}
+                    className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-left hover:border-emerald-500"
+                  >
+                    <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-300">📺 外刊视频精读</div>
+                    <div className="mt-1 text-lg font-extrabold">28 集 1080P</div>
+                    <div className="text-[11px] text-[var(--text-secondary)]">时间轴定位 · AB复读 · 批注</div>
+                  </button>
+                </div>
+
+                <div className="space-y-2.5">
+                  <h2 className="text-sm font-extrabold">🔁 已提交真题精读 & 错题复盘记录</h2>
+                  {allPapers
+                    .filter((p) => {
+                      const list = attemptsByPaperId.get(p.id) || [];
+                      return list.some((a) => a.status === 'submitted');
+                    })
+                    .slice(0, 20)
+                    .map((p) => {
+                      const list = (attemptsByPaperId.get(p.id) || []).filter((a) => a.status === 'submitted');
+                      const latest = list[list.length - 1];
+                      return (
+                        <div
+                          key={p.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-3 text-xs"
+                        >
+                          <div>
+                            <div className="font-bold">{p.title}</div>
+                            <div className="text-[11px] text-[var(--text-secondary)]">
+                              已完成 {list.length} 轮提交 · 可进入复习版对照手写笔迹与全篇句式结构图
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setActiveSession({
+                                paperId: p.id,
+                                sectionId: latest?.sectionId,
+                                attemptId: latest?.id,
+                                viewMode: 'review_notes',
+                              })
+                            }
+                            className="rounded-xl bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                          >
+                            📖 进入复习版
+                          </button>
+                        </div>
+                      );
+                    })}
+                </div>
+              </div>
+            </main>
+          ) : (
+            <>
+              {/* Clean Single-Row Category Switch & Compact Filters */}
           <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/65 px-5 py-2.5">
             <div className="flex items-center rounded-xl bg-[var(--bg-panel)] p-0.5 text-xs font-bold">
               {[
@@ -927,6 +1148,8 @@ export const App: React.FC = () => {
             </div>
             )}
           </main>
+            </>
+          )}
         </div>
       )}
 
@@ -990,7 +1213,11 @@ export const App: React.FC = () => {
         {showQuickSearch && (
           <QuickSearchModal
             papers={allPapers}
-            onOpenPaper={(paperId) => setActiveSession({ paperId })}
+            onOpenPaper={(paperId) => {
+              setActiveSubject('english');
+              setSubjectMode('practice');
+              setActiveSession({ paperId });
+            }}
             onOpenGrammar={() => setShowStudyNotes(true)}
             onOpenVideo={(bvid, page) => {
               setVideoTarget({ bvid, page });
@@ -999,6 +1226,11 @@ export const App: React.FC = () => {
             onOpenWord={(lemma) => {
               setDossierInitialQuery(lemma);
               setShowDossier(true);
+            }}
+            onOpenVaultNote={(rel, subject) => {
+              setActiveSubject(subject === 'math' || subject === 'control' || subject === 'english' ? subject : 'vault');
+              setSubjectMode('notes');
+              setVaultOpenTarget({ path: rel });
             }}
             onClose={() => setShowQuickSearch(false)}
           />

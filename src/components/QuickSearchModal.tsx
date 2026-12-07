@@ -4,6 +4,7 @@ import { BookOpen, FileText, Search, Tv, X } from 'lucide-react';
 import { db } from '@/db/database';
 import { BUILTIN_GRAMMAR_TOPICS } from '@/services/grammarNotes';
 import { loadAllPrebuiltVideoCourses, type VideoCourse } from '@/services/videoCourseService';
+import { searchVault, type VaultSearchHit, type VaultSubject } from '@/services/vaultService';
 import type { ExamPaper } from '@/types/exam';
 
 interface QuickSearchModalProps {
@@ -12,6 +13,7 @@ interface QuickSearchModalProps {
   onOpenGrammar: (topicId: string) => void;
   onOpenVideo: (bvid: string, page: number) => void;
   onOpenWord: (lemma: string) => void;
+  onOpenVaultNote?: (rel: string, subject: VaultSubject) => void;
   onClose: () => void;
 }
 
@@ -19,7 +21,8 @@ type SearchHit =
   | { kind: 'paper'; id: string; title: string; sub: string; paperId: string }
   | { kind: 'video'; id: string; title: string; sub: string; bvid: string; page: number }
   | { kind: 'grammar'; id: string; title: string; sub: string; topicId: string }
-  | { kind: 'word'; id: string; title: string; sub: string; lemma: string };
+  | { kind: 'word'; id: string; title: string; sub: string; lemma: string }
+  | { kind: 'vault'; id: string; title: string; sub: string; rel: string; subject: VaultSubject };
 
 export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
   papers,
@@ -27,11 +30,13 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
   onOpenGrammar,
   onOpenVideo,
   onOpenWord,
+  onOpenVaultNote,
   onClose,
 }) => {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const [videoCourses, setVideoCourses] = useState<VideoCourse[]>([]);
+  const [vaultHits, setVaultHits] = useState<VaultSearchHit[]>([]);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   const wordNotes = useLiveQuery(() => db.wordNotes.toArray(), [], []);
@@ -40,6 +45,18 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
     inputRef.current?.focus();
     void loadAllPrebuiltVideoCourses().then(setVideoCourses);
   }, []);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) {
+      setVaultHits([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void searchVault(q, 'all', 10).then(setVaultHits);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [query]);
 
   const hits: SearchHit[] = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -105,8 +122,19 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
       }
     }
 
-    return out.slice(0, 20);
-  }, [query, papers, videoCourses, wordNotes]);
+    for (const vh of vaultHits) {
+      out.push({
+        kind: 'vault',
+        id: `vault:${vh.rel}`,
+        title: vh.title,
+        sub: `知识库笔记 · ${vh.rel}`,
+        rel: vh.rel,
+        subject: vh.subject,
+      });
+    }
+
+    return out.slice(0, 24);
+  }, [query, papers, videoCourses, wordNotes, vaultHits]);
 
   useEffect(() => {
     setActiveIdx(0);
@@ -117,6 +145,7 @@ export const QuickSearchModal: React.FC<QuickSearchModalProps> = ({
     if (hit.kind === 'paper') onOpenPaper(hit.paperId);
     else if (hit.kind === 'video') onOpenVideo(hit.bvid, hit.page);
     else if (hit.kind === 'grammar') onOpenGrammar(hit.topicId);
+    else if (hit.kind === 'vault') onOpenVaultNote?.(hit.rel, hit.subject);
     else onOpenWord(hit.lemma);
   };
 

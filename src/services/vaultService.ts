@@ -1,0 +1,191 @@
+import type { FsrsRating } from './fsrsScheduler';
+
+export type VaultSubject = 'math' | 'control' | 'english' | 'other';
+
+export interface VaultTreeNode {
+  name: string;
+  rel: string;
+  kind: 'dir' | 'file';
+  subject?: VaultSubject;
+  sp?: number;
+  children?: VaultTreeNode[];
+}
+
+export interface VaultNoteResponse {
+  ok: boolean;
+  rel?: string;
+  title?: string;
+  frontmatter?: Record<string, unknown>;
+  content?: string;
+  raw?: string;
+  error?: string;
+}
+
+export interface VaultSearchHit {
+  rel: string;
+  title: string;
+  subject: VaultSubject;
+  snippet: string;
+}
+
+export interface VaultQuestionItem {
+  rel: string;
+  id: string;
+  title: string;
+  subject: 'math' | 'control';
+  book: string;
+  chapter: string;
+  qtype: string;
+  tag: string;
+  difficulty: string;
+  source: string;
+  linkedConcept: string;
+  linkedConceptPath: string | null;
+  videoUrl: string | null;
+  videoTitle: string | null;
+  questionImages: string[];
+  answerImages: string[];
+  answerText: string;
+  lastRating: string;
+  lastReview: string;
+  nextReview: string;
+  intervalDays: number;
+  proficiency: number;
+  reps: number;
+  errors: number;
+  ease: number;
+}
+
+export interface VaultQuestionsResponse {
+  ok: boolean;
+  total: number;
+  items: VaultQuestionItem[];
+  books: string[];
+  chapters: string[];
+  qtypes: string[];
+  counts: {
+    total: number;
+    started: number;
+    due: number;
+    wrong: number;
+    mastered: number;
+  };
+  error?: string;
+}
+
+export function vaultAssetUrl(nameOrRel: string): string {
+  return `./api/vault/asset?name=${encodeURIComponent(nameOrRel.split('|')[0].trim())}`;
+}
+
+export async function fetchVaultTree(subject: VaultSubject | 'all'): Promise<VaultTreeNode[]> {
+  const res = await fetch(`./api/vault/tree?subject=${encodeURIComponent(subject)}`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as { ok: boolean; tree?: VaultTreeNode[]; error?: string };
+  if (!data.ok) throw new Error(data.error || '目录树加载失败');
+  return data.tree || [];
+}
+
+export async function fetchVaultNote(params: {
+  path?: string;
+  link?: string;
+}): Promise<VaultNoteResponse> {
+  const qs = new URLSearchParams();
+  if (params.path) qs.set('path', params.path);
+  if (params.link) qs.set('link', params.link);
+  const res = await fetch(`./api/vault/note?${qs.toString()}`);
+  const data = (await res.json()) as VaultNoteResponse;
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  return data;
+}
+
+export async function saveVaultNote(notePath: string, rawContent: string): Promise<void> {
+  const res = await fetch('./api/vault/note', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path: notePath, content: rawContent }),
+  });
+  const data = (await res.json()) as { ok?: boolean; error?: string };
+  if (!res.ok || !data.ok) throw new Error(data.error || '保存失败');
+}
+
+export async function searchVault(
+  q: string,
+  subject: VaultSubject | 'all' = 'all',
+  limit = 40
+): Promise<VaultSearchHit[]> {
+  if (!q.trim()) return [];
+  const res = await fetch(
+    `./api/vault/search?q=${encodeURIComponent(q.trim())}&subject=${encodeURIComponent(subject)}&limit=${limit}`
+  );
+  if (!res.ok) return [];
+  const data = (await res.json()) as { ok?: boolean; hits?: VaultSearchHit[] };
+  return data.hits || [];
+}
+
+export async function fetchVaultQuestions(params: {
+  subject: 'math' | 'control' | 'all';
+  book?: string;
+  chapter?: string;
+  qtype?: string;
+  status?: 'all' | 'todo' | 'done' | 'due' | 'wrong';
+  mode?: 'practice' | 'review';
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<VaultQuestionsResponse> {
+  const qs = new URLSearchParams();
+  qs.set('subject', params.subject);
+  if (params.book) qs.set('book', params.book);
+  if (params.chapter) qs.set('chapter', params.chapter);
+  if (params.qtype) qs.set('qtype', params.qtype);
+  if (params.status) qs.set('status', params.status);
+  if (params.mode) qs.set('mode', params.mode);
+  if (params.q) qs.set('q', params.q);
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  const res = await fetch(`./api/vault/questions?${qs.toString()}`);
+  const data = (await res.json()) as VaultQuestionsResponse;
+  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+export async function rateVaultQuestion(
+  rel: string,
+  rating: FsrsRating
+): Promise<{ ok: boolean; updatedFields?: Record<string, string | number> }> {
+  const res = await fetch('./api/vault/questions/rate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ rel, rating }),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    updatedFields?: Record<string, string | number>;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || '评分写入失败');
+  return { ok: true, updatedFields: data.updatedFields };
+}
+
+export async function rescanVaultIndex(): Promise<{
+  notes: number;
+  mathQuestions: number;
+  controlQuestions: number;
+}> {
+  const res = await fetch('./api/vault/rescan', { method: 'POST' });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    notes?: number;
+    mathQuestions?: number;
+    controlQuestions?: number;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || '刷新索引失败');
+  return {
+    notes: data.notes || 0,
+    mathQuestions: data.mathQuestions || 0,
+    controlQuestions: data.controlQuestions || 0,
+  };
+}

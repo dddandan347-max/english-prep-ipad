@@ -30,7 +30,8 @@ export default defineConfig({
             !d.includes('data-kaoyan1') &&
             !d.includes('data-kaoyan2') &&
             !d.includes('data-vocab') &&
-            !d.includes('data-writing')
+            !d.includes('data-writing') &&
+            !d.includes('vendor-katex')
         ),
     },
     rollupOptions: {
@@ -41,6 +42,7 @@ export default defineConfig({
           if (id.includes('src/data/papers/cet6')) return 'data-cet6';
           if (id.includes('src/data/vocab/coreVocab')) return 'data-vocab';
           if (id.includes('src/data/writingCourseNotes')) return 'data-writing';
+          if (id.includes('node_modules/katex')) return 'vendor-katex';
           if (id.includes('node_modules/sql.js') || id.includes('node_modules/jszip')) {
             return 'vendor-anki';
           }
