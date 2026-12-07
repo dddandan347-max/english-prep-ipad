@@ -67,7 +67,10 @@ const MaskSpan: React.FC<MaskChipProps> = ({
   );
 };
 
-const MermaidFlowCard: React.FC<{ code: string }> = ({ code }) => {
+const MermaidFlowCard: React.FC<{
+  code: string;
+  onNavigateLink?: (target: string) => void;
+}> = ({ code, onNavigateLink }) => {
   const parsed = useMemo(() => parseSimpleMermaidGraph(code), [code]);
   const [showRaw, setShowRaw] = useState(false);
 
@@ -116,9 +119,13 @@ const MermaidFlowCard: React.FC<{ code: string }> = ({ code }) => {
             <div className="space-y-1.5">
               {grp.edges.map((edge, ei) => (
                 <div key={ei} className="flex flex-wrap items-center gap-1.5 text-xs">
-                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateLink?.(edge.from)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs transition-colors hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300"
+                  >
                     {edge.from}
-                  </span>
+                  </button>
                   <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-secondary)]">
                     <span>{edge.dashed ? '┄' : '──'}</span>
                     {edge.label && (
@@ -128,20 +135,26 @@ const MermaidFlowCard: React.FC<{ code: string }> = ({ code }) => {
                     )}
                     <span>→</span>
                   </span>
-                  <span className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs">
+                  <button
+                    type="button"
+                    onClick={() => onNavigateLink?.(edge.to)}
+                    className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] shadow-2xs transition-colors hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300"
+                  >
                     {edge.to}
-                  </span>
+                  </button>
                 </div>
               ))}
               {grp.edges.length === 0 && grp.standaloneNodes.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 text-xs">
                   {grp.standaloneNodes.map((n, ni) => (
-                    <span
+                    <button
                       key={ni}
-                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)]"
+                      type="button"
+                      onClick={() => onNavigateLink?.(n)}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 font-semibold text-[var(--text-primary)] transition-colors hover:border-indigo-500 hover:text-indigo-700 dark:hover:text-indigo-300"
                     >
                       {n}
-                    </span>
+                    </button>
                   ))}
                 </div>
               )}
@@ -325,7 +338,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             </div>
           );
         } else if (cb.lang === 'mermaid') {
-          blocks.push(<MermaidFlowCard key={`mm-${bIdx++}`} code={cb.code} />);
+          blocks.push(<MermaidFlowCard key={`mm-${bIdx++}`} code={cb.code} onNavigateLink={onNavigateLink} />);
         } else {
           blocks.push(
             <pre

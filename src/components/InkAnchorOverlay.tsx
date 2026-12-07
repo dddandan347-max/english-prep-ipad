@@ -2,6 +2,7 @@ import React, { useRef, useState, useCallback, useEffect, memo } from 'react';
 import getStroke from 'perfect-freehand';
 import { db } from '@/db/database';
 import type { InkLayerRole, InkPoint, InkStroke, InkToolType } from '@/types/ink';
+import { snapStrokeToGeometricShape } from '@/services/scratchpadHelpers';
 
 export interface ActiveInkConfig {
   enabled: boolean;
@@ -44,6 +45,7 @@ interface InkAnchorOverlayProps {
   onScribbleErased?: (count: number) => void;
   onInkHistoryPush?: (action: InkHistoryAction) => void;
   onPencilToggleTool?: () => void;
+  shapeSnap?: boolean;
   idleTouchAction?: 'pan-y' | 'pan-x pan-y' | 'auto';
   style?: React.CSSProperties;
   className?: string;
@@ -297,6 +299,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
   onScribbleErased,
   onInkHistoryPush,
   onPencilToggleTool,
+  shapeSnap = false,
   idleTouchAction = 'pan-y',
   style: customStyle,
   className = '',
@@ -723,6 +726,13 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
 
       let isStraightLine = wasHoldStraight;
       let finalPoints = pts;
+      if (shapeSnap && inkConfig.tool === 'pen' && !isStraightLine && pts.length >= 6) {
+        const snapped = snapStrokeToGeometricShape(pts, boxSize.w, boxSize.h);
+        if (snapped) {
+          finalPoints = snapped.points;
+          if (snapped.isStraightLine) isStraightLine = true;
+        }
+      }
       if (!isStraightLine && inkConfig.tool === 'highlighter' && pts.length >= 3) {
         const first = pts[0];
         const last = pts[pts.length - 1];
@@ -775,6 +785,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
     [
       inkConfig,
       boxSize,
+      shapeSnap,
       paperId,
       sectionId,
       anchorId,

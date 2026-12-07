@@ -507,3 +507,148 @@ export async function handleNoteAiChat(
     if (!res.writableEnded) res.end();
   }
 }
+
+export async function handleQuestionAiDiagnoseScratchpad(
+  req: IncomingMessage,
+  res: ServerResponse,
+  params: { rel: string; scratchpadDataUrl: string; userNote?: string }
+): Promise<void> {
+  const ac = new AbortController();
+  req.on('close', () => ac.abort());
+  initSse(res);
+
+  try {
+    if (!params.scratchpadDataUrl || !params.scratchpadDataUrl.startsWith('data:image/')) {
+      throw new Error('缺少演算草稿图片');
+    }
+    const ctx = await buildQuestionContext(params.rel);
+    const cfg = loadVaultAiConfig(ctx.subject);
+    const qUrls =
+      cfg.images !== false
+        ? await loadImageDataUrls(
+            [...ctx.qItem.questionImages.slice(0, 1), ...ctx.qItem.answerImages.slice(0, 1)],
+            Math.max(1, (cfg.maxImages ?? 3) - 1),
+            cfg.maxImageMB ?? 4
+          )
+        : [];
+
+    const promptText = [
+      `【待批改题目】${ctx.qItem.title}（${ctx.qItem.book} · ${ctx.qItem.chapter} · ${ctx.qItem.qtype}）`,
+      ctx.qItem.answerText ? `原书答案摘要：${ctx.qItem.answerText.slice(0, 800)}` : '',
+      params.userNote?.trim() ? `学生自述卡点：${params.userNote.trim()}` : '',
+      '最后一张图是学生刚刚在 iPad 草稿纸上的手写演算过程（前序图片为原题与原书解析）。请按以下结构直接批改：',
+      '### 1. 👀 演算识别与分步核对（逐行看你写了什么、每步对不对）',
+      '### 2. ❌ 首处错因定位（精确指出从哪一行开始偏离、属于哪类错误）',
+      '### 3. 🛠️ 接续修正推导（从你出错的那一步接着往后写完）',
+      '### 4. 💡 下次自检防错一句话',
+      '所有数学表达式严格使用 `$...$` 与 `$$...$$`。',
+    ]
+      .filter(Boolean)
+      .join('\n\n');
+
+    const msgs: ChatMsg[] = [
+      {
+        role: 'system',
+        content: cfg.systemPrompt || (ctx.subject === 'control' ? DEFAULT_CTRL_SYS : DEFAULT_MATH_SYS),
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: promptText },
+          ...qUrls.map((url) => ({ type: 'image_url' as const, image_url: { url } })),
+          { type: 'image_url' as const, image_url: { url: params.scratchpadDataUrl } },
+        ],
+      },
+    ];
+
+    const fullText = await streamOpenAiChat(cfg, msgs, (delta) => writeSseEvent(res, { delta }), ac.signal);
+    writeSseEvent(res, { done: true, markdown: fullText.trim() });
+    res.end();
+  } catch (err) {
+    if (!ac.signal.aborted) {
+      writeSseEvent(res, { error: err instanceof Error ? err.message : 'AI 批改草稿失败' });
+    }
+    if (!res.writableEnded) res.end();
+  }
+}
+
+export async function handleOcrQuestionPhoto(
+  params: { subject: 'math' | 'control'; imageDataUrl: string }
+): Promise<{
+  ok: boolean;
+  stemText: string;
+  answerText: string;
+  chapter: string;
+  qtype: string;
+  linkedConcept: string;
+  error?: string;
+}> {
+  if (!params.imageDataUrl || !params.imageDataUrl.startsWith('data:image/')) {
+    return {
+      ok: false,
+      stemText: '',
+      answerText: '',
+      chapter: '',
+      qtype: '',
+      linkedConcept: '',
+      error: '请提供有效的题目照片',
+    };
+  }
+  const cfg = loadVaultAiConfig(params.subject);
+  const ac = new AbortController();
+  const prompt = [
+    `请识别图片中的${params.subject === 'control' ? '816 自动控制原理' : '考研数学'}题目，全部数学式改为标准 LaTeX（行内 $...$，行间 $$...$$）。`,
+    '请仅返回如下 JSON（不要包含 ```json 代码围栏外多余废话）：',
+    '{"stemText":"题干全文（含选项）","answerText":"若图里有解析则提取，没有则简要给出核心求解步骤","chapter":"所属章节名称","qtype":"选择题/填空题/解答题","linkedConcept":"最贴切的一个考点名"}',
+  ].join('\n');
+
+  const raw = await streamOpenAiChat(
+    cfg,
+    [
+      {
+        role: 'system',
+        content: '你是高精度数学与工科题目录入助手，只输出合法 JSON 对象。',
+      },
+      {
+        role: 'user',
+        content: [
+          { type: 'text', text: prompt },
+          { type: 'image_url', image_url: { url: params.imageDataUrl } },
+        ],
+      },
+    ],
+    () => {},
+    ac.signal
+  );
+
+  try {
+    const jsonMatch = /\{[\s\S]*\}/.exec(raw);
+    if (jsonMatch) {
+      const parsed = JSON.parse(jsonMatch[0]) as Partial<{
+        stemText: string;
+        answerText: string;
+        chapter: string;
+        qtype: string;
+        linkedConcept: string;
+      }>;
+      return {
+        ok: true,
+        stemText: String(parsed.stemText || raw).trim(),
+        answerText: String(parsed.answerText || '').trim(),
+        chapter: String(parsed.chapter || '01-综合').trim(),
+        qtype: String(parsed.qtype || '解答题').trim(),
+        linkedConcept: String(parsed.linkedConcept || '').trim(),
+      };
+    }
+  } catch {
+    // fallback to plain markdown text
+  }
+  return {
+    ok: true,
+    stemText: raw.trim(),
+    answerText: '',
+    chapter: '01-综合',
+    qtype: '解答题',
+    linkedConcept: '',
+  };
+}

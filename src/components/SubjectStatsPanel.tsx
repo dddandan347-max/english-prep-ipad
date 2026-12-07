@@ -932,6 +932,26 @@ const VaultStatsDetailSection: React.FC<{
           </div>
 
           <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs">
+            <h3 className="mb-2.5 text-sm font-extrabold">⚠️ 错因标签归因（YAML 实时汇总）</h3>
+            {(!stats.errorTagCounts || stats.errorTagCounts.length === 0) ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                做题评分时勾选「计算粗心 / 公式记混 / 边界漏判」等标签后会在这里自动归因。
+              </p>
+            ) : (
+              <div className="flex flex-wrap gap-1.5 text-xs">
+                {stats.errorTagCounts.map((et) => (
+                  <span
+                    key={et.tag}
+                    className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-bold text-rose-700 dark:text-rose-300"
+                  >
+                    {et.tag} × {et.count}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs">
             <h3 className="mb-2.5 text-sm font-extrabold">🎯 高频关联 / 薄弱考点（点击看笔记）</h3>
             <div className="max-h-64 space-y-1.5 overflow-y-auto pr-1 text-xs">
               {stats.weakConcepts.map((wc) => (

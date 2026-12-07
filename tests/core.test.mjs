@@ -12,8 +12,11 @@ import {
   computePinchAnchorScroll,
   detectMaxScratchpadPage,
   getScratchpadAnchorId,
+  snapStrokeToGeometricShape,
   stepScratchpadZoom,
 } from '../src/services/scratchpadHelpers.ts';
+import { computeRouthTable } from '../src/services/formulaCheatsheets.ts';
+import { extractNoteFlashcards } from '../src/services/vaultNoteTools.ts';
 import {
   extractMarkdownHeadings,
   parseSimpleMermaidGraph,
@@ -28,9 +31,12 @@ import {
   scheduleFsrsCard,
 } from '../src/services/fsrsScheduler.ts';
 import {
+  buildNotesTree,
   computeVaultSubjectStats,
   extractH2Section,
+  getNoteBacklinks,
   getVaultIndex,
+  queryVaultQuestions,
   resolveVaultAsset,
   upsertMarkdownSection,
 } from '../server/vaultEngine.ts';
@@ -855,4 +861,73 @@ test('computeVaultSubjectStats aggregates math, control, and overall vault metri
   assert.ok(ctrlStats.byBook.length > 0 && ctrlStats.byChapter.length > 0);
   assert.equal(allStats.subjectBreakdown.math.questions, mathStats.summary.totalQuestions);
   assert.equal(allStats.subjectBreakdown.control.questions, ctrlStats.summary.totalQuestions);
+});
+
+test('snapStrokeToGeometricShape, computeRouthTable, and extractNoteFlashcards work reliably', () => {
+  const linePts = Array.from({ length: 12 }, (_, idx) => ({
+    x: 0.1 + idx * 0.04,
+    y: 0.5 + (idx % 2) * 0.004,
+    pressure: 0.5,
+  }));
+  const snappedLine = snapStrokeToGeometricShape(linePts, 1000, 700);
+  assert.ok(snappedLine && snappedLine.isStraightLine);
+  assert.equal(snappedLine.shapeName, '直线');
+
+  const circlePts = Array.from({ length: 24 }, (_, idx) => {
+    const theta = (idx / 23) * Math.PI * 2;
+    return {
+      x: 0.5 + 0.1 * Math.cos(theta),
+      y: 0.5 + 0.1 * Math.sin(theta),
+      pressure: 0.5,
+    };
+  });
+  const snappedCircle = snapStrokeToGeometricShape(circlePts, 1000, 1000);
+  assert.ok(snappedCircle);
+  assert.equal(snappedCircle.shapeName, '圆');
+
+  const routhStable = computeRouthTable([1, 2, 3, 4, 5]);
+  assert.equal(routhStable.stable, false); // s^4+2s^3+3s^2+4s+5 has RHP roots
+  assert.ok(routhStable.rows.length === 5);
+
+  const routhOk = computeRouthTable([1, 3, 3, 1]); // (s+1)^3
+  assert.equal(routhOk.stable, true);
+  assert.equal(routhOk.signChanges, 0);
+
+  const sampleNote = [
+    '> [!question]- 为什么闭区间连续一定一致连续？',
+    '> 因为 Cantor 定理：紧集上连续必一致连续。',
+    '',
+    '- 中值定理应用前务必检查 ==端点函数值与闭区间连续性==。',
+    '- **洛必达法则** 使用前提是 $0/0$ 或 $\\infty/\\infty$ 且导数极限存在。',
+  ].join('\n');
+  const cards = extractNoteFlashcards(sampleNote);
+  assert.equal(cards.length, 3);
+  assert.equal(cards[0].tag, '自测题');
+  assert.equal(cards[1].tag, '高亮记忆');
+});
+
+test('vault backlinks, tree mastery dots, and concept drill filtering work on real vault', async () => {
+  const tree = await buildNotesTree('math');
+  const collectFiles = (nodes, out = []) => {
+    for (const n of nodes) {
+      if (n.kind === 'file') out.push(n);
+      if (n.children) collectFiles(n.children, out);
+    }
+    return out;
+  };
+  const files = collectFiles(tree);
+  const withQuestions = files.filter((f) => (f.questionCount || 0) > 0);
+  assert.ok(withQuestions.length > 20, `expected >20 concept notes with questionCount, got ${withQuestions.length}`);
+
+  const target = withQuestions[0];
+  const bl = await getNoteBacklinks(target.rel);
+  assert.equal(bl.ok, true);
+  assert.ok(bl.linkedQuestions.length > 0);
+
+  const drill = await queryVaultQuestions({
+    subject: 'math',
+    concept: target.name,
+    limit: 3,
+  });
+  assert.ok(drill.items.length > 0);
 });

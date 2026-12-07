@@ -8,6 +8,9 @@ export interface VaultTreeNode {
   kind: 'dir' | 'file';
   subject?: VaultSubject;
   sp?: number;
+  mastery?: 'red' | 'amber' | 'green' | 'none';
+  questionCount?: number;
+  wrongCount?: number;
   children?: VaultTreeNode[];
 }
 
@@ -54,6 +57,7 @@ export interface VaultQuestionItem {
   reps: number;
   errors: number;
   ease: number;
+  errorTags: string[];
   aiExplain: string;
   aiVariants: string;
   userStuck: string;
@@ -137,6 +141,8 @@ export async function fetchVaultQuestions(params: {
   status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
   mode?: 'practice' | 'review';
   q?: string;
+  concept?: string;
+  excludeRel?: string;
   limit?: number;
   offset?: number;
 }): Promise<VaultQuestionsResponse> {
@@ -148,6 +154,8 @@ export async function fetchVaultQuestions(params: {
   if (params.status) qs.set('status', params.status);
   if (params.mode) qs.set('mode', params.mode);
   if (params.q) qs.set('q', params.q);
+  if (params.concept) qs.set('concept', params.concept);
+  if (params.excludeRel) qs.set('excludeRel', params.excludeRel);
   if (params.limit) qs.set('limit', String(params.limit));
   if (params.offset) qs.set('offset', String(params.offset));
   const res = await fetch(`./api/vault/questions?${qs.toString()}`);
@@ -158,12 +166,13 @@ export async function fetchVaultQuestions(params: {
 
 export async function rateVaultQuestion(
   rel: string,
-  rating: FsrsRating
+  rating: FsrsRating,
+  errorTags?: string[]
 ): Promise<{ ok: boolean; updatedFields?: Record<string, string | number> }> {
   const res = await fetch('./api/vault/questions/rate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ rel, rating }),
+    body: JSON.stringify({ rel, rating, errorTags }),
   });
   const data = (await res.json()) as {
     ok?: boolean;
@@ -365,6 +374,7 @@ export interface VaultSubjectStatsResponse {
     due: number;
     avgProficiency: number;
   }>;
+  errorTagCounts?: Array<{ tag: string; count: number }>;
   subjectBreakdown: {
     math: {
       notes: number;
@@ -399,4 +409,116 @@ export async function fetchVaultStats(
   const data = (await res.json()) as VaultSubjectStatsResponse;
   if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
   return data;
+}
+
+export interface NoteBacklinksResponse {
+  ok: boolean;
+  rel: string;
+  title: string;
+  linkedQuestions: Array<{
+    rel: string;
+    id: string;
+    book: string;
+    chapter: string;
+    qtype: string;
+    proficiency: number;
+    reps: number;
+    errors: number;
+    lastRating: string;
+  }>;
+  referencingNotes: Array<{ rel: string; title: string; subject: VaultSubject }>;
+}
+
+export async function fetchNoteBacklinks(notePath: string): Promise<NoteBacklinksResponse> {
+  const res = await fetch(`./api/vault/backlinks?path=${encodeURIComponent(notePath)}`);
+  const data = (await res.json()) as NoteBacklinksResponse;
+  if (!res.ok || !data.ok) throw new Error('反向链接加载失败');
+  return data;
+}
+
+export function streamQuestionAiDiagnose(
+  rel: string,
+  scratchpadDataUrl: string,
+  userNote: string,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  return consumeSsePost(
+    './api/vault/questions/ai-diagnose',
+    { rel, scratchpadDataUrl, userNote },
+    onDelta,
+    signal
+  );
+}
+
+export async function createVaultNoteApi(params: {
+  subject: VaultSubject | 'all';
+  folder?: string;
+  title: string;
+  content: string;
+}): Promise<{ ok: boolean; rel: string; title: string }> {
+  const res = await fetch('./api/vault/note/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as { ok?: boolean; rel?: string; title?: string; error?: string };
+  if (!res.ok || !data.ok || !data.rel) throw new Error(data.error || '新建笔记失败');
+  return { ok: true, rel: data.rel, title: data.title || params.title };
+}
+
+export async function ocrQuestionPhotoApi(params: {
+  subject: 'math' | 'control';
+  imageDataUrl: string;
+}): Promise<{
+  ok: boolean;
+  stemText: string;
+  answerText: string;
+  chapter: string;
+  qtype: string;
+  linkedConcept: string;
+}> {
+  const res = await fetch('./api/vault/ocr-question', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as {
+    ok?: boolean;
+    stemText?: string;
+    answerText?: string;
+    chapter?: string;
+    qtype?: string;
+    linkedConcept?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.ok) throw new Error(data.error || '识别失败');
+  return {
+    ok: true,
+    stemText: data.stemText || '',
+    answerText: data.answerText || '',
+    chapter: data.chapter || '01-综合',
+    qtype: data.qtype || '解答题',
+    linkedConcept: data.linkedConcept || '',
+  };
+}
+
+export async function createVaultQuestionCardApi(params: {
+  subject: 'math' | 'control';
+  book?: string;
+  chapter?: string;
+  qtype?: string;
+  stemText?: string;
+  answerText?: string;
+  linkedConcept?: string;
+  imageDataUrl?: string;
+}): Promise<{ ok: boolean; rel: string; id: string }> {
+  const res = await fetch('./api/vault/questions/create', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = (await res.json()) as { ok?: boolean; rel?: string; id?: string; error?: string };
+  if (!res.ok || !data.ok || !data.rel) throw new Error(data.error || '创建题卡失败');
+  return { ok: true, rel: data.rel, id: data.id || '' };
 }

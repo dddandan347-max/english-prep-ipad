@@ -67,3 +67,271 @@ export function savePencilOnlyPreference(pencilOnly: boolean): void {
     // ignore storage errors
   }
 }
+
+// #2 Scratchpad background templates
+export type ScratchpadTemplate = 'dot' | 'grid' | 'lined' | 'axes' | 'blank';
+
+export const SCRATCHPAD_TEMPLATES: Array<{ key: ScratchpadTemplate; label: string }> = [
+  { key: 'dot', label: '点阵' },
+  { key: 'grid', label: '方格' },
+  { key: 'lined', label: '横线' },
+  { key: 'axes', label: '坐标轴' },
+  { key: 'blank', label: '空白' },
+];
+
+export function loadScratchpadTemplate(): ScratchpadTemplate {
+  try {
+    const val = localStorage.getItem('engprep_scratchpad_tpl') as ScratchpadTemplate | null;
+    if (val && SCRATCHPAD_TEMPLATES.some((t) => t.key === val)) return val;
+  } catch {
+    // ignore
+  }
+  return 'dot';
+}
+
+export function saveScratchpadTemplate(tpl: ScratchpadTemplate): void {
+  try {
+    localStorage.setItem('engprep_scratchpad_tpl', tpl);
+  } catch {
+    // ignore
+  }
+}
+
+// #1 Render InkStrokes onto an offscreen canvas PNG for AI grading
+export function renderStrokesToPngDataUrl(
+  strokes: Array<{
+    points: Array<{ x: number; y: number; pressure?: number }>;
+    color: string;
+    size: number;
+    tool: string;
+    isStraightLine?: boolean;
+  }>,
+  width = PAPER_BASE_W,
+  height = PAPER_BASE_H
+): string {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, width, height);
+
+  for (const s of strokes) {
+    if (!s.points || s.points.length === 0) continue;
+    ctx.save();
+    ctx.strokeStyle = s.color || '#1d4ed8';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = s.tool === 'highlighter' ? 0.35 : 0.95;
+    ctx.lineWidth = s.tool === 'highlighter' ? Math.max(8, s.size * 3) : Math.max(1.8, s.size);
+
+    ctx.beginPath();
+    if (s.isStraightLine && s.points.length >= 2) {
+      const a = s.points[0];
+      const b = s.points[s.points.length - 1];
+      ctx.moveTo(a.x * width, a.y * height);
+      ctx.lineTo(b.x * width, b.y * height);
+    } else if (s.points.length === 1) {
+      const p = s.points[0];
+      ctx.arc(p.x * width, p.y * height, Math.max(1.2, s.size / 2), 0, Math.PI * 2);
+      ctx.fillStyle = s.color || '#1d4ed8';
+      ctx.fill();
+    } else {
+      ctx.moveTo(s.points[0].x * width, s.points[0].y * height);
+      for (let i = 1; i < s.points.length; i++) {
+        ctx.lineTo(s.points[i].x * width, s.points[i].y * height);
+      }
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+  return canvas.toDataURL('image/png');
+}
+
+// #3 Geometric shape recognition for coordinate axes, lines, and circles
+export function snapStrokeToGeometricShape(
+  points: Array<{ x: number; y: number; pressure: number }>,
+  width: number,
+  height: number
+): { points: Array<{ x: number; y: number; pressure: number }>; isStraightLine?: boolean; shapeName: string } | null {
+  if (points.length < 6 || width <= 0 || height <= 0) return null;
+
+  const px = points.map((p) => ({ x: p.x * width, y: p.y * height }));
+  const first = px[0];
+  const last = px[px.length - 1];
+
+  let pathLen = 0;
+  let minX = first.x;
+  let maxX = first.x;
+  let minY = first.y;
+  let maxY = first.y;
+  for (let i = 1; i < px.length; i++) {
+    pathLen += Math.hypot(px[i].x - px[i - 1].x, px[i].y - px[i - 1].y);
+    if (px[i].x < minX) minX = px[i].x;
+    if (px[i].x > maxX) maxX = px[i].x;
+    if (px[i].y < minY) minY = px[i].y;
+    if (px[i].y > maxY) maxY = px[i].y;
+  }
+
+  const bboxW = maxX - minX;
+  const bboxH = maxY - minY;
+  const diag = Math.hypot(bboxW, bboxH);
+  if (diag < 28 || pathLen < 32) return null;
+
+  const endGap = Math.hypot(last.x - first.x, last.y - first.y);
+
+  // 1) Closed circle / oval -> crisp circle
+  if (endGap < Math.max(28, diag * 0.28) && bboxW > 24 && bboxH > 24) {
+    const cx = (minX + maxX) / 2;
+    const cy = (minY + maxY) / 2;
+    const r = (bboxW + bboxH) / 4;
+    const avgDist =
+      px.reduce((sum, p) => sum + Math.abs(Math.hypot(p.x - cx, p.y - cy) - r), 0) / px.length;
+    if (avgDist < r * 0.28) {
+      const circlePts: Array<{ x: number; y: number; pressure: number }> = [];
+      const steps = 48;
+      for (let i = 0; i <= steps; i++) {
+        const theta = (i / steps) * Math.PI * 2;
+        circlePts.push({
+          x: Math.max(0, Math.min(1, (cx + r * Math.cos(theta)) / width)),
+          y: Math.max(0, Math.min(1, (cy + r * Math.sin(theta)) / height)),
+          pressure: 0.5,
+        });
+      }
+      return { points: circlePts, shapeName: '圆' };
+    }
+  }
+
+  // 2) Straight line (Horizontal / Vertical / Diagonal)
+  if (endGap > 24 && pathLen / endGap < 1.15) {
+    const dx = Math.abs(last.x - first.x);
+    const dy = Math.abs(last.y - first.y);
+    const snappedEnd =
+      dy < 16
+        ? { x: points[points.length - 1].x, y: points[0].y, pressure: 0.5 }
+        : dx < 16
+        ? { x: points[0].x, y: points[points.length - 1].y, pressure: 0.5 }
+        : { x: points[points.length - 1].x, y: points[points.length - 1].y, pressure: 0.5 };
+    return {
+      points: [{ ...points[0], pressure: 0.5 }, snappedEnd],
+      isStraightLine: true,
+      shapeName: '直线',
+    };
+  }
+
+  // 3) Orthogonal L-shape coordinate axes (one sharp corner ~90 deg with straight legs)
+  if (bboxW > 36 && bboxH > 36 && px.length >= 10) {
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 2; i < px.length - 2; i++) {
+      const a = Math.hypot(px[i].x - first.x, px[i].y - first.y);
+      const b = Math.hypot(last.x - px[i].x, last.y - px[i].y);
+      if (a > 24 && b > 24) {
+        const score = a + b;
+        if (score > bestScore) {
+          bestScore = score;
+          bestIdx = i;
+        }
+      }
+    }
+    if (bestIdx > 0) {
+      const corner = px[bestIdx];
+      const leg1 = Math.hypot(corner.x - first.x, corner.y - first.y);
+      const leg2 = Math.hypot(last.x - corner.x, last.y - corner.y);
+      if (pathLen / (leg1 + leg2) < 1.2) {
+        const v1 = { x: corner.x - first.x, y: corner.y - first.y };
+        const v2 = { x: last.x - corner.x, y: last.y - corner.y };
+        const cos = Math.abs((v1.x * v2.x + v1.y * v2.y) / (leg1 * leg2));
+        if (cos < 0.25) {
+          const p0 = { x: first.x / width, y: first.y / height, pressure: 0.5 };
+          const pc = { x: corner.x / width, y: corner.y / height, pressure: 0.5 };
+          const p1 = { x: last.x / width, y: last.y / height, pressure: 0.5 };
+          // Align legs to H/V axes if nearly orthogonal
+          if (Math.abs(v1.x) < Math.abs(v1.y) * 0.25) pc.x = p0.x;
+          else if (Math.abs(v1.y) < Math.abs(v1.x) * 0.25) pc.y = p0.y;
+          if (Math.abs(v2.x) < Math.abs(v2.y) * 0.25) p1.x = pc.x;
+          else if (Math.abs(v2.y) < Math.abs(v2.x) * 0.25) p1.y = pc.y;
+          return { points: [p0, pc, p1], shapeName: '直角坐标轴' };
+        }
+      }
+    }
+  }
+
+  return null;
+}
+
+// #5 Daily new + review practice quota helpers
+export interface DailyQuotaConfig {
+  newTarget: number;
+  reviewTarget: number;
+}
+
+export interface DailyQuotaProgress {
+  date: string;
+  newDone: number;
+  reviewDone: number;
+}
+
+export function loadDailyQuota(subject: 'math' | 'control' | 'all'): DailyQuotaConfig {
+  try {
+    const raw = localStorage.getItem(`engprep_quota_cfg_${subject}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DailyQuotaConfig>;
+      return {
+        newTarget: Math.max(1, Number(parsed.newTarget) || 15),
+        reviewTarget: Math.max(1, Number(parsed.reviewTarget) || 35),
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return { newTarget: subject === 'control' ? 12 : 15, reviewTarget: 35 };
+}
+
+export function saveDailyQuota(subject: 'math' | 'control' | 'all', cfg: DailyQuotaConfig): void {
+  try {
+    localStorage.setItem(`engprep_quota_cfg_${subject}`, JSON.stringify(cfg));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadTodayQuotaProgress(subject: 'math' | 'control' | 'all'): DailyQuotaProgress {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const raw = localStorage.getItem(`engprep_quota_prog_${subject}`);
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<DailyQuotaProgress>;
+      if (parsed.date === today) {
+        return {
+          date: today,
+          newDone: Number(parsed.newDone) || 0,
+          reviewDone: Number(parsed.reviewDone) || 0,
+        };
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { date: today, newDone: 0, reviewDone: 0 };
+}
+
+export function recordDailyPracticeTick(
+  subject: 'math' | 'control' | 'all',
+  kind: 'new' | 'review'
+): DailyQuotaProgress {
+  const cur = loadTodayQuotaProgress(subject);
+  const next: DailyQuotaProgress = {
+    date: cur.date,
+    newDone: cur.newDone + (kind === 'new' ? 1 : 0),
+    reviewDone: cur.reviewDone + (kind === 'review' ? 1 : 0),
+  };
+  try {
+    localStorage.setItem(`engprep_quota_prog_${subject}`, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}

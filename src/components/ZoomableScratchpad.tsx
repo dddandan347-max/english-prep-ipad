@@ -1,15 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bot,
   ChevronLeft,
   ChevronRight,
+  Columns2,
   Eye,
   EyeOff,
   FilePlus2,
+  Grid,
   Hand,
   Maximize2,
   Minimize2,
   MoveVertical,
   PenTool,
+  Play,
+  Shapes,
   Trash2,
   ZoomIn,
   ZoomOut,
@@ -21,13 +26,18 @@ import {
   computePinchAnchorScroll,
   detectMaxScratchpadPage,
   getScratchpadAnchorId,
+  loadScratchpadTemplate,
   PAPER_BASE_H,
   PAPER_BASE_W,
+  renderStrokesToPngDataUrl,
   savePencilOnlyPreference,
+  saveScratchpadTemplate,
   SCRATCHPAD_MAX_ZOOM,
   SCRATCHPAD_MIN_ZOOM,
+  SCRATCHPAD_TEMPLATES,
   SCRATCHPAD_ZOOM_STEP,
   stepScratchpadZoom,
+  type ScratchpadTemplate,
 } from '@/services/scratchpadHelpers';
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 
@@ -46,7 +56,31 @@ interface ZoomableScratchpadProps {
   onTogglePrevInk: () => void;
   onInkHistoryPush: (action: InkHistoryAction) => void;
   onClearPageStrokes: (anchorId: string, strokes: InkStroke[]) => Promise<void>;
+  onDiagnoseScratchpad?: (pngDataUrl: string) => void;
+  diagnosing?: boolean;
 }
+
+const TEMPLATE_STYLE: Record<ScratchpadTemplate, React.CSSProperties> = {
+  dot: {
+    backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.55) 1px, transparent 1px)',
+    backgroundSize: '20px 20px',
+  },
+  grid: {
+    backgroundImage:
+      'linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
+    backgroundSize: '24px 24px',
+  },
+  lined: {
+    backgroundImage: 'linear-gradient(to bottom, rgba(148, 163, 184, 0.28) 1px, transparent 1px)',
+    backgroundSize: '100% 30px',
+  },
+  axes: {
+    backgroundImage:
+      'linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px)',
+    backgroundSize: '22px 22px',
+  },
+  blank: {},
+};
 
 export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   paperId,
@@ -63,6 +97,8 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   onTogglePrevInk,
   onInkHistoryPush,
   onClearPageStrokes,
+  onDiagnoseScratchpad,
+  diagnosing = false,
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -71,6 +107,10 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   const [showFsQuestion, setShowFsQuestion] = useState(false);
   const [page, setPage] = useState(1);
   const [extraPages, setExtraPages] = useState(1);
+  const [template, setTemplate] = useState<ScratchpadTemplate>(() => loadScratchpadTemplate());
+  const [shapeSnap, setShapeSnap] = useState(false);
+  const [splitCompare, setSplitCompare] = useState(false);
+  const [replayCount, setReplayCount] = useState<number | null>(null);
 
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
@@ -79,6 +119,7 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   useEffect(() => {
     setPage(1);
     setExtraPages(1);
+    setReplayCount(null);
   }, [sectionId]);
 
   const maxSavedPage = useMemo(
@@ -94,19 +135,41 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     [allRoundStrokes, currentAnchorId]
   );
 
+  const prevPageStrokes = useMemo(
+    () =>
+      prevRoundStrokes
+        .filter((s) => s.anchorId === currentAnchorId)
+        .sort((a, b) => a.createdAt - b.createdAt),
+    [prevRoundStrokes, currentAnchorId]
+  );
+
+  const visiblePrevForReplay = useMemo(() => {
+    if (replayCount === null) return prevPageStrokes;
+    return prevPageStrokes.slice(0, replayCount);
+  }, [prevPageStrokes, replayCount]);
+
+  // Replay timer when replayCount !== null
+  useEffect(() => {
+    if (replayCount === null) return;
+    if (replayCount >= prevPageStrokes.length) return;
+    const id = window.setTimeout(() => {
+      setReplayCount((c) => (c === null ? null : Math.min(prevPageStrokes.length, c + 1)));
+    }, 320);
+    return () => window.clearTimeout(id);
+  }, [replayCount, prevPageStrokes.length]);
+
   const combinedStrokes = useMemo(() => {
-    if (!showPrevInk || mode !== 'review' || !prevRoundStrokes.length) {
+    if ((!showPrevInk && replayCount === null) || mode !== 'review' || !prevPageStrokes.length) {
       return pageStrokes;
     }
-    const ghosted = prevRoundStrokes
-      .filter((s) => s.anchorId === currentAnchorId)
-      .map((s) => ({
-        ...s,
-        color: '#9ca3af',
-        layer: 'review' as const,
-      }));
+    const source = replayCount !== null ? visiblePrevForReplay : prevPageStrokes;
+    const ghosted = source.map((s) => ({
+      ...s,
+      color: '#9ca3af',
+      layer: 'review' as const,
+    }));
     return [...ghosted, ...pageStrokes];
-  }, [pageStrokes, prevRoundStrokes, showPrevInk, mode, currentAnchorId]);
+  }, [pageStrokes, prevPageStrokes, visiblePrevForReplay, showPrevInk, replayCount, mode]);
 
   const applyZoomAnchored = useCallback((targetZoom: number, focalClientX?: number, focalClientY?: number) => {
     const clamped = clampScratchpadZoom(targetZoom);
@@ -142,7 +205,6 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     applyZoomAnchored(available / PAPER_BASE_W);
   }, [applyZoomAnchored]);
 
-  // Two-finger pinch-to-zoom + Ctrl/Cmd wheel zoom inside viewport
   useEffect(() => {
     const vp = viewportRef.current;
     if (!vp) return;
@@ -225,6 +287,15 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     }
   };
 
+  const cycleTemplate = () => {
+    const idx = SCRATCHPAD_TEMPLATES.findIndex((t) => t.key === template);
+    const next = SCRATCHPAD_TEMPLATES[(idx + 1) % SCRATCHPAD_TEMPLATES.length].key;
+    setTemplate(next);
+    saveScratchpadTemplate(next);
+  };
+
+  const activeTemplateLabel = SCRATCHPAD_TEMPLATES.find((t) => t.key === template)?.label || '点阵';
+
   const outerClass = fullscreen
     ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-panel)] p-3 sm:p-4'
     : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 shadow-2xs';
@@ -248,7 +319,6 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
             </span>
           </span>
 
-          {/* Pencil-only lock */}
           <button
             type="button"
             onClick={togglePencilOnly}
@@ -265,6 +335,32 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
           >
             {pencilOnly ? <PenTool className="h-3 w-3" /> : <Hand className="h-3 w-3" />}
             <span>{pencilOnly ? '仅笔书写' : '笔+手/鼠标'}</span>
+          </button>
+
+          {/* #2 Template Switcher */}
+          <button
+            type="button"
+            onClick={cycleTemplate}
+            title="切换草稿底纹（点阵 / 方格 / 横线 / 坐标轴 / 空白）"
+            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold hover:border-indigo-500"
+          >
+            <Grid className="h-3 w-3" />
+            <span>底纹:{activeTemplateLabel}</span>
+          </button>
+
+          {/* #3 Geometric shape snapping */}
+          <button
+            type="button"
+            onClick={() => setShapeSnap((v) => !v)}
+            title="绘制直线、圆、直角坐标轴后自动规整吸附"
+            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+              shapeSnap
+                ? 'bg-emerald-600 text-white'
+                : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+            }`}
+          >
+            <Shapes className="h-3 w-3" />
+            <span>{shapeSnap ? '规整:开' : '图形规整'}</span>
           </button>
 
           {/* Zoom Controls */}
@@ -341,6 +437,22 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
+          {onDiagnoseScratchpad && (
+            <button
+              type="button"
+              disabled={diagnosing || pageStrokes.length === 0}
+              onClick={() => {
+                const png = renderStrokesToPngDataUrl(pageStrokes);
+                if (png) onDiagnoseScratchpad(png);
+              }}
+              title="把当前手写演算步骤发给多模态 AI 逐行批改纠错"
+              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs disabled:opacity-40"
+            >
+              <Bot className="h-3 w-3" />
+              <span>{diagnosing ? '批改中…' : 'AI 批改草稿'}</span>
+            </button>
+          )}
+
           {fullscreen && questionImages.length > 0 && (
             <button
               type="button"
@@ -377,18 +489,50 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
           </button>
 
           {mode === 'review' && (
-            <button
-              type="button"
-              onClick={onTogglePrevInk}
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                showPrevInk
-                  ? 'bg-amber-600 text-white'
-                  : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
-              }`}
-            >
-              {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-              <span>{showPrevInk ? '对比中' : '对比笔迹'}</span>
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onTogglePrevInk}
+                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                  showPrevInk
+                    ? 'bg-amber-600 text-white'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                }`}
+              >
+                {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                <span>{showPrevInk ? '对比中' : '叠层对比'}</span>
+              </button>
+              {prevPageStrokes.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setSplitCompare((v) => !v)}
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                      splitCompare
+                        ? 'bg-blue-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                    }`}
+                  >
+                    <Columns2 className="h-3 w-3" />
+                    <span>分屏对比</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setReplayCount((c) => (c === null ? 0 : null))
+                    }
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                      replayCount !== null
+                        ? 'bg-violet-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                    }`}
+                  >
+                    <Play className="h-3 w-3" />
+                    <span>{replayCount !== null ? `回放 ${replayCount}/${prevPageStrokes.length}` : '回放笔顺'}</span>
+                  </button>
+                </>
+              )}
+            </>
           )}
 
           <button
@@ -418,54 +562,111 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
         </div>
       )}
 
-      {/* Scrollable + Pinch-Zoomable Drafting Viewport */}
-      <div
-        ref={viewportRef}
-        style={{ touchAction: 'pan-x pan-y' }}
-        className={`${viewportHeightClass} overflow-auto rounded-xl border border-dashed border-stone-400/50 bg-stone-100/70 dark:bg-stone-950/70`}
-      >
+      {/* Optional Split-Compare Pane showing previous round side-by-side */}
+      <div className={splitCompare && mode === 'review' ? 'grid grid-cols-1 gap-2 lg:grid-cols-2' : ''}>
+        {splitCompare && mode === 'review' && (
+          <div className={`${viewportHeightClass} overflow-auto rounded-xl border border-amber-500/40 bg-amber-500/[0.04]`}>
+            <div className="border-b border-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+              上一轮草稿（第 {Math.max(1, round - 1)} 轮 · 只读对照）
+            </div>
+            <div
+              style={{
+                width: `${Math.round(PAPER_BASE_W * zoom)}px`,
+                height: `${Math.round(PAPER_BASE_H * zoom)}px`,
+              }}
+              className="relative"
+            >
+              <div
+                style={{
+                  width: `${PAPER_BASE_W}px`,
+                  height: `${PAPER_BASE_H}px`,
+                  transform: `scale(${zoom})`,
+                  transformOrigin: '0 0',
+                }}
+              >
+                <InkAnchorOverlay
+                  paperId={paperId}
+                  sectionId={sectionId}
+                  anchorId={currentAnchorId}
+                  round={Math.max(1, round - 1)}
+                  currentLayer="review"
+                  inkConfig={{ ...inkConfig, enabled: false, showReviewLayer: true, showExamLayer: true }}
+                  strokes={prevPageStrokes}
+                  style={{ width: `${PAPER_BASE_W}px`, height: `${PAPER_BASE_H}px`, ...TEMPLATE_STYLE[template] }}
+                  className="h-full w-full bg-white dark:bg-stone-900"
+                >
+                  <div className="pointer-events-none p-2 text-[10px] text-stone-400">上一轮笔迹</div>
+                </InkAnchorOverlay>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Primary Scrollable + Pinch-Zoomable Drafting Viewport */}
         <div
-          style={{
-            width: `${Math.round(PAPER_BASE_W * zoom)}px`,
-            height: `${Math.round(PAPER_BASE_H * zoom)}px`,
-          }}
-          className="relative shrink-0"
+          ref={viewportRef}
+          style={{ touchAction: 'pan-x pan-y' }}
+          className={`${viewportHeightClass} overflow-auto rounded-xl border border-dashed border-stone-400/50 bg-stone-100/70 dark:bg-stone-950/70`}
         >
           <div
             style={{
-              width: `${PAPER_BASE_W}px`,
-              height: `${PAPER_BASE_H}px`,
-              transform: `scale(${zoom})`,
-              transformOrigin: '0 0',
+              width: `${Math.round(PAPER_BASE_W * zoom)}px`,
+              height: `${Math.round(PAPER_BASE_H * zoom)}px`,
             }}
+            className="relative shrink-0"
           >
-            <InkAnchorOverlay
-              paperId={paperId}
-              sectionId={sectionId}
-              anchorId={currentAnchorId}
-              round={round}
-              currentLayer="exam"
-              inkConfig={inkConfig}
-              strokes={combinedStrokes}
-              idleTouchAction="pan-x pan-y"
-              onInkHistoryPush={onInkHistoryPush}
-              onPencilToggleTool={() =>
-                onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-              }
-              style={{ width: `${PAPER_BASE_W}px`, height: `${PAPER_BASE_H}px` }}
-              className="h-full w-full bg-white bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:20px_20px] dark:bg-stone-900 dark:bg-[radial-gradient(#334155_1px,transparent_1px)]"
+            <div
+              style={{
+                width: `${PAPER_BASE_W}px`,
+                height: `${PAPER_BASE_H}px`,
+                transform: `scale(${zoom})`,
+                transformOrigin: '0 0',
+              }}
             >
-              <div className="pointer-events-none flex items-center justify-between px-4 py-2.5 text-[11px] text-stone-400 select-none">
-                <span>
-                  {pencilOnly
-                    ? '仅 Apple Pencil 可书写 · 单指拖拽平移画布 · 双指捏合缩放 · 右侧「+ 加纸」可无限续页'
-                    : '当前允许手指/鼠标书写（右上角可切回「仅笔书写」防误触）'}
-                </span>
-                <span className="font-mono">
-                  第 {activePage}/{totalPages} 页 · {Math.round(zoom * 100)}%
-                </span>
-              </div>
-            </InkAnchorOverlay>
+              <InkAnchorOverlay
+                paperId={paperId}
+                sectionId={sectionId}
+                anchorId={currentAnchorId}
+                round={round}
+                currentLayer="exam"
+                inkConfig={inkConfig}
+                strokes={combinedStrokes}
+                shapeSnap={shapeSnap}
+                idleTouchAction="pan-x pan-y"
+                onInkHistoryPush={onInkHistoryPush}
+                onPencilToggleTool={() =>
+                  onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                }
+                style={{
+                  width: `${PAPER_BASE_W}px`,
+                  height: `${PAPER_BASE_H}px`,
+                  ...TEMPLATE_STYLE[template],
+                }}
+                className="relative h-full w-full bg-white dark:bg-stone-900"
+              >
+                {template === 'axes' && (
+                  <svg
+                    viewBox={`0 0 ${PAPER_BASE_W} ${PAPER_BASE_H}`}
+                    className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+                  >
+                    <line x1={PAPER_BASE_W / 2} y1={24} x2={PAPER_BASE_W / 2} y2={PAPER_BASE_H - 24} stroke="#64748b" strokeWidth="1.5" />
+                    <line x1={32} y1={PAPER_BASE_H / 2} x2={PAPER_BASE_W - 32} y2={PAPER_BASE_H / 2} stroke="#64748b" strokeWidth="1.5" />
+                    <polygon points={`${PAPER_BASE_W / 2},16 ${PAPER_BASE_W / 2 - 5},28 ${PAPER_BASE_W / 2 + 5},28`} fill="#64748b" />
+                    <polygon points={`${PAPER_BASE_W - 22},${PAPER_BASE_H / 2} ${PAPER_BASE_W - 34},${PAPER_BASE_H / 2 - 5} ${PAPER_BASE_W - 34},${PAPER_BASE_H / 2 + 5}`} fill="#64748b" />
+                  </svg>
+                )}
+                <div className="pointer-events-none flex items-center justify-between px-4 py-2.5 text-[11px] text-stone-400 select-none">
+                  <span>
+                    {pencilOnly
+                      ? '仅 Apple Pencil 可书写 · 单指拖拽平移画布 · 双指捏合缩放 · 右侧「+ 加纸」可无限续页'
+                      : '当前允许手指/鼠标书写（工具栏可切回「仅笔书写」防误触）'}
+                  </span>
+                  <span className="font-mono">
+                    第 {activePage}/{totalPages} 页 · {Math.round(zoom * 100)}%
+                  </span>
+                </div>
+              </InkAnchorOverlay>
+            </div>
           </div>
         </div>
       </div>

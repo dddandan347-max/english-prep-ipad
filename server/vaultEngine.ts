@@ -26,6 +26,9 @@ export interface VaultTreeNode {
   kind: 'dir' | 'file';
   subject?: VaultSubject;
   sp?: number;
+  mastery?: 'red' | 'amber' | 'green' | 'none';
+  questionCount?: number;
+  wrongCount?: number;
   children?: VaultTreeNode[];
 }
 
@@ -55,6 +58,7 @@ export interface VaultQuestionItem {
   reps: number;
   errors: number;
   ease: number;
+  errorTags: string[];
   aiExplain: string;
   aiVariants: string;
   userStuck: string;
@@ -373,6 +377,14 @@ function parseQuestionCard(
     reps: Number(fm.复习次数) || 0,
     errors: Number(fm.错误次数) || 0,
     ease: Number(fm.ease) || 2.5,
+    errorTags: Array.isArray(fm.错因标签)
+      ? fm.错因标签.map(String).filter(Boolean)
+      : typeof fm.错因标签 === 'string' && fm.错因标签.trim()
+      ? fm.错因标签
+          .split(/[,，\s]+/)
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [],
     aiExplain,
     aiVariants,
     userStuck,
@@ -510,6 +522,51 @@ export async function buildNotesTree(subject: VaultSubject | 'all'): Promise<Vau
   const idx = await getVaultIndex();
   const rootMap = new Map<string, VaultTreeNode>();
 
+  // Pre-aggregate per-concept question stats for tree mastery heat dots (#19)
+  const conceptStatsByPath = new Map<
+    string,
+    { total: number; started: number; wrong: number; profSum: number }
+  >();
+  const conceptStatsByName = new Map<
+    string,
+    { total: number; started: number; wrong: number; profSum: number }
+  >();
+  for (const q of idx.questionsList) {
+    const isStarted = q.reps >= 1;
+    const isWrong = q.errors > 0 || q.lastRating === '忘了';
+    if (q.linkedConceptPath) {
+      const cur = conceptStatsByPath.get(q.linkedConceptPath) || {
+        total: 0,
+        started: 0,
+        wrong: 0,
+        profSum: 0,
+      };
+      cur.total++;
+      if (isStarted) {
+        cur.started++;
+        cur.profSum += q.proficiency;
+      }
+      if (isWrong) cur.wrong++;
+      conceptStatsByPath.set(q.linkedConceptPath, cur);
+    }
+    if (q.linkedConcept) {
+      const key = q.linkedConcept.toLowerCase();
+      const cur = conceptStatsByName.get(key) || {
+        total: 0,
+        started: 0,
+        wrong: 0,
+        profSum: 0,
+      };
+      cur.total++;
+      if (isStarted) {
+        cur.started++;
+        cur.profSum += q.proficiency;
+      }
+      if (isWrong) cur.wrong++;
+      conceptStatsByName.set(key, cur);
+    }
+  }
+
   const rootChildren: VaultTreeNode[] = [];
 
   const getOrCreateDir = (dirPath: string, name: string, parentChildren: VaultTreeNode[]): VaultTreeNode => {
@@ -536,12 +593,30 @@ export async function buildNotesTree(subject: VaultSubject | 'all'): Promise<Vau
       const dirNode = getOrCreateDir(accum, seg, currentList);
       currentList = dirNode.children!;
     }
+
+    const st =
+      conceptStatsByPath.get(meta.rel) || conceptStatsByName.get(meta.title.toLowerCase());
+    let mastery: VaultTreeNode['mastery'] = 'none';
+    if (st && st.total > 0) {
+      const avgProf = st.started > 0 ? st.profSum / st.started : 0;
+      if (st.wrong > 0 || (st.started > 0 && avgProf < 60)) {
+        mastery = 'red';
+      } else if (st.started > 0 && avgProf >= 75) {
+        mastery = 'green';
+      } else if (st.started > 0) {
+        mastery = 'amber';
+      }
+    }
+
     currentList.push({
       name: meta.title,
       rel: meta.rel,
       kind: 'file',
       subject: meta.subject,
       sp: meta.sp,
+      mastery,
+      questionCount: st?.total,
+      wrongCount: st?.wrong,
     });
   }
 
@@ -745,6 +820,8 @@ export async function queryVaultQuestions(params: {
   status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
   mode?: 'practice' | 'review';
   q?: string;
+  concept?: string;
+  excludeRel?: string;
   limit?: number;
   offset?: number;
 }): Promise<{
@@ -785,7 +862,20 @@ export async function queryVaultQuestions(params: {
   }
 
   const qLower = (params.q || '').trim().toLowerCase();
+  const conceptLower = (params.concept || '').trim().replace(/^考点-/, '').toLowerCase();
+  const excludeRel = (params.excludeRel || '').trim();
   let filtered = baseList.filter((item) => {
+    if (excludeRel && item.rel === excludeRel) return false;
+    if (conceptLower) {
+      const lc = item.linkedConcept.replace(/^考点-/, '').toLowerCase();
+      const lcp = (item.linkedConceptPath || '').toLowerCase();
+      if (
+        !(lc && (lc.includes(conceptLower) || conceptLower.includes(lc))) &&
+        !(lcp && lcp.includes(conceptLower))
+      ) {
+        return false;
+      }
+    }
     if (params.mode === 'review') {
       if (item.reps < 1) return false;
       if (params.status === 'due' && (!item.nextReview || item.nextReview > todayIso)) return false;
@@ -846,7 +936,8 @@ function loadFsrsCfgFromVault(): FsrsConfig {
 
 export async function rateVaultQuestion(
   relPosix: string,
-  rating: string
+  rating: string,
+  errorTags?: string[]
 ): Promise<{ ok: boolean; rel?: string; updatedFields?: Record<string, string | number>; error?: string }> {
   if (!FSRS_RATINGS.includes(rating as FsrsRating)) {
     return { ok: false, error: `无效评分：${rating}` };
@@ -870,6 +961,10 @@ export async function rateVaultQuestion(
     错误次数: updated.错误次数,
     ease: updated.ease,
   };
+  if (Array.isArray(errorTags)) {
+    const cleanTags = errorTags.map((t) => String(t).trim()).filter(Boolean);
+    patch.错因标签 = cleanTags.length > 0 ? `[${cleanTags.join(', ')}]` : '';
+  }
   const nextRaw = patchFrontmatterFields(raw, patch);
   await atomicWriteVaultFile(relPosix, nextRaw);
   return { ok: true, rel: relPosix, updatedFields: patch };
@@ -958,6 +1053,7 @@ export interface VaultSubjectStatsResponse {
     due: number;
     avgProficiency: number;
   }>;
+  errorTagCounts: Array<{ tag: string; count: number }>;
   subjectBreakdown: {
     math: {
       notes: number;
@@ -1068,8 +1164,12 @@ export async function computeVaultSubjectStats(
     string,
     { conceptPath: string | null; total: number; started: number; wrong: number; due: number; profSum: number }
   >();
+  const errorTagAgg = new Map<string, number>();
 
   for (const item of list) {
+    for (const tag of item.errorTags || []) {
+      errorTagAgg.set(tag, (errorTagAgg.get(tag) || 0) + 1);
+    }
     const isStarted = item.reps >= 1;
     const isMastered = isStarted && item.proficiency >= 100;
     const isDue = isStarted && Boolean(item.nextReview) && item.nextReview <= todayIso;
@@ -1266,6 +1366,9 @@ export async function computeVaultSubjectStats(
     byChapter,
     byQtype,
     weakConcepts,
+    errorTagCounts: Array.from(errorTagAgg.entries())
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count),
     subjectBreakdown: {
       math: buildSubStats('math'),
       control: buildSubStats('control'),
@@ -1273,4 +1376,203 @@ export async function computeVaultSubjectStats(
       other: { notes: notesBySubject.other },
     },
   };
+}
+
+export async function getNoteBacklinks(noteRel: string): Promise<{
+  ok: boolean;
+  rel: string;
+  title: string;
+  linkedQuestions: Array<{
+    rel: string;
+    id: string;
+    book: string;
+    chapter: string;
+    qtype: string;
+    proficiency: number;
+    reps: number;
+    errors: number;
+    lastRating: string;
+  }>;
+  referencingNotes: Array<{ rel: string; title: string; subject: VaultSubject }>;
+}> {
+  const idx = await getVaultIndex();
+  const cleanRel = noteRel.replace(/\\/g, '/').replace(/^\/+/, '');
+  const title = path.posix.basename(cleanRel, '.md');
+  const titleLower = title.toLowerCase();
+
+  const linkedQuestions = idx.questionsList
+    .filter(
+      (q) =>
+        q.linkedConceptPath === cleanRel ||
+        (q.linkedConcept && q.linkedConcept.toLowerCase() === titleLower)
+    )
+    .map((q) => ({
+      rel: q.rel,
+      id: q.id,
+      book: q.book,
+      chapter: q.chapter,
+      qtype: q.qtype,
+      proficiency: q.proficiency,
+      reps: q.reps,
+      errors: q.errors,
+      lastRating: q.lastRating,
+    }));
+
+  const referencingNotes: Array<{ rel: string; title: string; subject: VaultSubject }> = [];
+  const tokenA = `[[${title}]]`.toLowerCase();
+  const tokenB = `[[${title}|`.toLowerCase();
+  const tokenC = `[[${title}#`.toLowerCase();
+
+  for (const meta of idx.notesByRel.values()) {
+    if (meta.rel === cleanRel) continue;
+    const abs = resolveSafeVaultAbs(meta.rel);
+    if (!abs) continue;
+    try {
+      const txt = await fsp.readFile(abs, 'utf8');
+      const lower = txt.toLowerCase();
+      if (lower.includes(tokenA) || lower.includes(tokenB) || lower.includes(tokenC)) {
+        referencingNotes.push({ rel: meta.rel, title: meta.title, subject: meta.subject });
+        if (referencingNotes.length >= 25) break;
+      }
+    } catch {
+      // skip unreadable note
+    }
+  }
+
+  return { ok: true, rel: cleanRel, title, linkedQuestions, referencingNotes };
+}
+
+function sanitizeVaultSegment(raw: string, fallback: string): string {
+  const cleaned = raw.replace(/[\\/:*?"<>|\r\n]/g, '-').trim();
+  return cleaned || fallback;
+}
+
+export async function createVaultNote(params: {
+  subject: VaultSubject | 'all';
+  folder?: string;
+  title: string;
+  content: string;
+}): Promise<{ ok: boolean; rel: string; title: string }> {
+  const safeTitle = sanitizeVaultSegment(params.title.replace(/\.md$/i, ''), `新建笔记-${Date.now()}`);
+  const rootDir =
+    params.subject === 'math'
+      ? '考研数学'
+      : params.subject === 'control'
+      ? '考研自控'
+      : params.subject === 'english'
+      ? '英语'
+      : '复试与综合';
+  const cleanFolder = (params.folder || '个人整理')
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((s) => sanitizeVaultSegment(s, ''))
+    .filter(Boolean)
+    .join('/');
+
+  const relPosix = cleanFolder ? `${rootDir}/${cleanFolder}/${safeTitle}.md` : `${rootDir}/${safeTitle}.md`;
+  if (!resolveSafeVaultAbs(relPosix)) {
+    throw new Error('目标路径不合法');
+  }
+
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const hasFm = params.content.trimStart().startsWith('---');
+  const finalContent = hasFm
+    ? params.content
+    : `---\ntags: [${rootDir}, 自建笔记]\n创建日期: ${todayIso}\n---\n\n# ${safeTitle}\n\n${params.content || ''}\n`;
+
+  await atomicWriteVaultFile(relPosix, finalContent);
+  await getVaultIndex(true);
+  return { ok: true, rel: relPosix, title: safeTitle };
+}
+
+export async function createVaultQuestionCard(params: {
+  subject: 'math' | 'control';
+  book?: string;
+  chapter?: string;
+  qtype?: string;
+  stemText?: string;
+  answerText?: string;
+  linkedConcept?: string;
+  imageDataUrl?: string;
+}): Promise<{ ok: boolean; rel: string; id: string }> {
+  const subjectDir = params.subject === 'control' ? '考研自控' : '考研数学';
+  const book = sanitizeVaultSegment(params.book || '手录错题', '手录错题');
+  const chapter = sanitizeVaultSegment(params.chapter || '01-综合', '01-综合');
+  const qtype = sanitizeVaultSegment(params.qtype || '解答题', '解答题');
+  const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+  const id = `题-自录-${stamp}`;
+
+  let embeddedImgLine = '';
+  if (params.imageDataUrl && params.imageDataUrl.startsWith('data:image/')) {
+    const m = /^data:image\/(png|jpeg|jpg|webp);base64,(.+)$/i.exec(params.imageDataUrl);
+    if (m) {
+      const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+      const imgName = `capture_${stamp}.${ext}`;
+      const imgRel = `${subjectDir}/题库/${book}/assets/${imgName}`;
+      const absImg = resolveSafeVaultAbs(imgRel);
+      if (absImg) {
+        await fsp.mkdir(path.dirname(absImg), { recursive: true });
+        await fsp.writeFile(absImg, Buffer.from(m[2], 'base64'));
+        embeddedImgLine = `> ![[${imgName}]]\n`;
+      }
+    }
+  }
+
+  const conceptLine = params.linkedConcept?.trim()
+    ? params.linkedConcept.trim().replace(/^\[\[|\]\]$/g, '')
+    : '';
+  const stemBlock = params.stemText?.trim()
+    ? params.stemText
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => `> ${l}`)
+        .join('\n')
+    : '> （手录题目）';
+  const ansBlock = params.answerText?.trim()
+    ? params.answerText
+        .trim()
+        .split(/\r?\n/)
+        .map((l) => `> ${l}`)
+        .join('\n')
+    : '> 待补充解析';
+
+  const md = [
+    '---',
+    `tags: [${subjectDir}, 题库, 手录错题]`,
+    `题号: ${id}`,
+    `书目: ${book}`,
+    `章节: ${chapter}`,
+    `题型: ${qtype}`,
+    conceptLine ? `考点: ${conceptLine}` : '考点: ',
+    '上次评分: 未做',
+    '上次复习: ',
+    '下次复习: ',
+    '间隔天: 0',
+    '熟练度: 0',
+    '复习次数: 0',
+    '错误次数: 0',
+    'ease: 2.5',
+    '---',
+    '',
+    `# ${id} ${book}·${chapter}`,
+    '',
+    '> [!question] 题目',
+    embeddedImgLine ? `${embeddedImgLine}${stemBlock}` : stemBlock,
+    '',
+    '---',
+    '',
+    '> [!success]- 答案与解析',
+    ansBlock,
+    '',
+    '## 我的批注',
+    '',
+    conceptLine ? `\n## 关联考点\n\n- [[${conceptLine}]]\n` : '',
+  ]
+    .filter((line, i, arr) => !(line === '' && arr[i - 1] === ''))
+    .join('\n');
+
+  const relPosix = `${subjectDir}/题库/${book}/${chapter}/${id}.md`;
+  await atomicWriteVaultFile(relPosix, md);
+  await getVaultIndex(true);
+  return { ok: true, rel: relPosix, id };
 }

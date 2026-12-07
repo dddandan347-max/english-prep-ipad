@@ -12,6 +12,9 @@ import {
   atomicWriteVaultFile,
   buildNotesTree,
   computeVaultSubjectStats,
+  createVaultNote,
+  createVaultQuestionCard,
+  getNoteBacklinks,
   getVaultIndex,
   queryVaultQuestions,
   rateVaultQuestion,
@@ -22,7 +25,9 @@ import {
 } from './vaultEngine';
 import {
   handleNoteAiChat,
+  handleOcrQuestionPhoto,
   handleQuestionAiChat,
+  handleQuestionAiDiagnoseScratchpad,
   handleQuestionAiExplain,
   handleQuestionAiVariants,
   handleSaveQuestionVariants,
@@ -1492,17 +1497,129 @@ function attachMediaMiddlewares(
       return;
     }
 
+    if (parsed.pathname === '/api/vault/backlinks' && req.method === 'GET') {
+      const noteRel = parsed.searchParams.get('path') || '';
+      if (!noteRel) {
+        res.statusCode = 400;
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify({ ok: false, error: '缺少 path' }));
+        return;
+      }
+      void getNoteBacklinks(noteRel)
+        .then((bl) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(bl));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '反向链接加载失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/note/create' && req.method === 'POST') {
+      void readRequestBody(req, 4 * 1024 * 1024)
+        .then(async (body) => {
+          const payload = JSON.parse(body) as {
+            subject?: VaultSubject | 'all';
+            folder?: string;
+            title?: string;
+            content?: string;
+          };
+          if (!payload.title?.trim()) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(JSON.stringify({ ok: false, error: '请输入笔记标题' }));
+            return;
+          }
+          const created = await createVaultNote({
+            subject: payload.subject || 'math',
+            folder: payload.folder,
+            title: payload.title,
+            content: payload.content || '',
+          });
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(created));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '新建笔记失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/create' && req.method === 'POST') {
+      void readRequestBody(req, 12 * 1024 * 1024)
+        .then(async (body) => {
+          const payload = JSON.parse(body) as {
+            subject?: 'math' | 'control';
+            book?: string;
+            chapter?: string;
+            qtype?: string;
+            stemText?: string;
+            answerText?: string;
+            linkedConcept?: string;
+            imageDataUrl?: string;
+          };
+          const created = await createVaultQuestionCard({
+            subject: payload.subject === 'control' ? 'control' : 'math',
+            book: payload.book,
+            chapter: payload.chapter,
+            qtype: payload.qtype,
+            stemText: payload.stemText,
+            answerText: payload.answerText,
+            linkedConcept: payload.linkedConcept,
+            imageDataUrl: payload.imageDataUrl,
+          });
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(created));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '新建题卡失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/ocr-question' && req.method === 'POST') {
+      void readRequestBody(req, 12 * 1024 * 1024)
+        .then(async (body) => {
+          const payload = JSON.parse(body) as { subject?: 'math' | 'control'; imageDataUrl?: string };
+          const result = await handleOcrQuestionPhoto({
+            subject: payload.subject === 'control' ? 'control' : 'math',
+            imageDataUrl: payload.imageDataUrl || '',
+          });
+          res.statusCode = result.ok ? 200 : 400;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(result));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'OCR 识别失败' }));
+        });
+      return;
+    }
+
     if (parsed.pathname === '/api/vault/questions' && req.method === 'GET') {
       const subject = (parsed.searchParams.get('subject') || 'math') as 'math' | 'control' | 'all';
       const book = parsed.searchParams.get('book') || 'all';
       const chapter = parsed.searchParams.get('chapter') || 'all';
       const qtype = parsed.searchParams.get('qtype') || 'all';
-      const status = (parsed.searchParams.get('status') || 'all') as 'all' | 'todo' | 'done' | 'due' | 'wrong';
+      const status = (parsed.searchParams.get('status') || 'all') as 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
       const mode = (parsed.searchParams.get('mode') || 'practice') as 'practice' | 'review';
       const q = parsed.searchParams.get('q') || '';
+      const concept = parsed.searchParams.get('concept') || undefined;
+      const excludeRel = parsed.searchParams.get('excludeRel') || undefined;
       const limit = Number(parsed.searchParams.get('limit')) || 120;
       const offset = Number(parsed.searchParams.get('offset')) || 0;
-      void queryVaultQuestions({ subject, book, chapter, qtype, status, mode, q, limit, offset })
+      void queryVaultQuestions({ subject, book, chapter, qtype, status, mode, q, concept, excludeRel, limit, offset })
         .then((data) => {
           res.statusCode = 200;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
@@ -1519,14 +1636,18 @@ function attachMediaMiddlewares(
     if (parsed.pathname === '/api/vault/questions/rate' && req.method === 'POST') {
       void readRequestBody(req, 64 * 1024)
         .then(async (body) => {
-          const { rel, rating } = JSON.parse(body) as { rel?: string; rating?: string };
+          const { rel, rating, errorTags } = JSON.parse(body) as {
+            rel?: string;
+            rating?: string;
+            errorTags?: string[];
+          };
           if (!rel || !rating) {
             res.statusCode = 400;
             res.setHeader('Content-Type', 'application/json; charset=utf-8');
             res.end(JSON.stringify({ ok: false, error: '缺少 rel 或 rating' }));
             return;
           }
-          const result = await rateVaultQuestion(rel, rating);
+          const result = await rateVaultQuestion(rel, rating, errorTags);
           res.statusCode = result.ok ? 200 : 400;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify(result));
@@ -1572,6 +1693,23 @@ function attachMediaMiddlewares(
           return;
         }
         void handleQuestionAiExplain(req, res, { rel, userStuck });
+      });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/questions/ai-diagnose' && req.method === 'POST') {
+      void readRequestBody(req, 8 * 1024 * 1024).then((body) => {
+        const { rel, scratchpadDataUrl, userNote } = JSON.parse(body) as {
+          rel?: string;
+          scratchpadDataUrl?: string;
+          userNote?: string;
+        };
+        if (!rel || !scratchpadDataUrl) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ ok: false, error: '缺少 rel 或 scratchpadDataUrl' }));
+          return;
+        }
+        void handleQuestionAiDiagnoseScratchpad(req, res, { rel, scratchpadDataUrl, userNote });
       });
       return;
     }

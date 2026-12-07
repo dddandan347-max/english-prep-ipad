@@ -6,32 +6,42 @@ import {
   Bot,
   ChevronDown,
   ChevronRight,
+  Columns2,
   Edit3,
   ExternalLink,
   Eye,
   FileText,
   Folder,
   FolderOpen,
+  History,
+  Layers,
+  Link2,
   ListTree,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
+  Plus,
+  Printer,
   RefreshCw,
   Save,
   Search,
   Send,
   Square,
+  Star,
+  Volume2,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
 import type { InkStroke } from '@/types/ink';
 import {
+  fetchNoteBacklinks,
   fetchVaultNote,
   fetchVaultTree,
   rescanVaultIndex,
   saveVaultNote,
   searchVault,
   streamNoteAiChat,
+  type NoteBacklinksResponse,
   type VaultNoteResponse,
   type VaultSearchHit,
   type VaultSubject,
@@ -39,9 +49,21 @@ import {
 } from '@/services/vaultService';
 import { extractMarkdownHeadings } from '@/services/vaultMathProtect';
 import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
+import {
+  buildAnnotatedNotePrintHtml,
+  loadFavoriteNotes,
+  loadNoteScrollPos,
+  loadRecentNotes,
+  pushRecentNote,
+  saveNoteScrollPos,
+  toggleFavoriteNote,
+} from '@/services/vaultNoteTools';
+import { shareOrDownloadFile } from '@/services/fileShare';
 import { VaultMarkdownRenderer, type MaskMode } from './VaultMarkdownRenderer';
 import { InkAnchorOverlay, type ActiveInkConfig, type InkHistoryAction } from './InkAnchorOverlay';
 import { FloatingInkDock } from './FloatingInkDock';
+import { NoteFlashcardModal } from './NoteFlashcardModal';
+import { CreateVaultItemModal } from './CreateVaultItemModal';
 
 interface VaultNotesWorkspaceProps {
   subject: VaultSubject | 'all';
@@ -90,12 +112,27 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [forceRevealAll, setForceRevealAll] = useState(false);
 
   const [editing, setEditing] = useState(false);
+  const [splitPreview, setSplitPreview] = useState(true);
   const [draftRaw, setDraftRaw] = useState('');
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [zoomImg, setZoomImg] = useState<{ src: string; alt?: string } | null>(null);
   const docScrollRef = useRef<HTMLDivElement | null>(null);
+  const noteArticleRef = useRef<HTMLDivElement | null>(null);
+  const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showToc, setShowToc] = useState(false);
+
+  // #11 Backlinks, #13 Flashcards, #15 Selection menu, #16 TTS, #17 Favorites/Recent, #20 Create modal
+  const [backlinks, setBacklinks] = useState<NoteBacklinksResponse | null>(null);
+  const [showFlashcards, setShowFlashcards] = useState(false);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [favorites, setFavorites] = useState<string[]>(() => loadFavoriteNotes());
+  const [recentNotes, setRecentNotes] = useState(() => loadRecentNotes());
+  const [showQuickStrip, setShowQuickStrip] = useState(false);
+  const [selectedSnippet, setSelectedSnippet] = useState('');
+  const [ttsSpeaking, setTtsSpeaking] = useState(false);
+  const [ttsRate, setTtsRate] = useState<1 | 1.25 | 1.5>(1);
+
   const headings = useMemo(
     () => extractMarkdownHeadings(activeNote?.content || ''),
     [activeNote?.content]
@@ -129,6 +166,14 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 
   const openNote = useCallback(
     async (opts: { path?: string; link?: string }, pushHistory = true) => {
+      if (activeNote?.rel && docScrollRef.current) {
+        saveNoteScrollPos(activeNote.rel, docScrollRef.current.scrollTop);
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+      setTtsSpeaking(false);
+      setSelectedSnippet('');
       setLoading(true);
       setErrorMsg(null);
       setEditing(false);
@@ -138,12 +183,41 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       setNoteAiMessages([]);
       setNoteAiStreaming('');
       try {
-        const res = await fetchVaultNote(opts);
+        let res: VaultNoteResponse;
+        try {
+          res = await fetchVaultNote(opts);
+        } catch (firstErr) {
+          if (opts.link) {
+            const fuzzy = await searchVault(opts.link, subject, 5);
+            const preferred = fuzzy.find((h) => h.title.includes('总览')) || fuzzy[0];
+            if (preferred) {
+              res = await fetchVaultNote({ path: preferred.rel });
+            } else {
+              throw firstErr;
+            }
+          } else {
+            throw firstErr;
+          }
+        }
         if (pushHistory && activeNote?.rel && res.rel && activeNote.rel !== res.rel) {
           setHistory((prev) => [...prev.slice(-19), activeNote.rel!]);
         }
         setActiveNote(res);
         setDraftRaw(res.raw || '');
+        if (res.rel && res.title) {
+          setRecentNotes(pushRecentNote(res.rel, res.title));
+          void fetchNoteBacklinks(res.rel)
+            .then(setBacklinks)
+            .catch(() => setBacklinks(null));
+          const savedScroll = loadNoteScrollPos(res.rel);
+          window.requestAnimationFrame(() => {
+            if (docScrollRef.current) {
+              docScrollRef.current.scrollTop = savedScroll;
+            }
+          });
+        } else {
+          setBacklinks(null);
+        }
         if (res.rel) {
           const parts = res.rel.split('/');
           setExpandedDirs((prev) => {
@@ -162,7 +236,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         setLoading(false);
       }
     },
-    [activeNote?.rel]
+    [activeNote?.rel, subject]
   );
 
   // Load tree when subject changes
@@ -284,6 +358,94 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
     }
   };
 
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    };
+  }, []);
+
+  const toggleNoteTts = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      showToast('当前浏览器不支持语音朗读');
+      return;
+    }
+    if (ttsSpeaking) {
+      window.speechSynthesis.cancel();
+      setTtsSpeaking(false);
+      return;
+    }
+    const raw = (activeNote?.content || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/\$\$[\s\S]*?\$\$/g, ' 公式略 ')
+      .replace(/\$[^$\n]+\$/g, ' 公式 ')
+      .replace(/!\[\[[^\]]+\]\]/g, '')
+      .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
+      .replace(/\[\[([^\]]+)\]\]/g, '$1')
+      .replace(/[#>*`=-]+/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 4500);
+    if (!raw) return;
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(raw);
+    utter.rate = ttsRate;
+    utter.lang = /[\u4e00-\u9fa5]/.test(raw) ? 'zh-CN' : 'en-US';
+    utter.onend = () => setTtsSpeaking(false);
+    utter.onerror = () => setTtsSpeaking(false);
+    setTtsSpeaking(true);
+    window.speechSynthesis.speak(utter);
+  };
+
+  const handleExportAnnotatedPdf = async () => {
+    if (!activeNote?.rel || !noteArticleRef.current) return;
+    const html = buildAnnotatedNotePrintHtml({
+      title: activeNote.title || '考研笔记',
+      rel: activeNote.rel,
+      bodyHtml: noteArticleRef.current.innerHTML,
+      strokes: noteStrokes || [],
+      canvasWidth: noteArticleRef.current.clientWidth || 800,
+      canvasHeight: noteArticleRef.current.clientHeight || 1000,
+    });
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    await shareOrDownloadFile(blob, `${(activeNote.title || 'note').replace(/[\\/:*?"<>|]/g, '_')}_批注打印.html`, 'text/html');
+    showToast('🖨️ 已生成含批注可打印 PDF 文档');
+  };
+
+  const insertSnippetAtCursor = (snippet: string) => {
+    const el = editTextareaRef.current;
+    if (!el) {
+      setDraftRaw((prev) => `${prev}${snippet}`);
+      return;
+    }
+    const start = el.selectionStart || 0;
+    const end = el.selectionEnd || 0;
+    const next = draftRaw.slice(0, start) + snippet + draftRaw.slice(end);
+    setDraftRaw(next);
+    window.requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange(start + snippet.length, start + snippet.length);
+    });
+  };
+
+  const handleSaveSelectedToAnki = async () => {
+    if (!selectedSnippet || !activeNote?.rel) return;
+    await db.ankiQueue.put({
+      id: `vault_anki_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      kind: 'cloze_sentence',
+      deckName: subject === 'control' ? '816自控::核心笔记' : subject === 'math' ? '考研数学::核心笔记' : '考研全科::核心笔记',
+      tags: ['知识库摘录', activeNote.title || '笔记'],
+      clozeText: `${activeNote.title}：{{c1::${selectedSnippet.slice(0, 320)}}}`,
+      sentenceTranslation: `来源笔记：${activeNote.rel}`,
+      sourceLabel: `${activeNote.title || activeNote.rel}`,
+      exportedToAnki: false,
+      createdAt: Date.now(),
+    });
+    setSelectedSnippet('');
+    showToast('🗂️ 已存为 Anki 挖空卡片并加入制卡篮');
+  };
+
   const renderTreeNodes = (nodes: VaultTreeNode[], depth = 0): React.ReactNode =>
     nodes.map((node) => {
       if (node.kind === 'dir') {
@@ -321,10 +483,23 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       }
 
       const active = activeNote?.rel === node.rel;
+      const heatDot =
+        node.mastery === 'red'
+          ? 'bg-rose-500'
+          : node.mastery === 'amber'
+          ? 'bg-amber-400'
+          : node.mastery === 'green'
+          ? 'bg-emerald-500'
+          : '';
+      const heatTitle =
+        node.questionCount && node.questionCount > 0
+          ? `关联 ${node.questionCount} 题 · 错 ${node.wrongCount || 0} 题`
+          : undefined;
       return (
         <button
           key={node.rel}
           type="button"
+          title={heatTitle}
           onClick={() => void openNote({ path: node.rel })}
           style={{ paddingLeft: `${depth * 12 + 22}px` }}
           className={`flex w-full items-center gap-1.5 rounded-lg py-1.5 pr-2 text-left text-xs transition-colors ${
@@ -333,8 +508,17 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               : 'text-[var(--text-primary)] hover:bg-[var(--bg-card)]'
           }`}
         >
-          <FileText className="h-3 w-3 shrink-0 opacity-75" />
-          <span className="truncate">{node.name}</span>
+          {heatDot ? (
+            <span className={`h-2 w-2 shrink-0 rounded-full ${heatDot}`} />
+          ) : (
+            <FileText className="h-3 w-3 shrink-0 opacity-75" />
+          )}
+          <span className="flex-1 truncate">{node.name}</span>
+          {node.questionCount && node.questionCount > 0 && (
+            <span className={`shrink-0 font-mono text-[10px] ${active ? 'text-white/80' : 'text-[var(--text-secondary)]'}`}>
+              {node.questionCount}题
+            </span>
+          )}
         </button>
       );
     });
@@ -373,6 +557,26 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             </div>
             <button
               type="button"
+              title="新建笔记或拍题 OCR 生成 FSRS 错题卡"
+              onClick={() => setShowCreateModal(true)}
+              className="rounded-xl border border-indigo-500/35 bg-indigo-500/10 p-1.5 text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+            >
+              <Plus className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              title="查看 ⭐ 收藏与 🕒 最近浏览笔记"
+              onClick={() => setShowQuickStrip((v) => !v)}
+              className={`rounded-xl border p-1.5 ${
+                showQuickStrip
+                  ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+              }`}
+            >
+              <History className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
               title="重扫 knowledge vault 目录索引"
               onClick={() => {
                 void rescanVaultIndex().then((r) => {
@@ -385,6 +589,50 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               <RefreshCw className="h-3.5 w-3.5" />
             </button>
           </div>
+
+          {/* #17 Favorites + Recent Quick Access Panel */}
+          {showQuickStrip && (
+            <div className="max-h-56 space-y-2 overflow-y-auto border-b border-[var(--border-subtle)] bg-[var(--bg-card)]/60 p-2 text-[11px]">
+              <div>
+                <div className="mb-1 font-extrabold text-amber-700 dark:text-amber-300">
+                  ⭐ 收藏置顶（{favorites.length}）
+                </div>
+                {favorites.length === 0 ? (
+                  <div className="text-[10px] text-[var(--text-secondary)]">点笔记栏「⭐」可置顶常用考点</div>
+                ) : (
+                  <div className="space-y-0.5">
+                    {favorites.slice(0, 8).map((rel) => (
+                      <button
+                        key={rel}
+                        type="button"
+                        onClick={() => void openNote({ path: rel })}
+                        className="block w-full truncate rounded-lg px-2 py-1 text-left font-semibold hover:bg-[var(--bg-panel)]"
+                      >
+                        ⭐ {rel.split('/').pop()?.replace(/\.md$/i, '')}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {recentNotes.length > 0 && (
+                <div className="border-t border-[var(--border-subtle)] pt-1.5">
+                  <div className="mb-1 font-extrabold text-[var(--text-secondary)]">🕒 最近浏览</div>
+                  <div className="space-y-0.5">
+                    {recentNotes.slice(0, 6).map((rn) => (
+                      <button
+                        key={rn.rel}
+                        type="button"
+                        onClick={() => void openNote({ path: rn.rel })}
+                        className="block w-full truncate rounded-lg px-2 py-1 text-left hover:bg-[var(--bg-panel)]"
+                      >
+                        {rn.title}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="ipad-scroll flex-1 p-2 space-y-0.5">
             {searchHits !== null ? (
@@ -545,6 +793,68 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               )}
             </div>
 
+            {activeNote?.rel && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = toggleFavoriteNote(activeNote.rel!);
+                    setFavorites(next);
+                  }}
+                  title={favorites.includes(activeNote.rel) ? '取消收藏置顶' : '收藏置顶到侧边栏'}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 font-semibold ${
+                    favorites.includes(activeNote.rel)
+                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                  }`}
+                >
+                  <Star className={`h-3.5 w-3.5 ${favorites.includes(activeNote.rel) ? 'fill-current' : ''}`} />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowFlashcards(true)}
+                  title="把本页高亮/重点/自测题提取成全屏抽认卡"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold hover:border-indigo-500"
+                >
+                  <Layers className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>抽认卡</span>
+                </button>
+
+                <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={toggleNoteTts}
+                    title="语音朗读当前笔记（磨耳朵背诵）"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold ${
+                      ttsSpeaking ? 'bg-blue-600 text-white' : ''
+                    }`}
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    <span>{ttsSpeaking ? '停止' : '朗读'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTtsRate((r) => (r === 1 ? 1.25 : r === 1.25 ? 1.5 : 1))}
+                    title="切换朗读倍速"
+                    className="px-1.5 font-mono text-[10px] text-[var(--text-secondary)]"
+                  >
+                    {ttsRate}x
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void handleExportAnnotatedPdf()}
+                  title="导出正文 + Apple Pencil 手写批注为可打印 PDF"
+                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold hover:border-indigo-500"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">导出 PDF</span>
+                </button>
+              </>
+            )}
+
             <button
               type="button"
               onClick={() => setInkConfig((c) => ({ ...c, enabled: !c.enabled }))}
@@ -615,25 +925,127 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         </div>
 
         {/* Document Body */}
-        <div ref={docScrollRef} className="ipad-scroll flex-1 p-4 sm:p-6">
+        <div
+          ref={docScrollRef}
+          onScroll={(e) => {
+            if (activeNote?.rel && !editing) {
+              saveNoteScrollPos(activeNote.rel, e.currentTarget.scrollTop);
+            }
+          }}
+          onMouseUp={() => {
+            const sel = window.getSelection()?.toString().trim() || '';
+            setSelectedSnippet(sel.length >= 4 ? sel.slice(0, 400) : '');
+          }}
+          onTouchEnd={() => {
+            const sel = window.getSelection()?.toString().trim() || '';
+            setSelectedSnippet(sel.length >= 4 ? sel.slice(0, 400) : '');
+          }}
+          className="ipad-scroll relative flex-1 p-4 sm:p-6"
+        >
+          {/* #15 Selection Floating Action Bar */}
+          {selectedSnippet && !editing && (
+            <div className="sticky top-2 z-30 mx-auto mb-3 flex w-fit flex-wrap items-center gap-1.5 rounded-2xl border border-indigo-500/40 bg-[var(--bg-panel)]/95 px-3 py-1.5 text-xs shadow-lg backdrop-blur-xs">
+              <span className="max-w-[160px] truncate text-[11px] text-[var(--text-secondary)]">
+                已选：{selectedSnippet}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  const snippet = selectedSnippet;
+                  setSelectedSnippet('');
+                  setShowNoteAi(true);
+                  void runNoteAi({
+                    action: 'chat',
+                    label: `通俗讲解：${snippet.slice(0, 48)}`,
+                    question: `请用直观易懂的例子讲透下面这段内容，并指出最容易出错的点：\n\n${snippet}`,
+                  });
+                }}
+                className="rounded-lg bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white"
+              >
+                🤖 AI 通俗讲
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleSaveSelectedToAnki()}
+                className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white"
+              >
+                🗂️ 存 Anki 卡
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedSnippet('')}
+                className="rounded-lg px-1.5 py-0.5 text-[var(--text-secondary)] hover:bg-[var(--bg-card)]"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
           {errorMsg ? (
             <div className="mx-auto max-w-2xl rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-xs text-rose-700 dark:text-rose-300">
               {errorMsg}
             </div>
           ) : editing ? (
-            <div className="mx-auto flex max-w-4xl flex-col gap-3">
-              <textarea
-                rows={22}
-                value={draftRaw}
-                onChange={(e) => setDraftRaw(e.target.value)}
-                onKeyDown={(e) => {
-                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-                    e.preventDefault();
-                    void handleSaveEdit();
-                  }
-                }}
-                className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 font-mono text-xs leading-relaxed outline-none focus:border-indigo-500"
-              />
+            <div className="mx-auto flex max-w-6xl flex-col gap-3">
+              {/* #14 Quick LaTeX Toolbar + Split Preview Toggle */}
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs">
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="mr-1 font-bold text-[var(--text-secondary)]">快捷公式：</span>
+                  {[
+                    ['分式', '\\frac{a}{b}'],
+                    ['积分', '\\int_{a}^{b} f(x)\\,dx'],
+                    ['极限', '\\lim_{x \\to 0} '],
+                    ['求和', '\\sum_{n=1}^{\\infty} '],
+                    ['矩阵', '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'],
+                    ['块公式', '\n$$\n\n$$\n'],
+                    ['高亮', '==重点=='],
+                  ].map(([lbl, snip]) => (
+                    <button
+                      key={lbl}
+                      type="button"
+                      onClick={() => insertSnippetAtCursor(snip)}
+                      className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[11px] hover:border-indigo-500"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSplitPreview((v) => !v)}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold ${
+                    splitPreview ? 'bg-indigo-600 text-white' : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                  }`}
+                >
+                  <Columns2 className="h-3.5 w-3.5" />
+                  <span>{splitPreview ? '分屏预览中' : '开启实时预览'}</span>
+                </button>
+              </div>
+
+              <div className={splitPreview ? 'grid grid-cols-1 gap-3 lg:grid-cols-2' : ''}>
+                <textarea
+                  ref={editTextareaRef}
+                  rows={22}
+                  value={draftRaw}
+                  onChange={(e) => setDraftRaw(e.target.value)}
+                  onKeyDown={(e) => {
+                    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+                      e.preventDefault();
+                      void handleSaveEdit();
+                    }
+                  }}
+                  className="w-full rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 font-mono text-xs leading-relaxed outline-none focus:border-indigo-500"
+                />
+                {splitPreview && (
+                  <div className="ipad-scroll max-h-[540px] rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4">
+                    <div className="mb-2 border-b border-[var(--border-subtle)] pb-1 text-[11px] font-bold text-[var(--text-secondary)]">
+                      ✨ KaTeX 实时渲染预览
+                    </div>
+                    <VaultMarkdownRenderer markdown={draftRaw.replace(/^---[\s\S]*?---\s*/, '')} />
+                  </div>
+                )}
+              </div>
+
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -654,43 +1066,103 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               </div>
             </div>
           ) : activeNote?.content !== undefined ? (
-            <div className="mx-auto max-w-4xl rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs">
-              {frontmatterEntries.length > 0 && (
-                <div className="mb-4 flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-3">
-                  {frontmatterEntries.slice(0, 12).map(([k, v]) => (
-                    <span
-                      key={k}
-                      className="rounded-lg bg-[var(--bg-card)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
-                    >
-                      <span className="font-bold">{k}:</span>{' '}
-                      {Array.isArray(v) ? v.join(', ') : String(v)}
+            <div className="mx-auto max-w-4xl space-y-4">
+              <div
+                ref={noteArticleRef}
+                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs"
+              >
+                {frontmatterEntries.length > 0 && (
+                  <div className="mb-4 flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-3">
+                    {frontmatterEntries.slice(0, 12).map(([k, v]) => (
+                      <span
+                        key={k}
+                        className="rounded-lg bg-[var(--bg-card)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                      >
+                        <span className="font-bold">{k}:</span>{' '}
+                        {Array.isArray(v) ? v.join(', ') : String(v)}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <InkAnchorOverlay
+                  paperId="vault"
+                  sectionId={noteSectionId}
+                  anchorId="note-body"
+                  round={1}
+                  currentLayer="exam"
+                  inkConfig={inkConfig}
+                  strokes={noteStrokes || []}
+                  onInkHistoryPush={pushInkHistory}
+                  onPencilToggleTool={() =>
+                    setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
+                  }
+                >
+                  <VaultMarkdownRenderer
+                    markdown={activeNote.content}
+                    maskMode={maskMode}
+                    maskGeneration={maskGen}
+                    forceRevealAll={forceRevealAll}
+                    onNavigateLink={(target) => void openNote({ link: target })}
+                    onZoomImage={(src, alt) => setZoomImg({ src, alt })}
+                  />
+                </InkAnchorOverlay>
+              </div>
+
+              {/* #11 Obsidian Backlinks & Linked Question Cards */}
+              {backlinks && (backlinks.linkedQuestions.length > 0 || backlinks.referencingNotes.length > 0) && (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 text-xs shadow-2xs">
+                  <div className="mb-2.5 flex items-center gap-1.5 font-extrabold">
+                    <Link2 className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
+                    <span>
+                      🔗 反向链接（关联题卡 {backlinks.linkedQuestions.length} 道 · 引用本页笔记 {backlinks.referencingNotes.length} 篇）
                     </span>
-                  ))}
+                  </div>
+                  {backlinks.linkedQuestions.length > 0 && (
+                    <div className="mb-3">
+                      <div className="mb-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                        关联到本考点的题卡：
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {backlinks.linkedQuestions.slice(0, 18).map((lq) => (
+                          <span
+                            key={lq.rel}
+                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                              lq.errors > 0
+                                ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                            }`}
+                          >
+                            <span>{lq.id}</span>
+                            <span className="opacity-75">
+                              ({lq.book} · {lq.reps === 0 ? '未刷' : `${lq.proficiency}%`})
+                            </span>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {backlinks.referencingNotes.length > 0 && (
+                    <div>
+                      <div className="mb-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
+                        引用了本页的其他笔记：
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {backlinks.referencingNotes.map((rn) => (
+                          <button
+                            key={rn.rel}
+                            type="button"
+                            onClick={() => void openNote({ path: rn.rel })}
+                            className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+                          >
+                            [[{rn.title}]]
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
-
-              <InkAnchorOverlay
-                paperId="vault"
-                sectionId={noteSectionId}
-                anchorId="note-body"
-                round={1}
-                currentLayer="exam"
-                inkConfig={inkConfig}
-                strokes={noteStrokes || []}
-                onInkHistoryPush={pushInkHistory}
-                onPencilToggleTool={() =>
-                  setInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                }
-              >
-                <VaultMarkdownRenderer
-                  markdown={activeNote.content}
-                  maskMode={maskMode}
-                  maskGeneration={maskGen}
-                  forceRevealAll={forceRevealAll}
-                  onNavigateLink={(target) => void openNote({ link: target })}
-                  onZoomImage={(src, alt) => setZoomImg({ src, alt })}
-                />
-              </InkAnchorOverlay>
             </div>
           ) : (
             <div className="p-8 text-center text-xs text-[var(--text-secondary)]">
@@ -854,6 +1326,31 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             <img src={zoomImg.src} alt={zoomImg.alt || ''} className="max-h-[88vh] rounded-xl bg-white p-1" />
           </div>
         </div>
+      )}
+
+      {showFlashcards && activeNote?.content !== undefined && (
+        <NoteFlashcardModal
+          title={activeNote.title || '本页笔记'}
+          markdown={activeNote.content}
+          onClose={() => setShowFlashcards(false)}
+        />
+      )}
+
+      {showCreateModal && (
+        <CreateVaultItemModal
+          defaultSubject={subject}
+          onClose={() => setShowCreateModal(false)}
+          onCreatedNote={(rel) => {
+            setShowCreateModal(false);
+            showToast('✅ 新笔记已保存至知识库');
+            void fetchVaultTree(subject).then(setTree);
+            void openNote({ path: rel });
+          }}
+          onCreatedQuestion={(id) => {
+            setShowCreateModal(false);
+            showToast(`✅ 题卡 ${id} 已入库，可在做题模式刷新查看`);
+          }}
+        />
       )}
 
       {toast && (

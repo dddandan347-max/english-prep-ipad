@@ -3,21 +3,25 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import {
   BookOpen,
   Bot,
+  Calculator,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Contrast,
   ExternalLink,
   FileCheck2,
   ListChecks,
   MessageSquare,
   Play,
   RefreshCw,
+  Repeat,
   Save,
   Search,
   Send,
   Sparkles,
   Square,
+  Target,
   X,
 } from 'lucide-react';
 import { db } from '@/db/database';
@@ -28,6 +32,7 @@ import {
   rateVaultQuestion,
   saveQuestionAiVariants,
   streamQuestionAiChat,
+  streamQuestionAiDiagnose,
   streamQuestionAiExplain,
   streamQuestionAiVariants,
   vaultAssetUrl,
@@ -39,7 +44,14 @@ import { FloatingInkDock } from './FloatingInkDock';
 import { VaultNotesWorkspace } from './VaultNotesWorkspace';
 import { VaultMarkdownRenderer } from './VaultMarkdownRenderer';
 import { ZoomableScratchpad } from './ZoomableScratchpad';
-import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
+import { FormulaCheatDrawer } from './FormulaCheatDrawer';
+import {
+  loadDailyQuota,
+  loadPencilOnlyPreference,
+  loadTodayQuotaProgress,
+  recordDailyPracticeTick,
+  saveDailyQuota,
+} from '@/services/scratchpadHelpers';
 
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
@@ -59,6 +71,15 @@ const RATING_STYLE: Record<FsrsRating, { hint: string; cls: string }> = {
   简单: { hint: '轻松', cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
   完全理解: { hint: '毕业', cls: 'bg-violet-600 hover:bg-violet-700 text-white' },
 };
+
+const ERROR_REASON_CHIPS = [
+  '计算粗心',
+  '公式记混',
+  '边界漏判',
+  '思路卡死',
+  '审题偏差',
+  '概念模糊',
+] as const;
 
 export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   subject,
@@ -88,15 +109,39 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   const [showConceptDrawer, setShowConceptDrawer] = useState(false);
   const [drawerOverrideLink, setDrawerOverrideLink] = useState<string | null>(null);
   const [ratingBusy, setRatingBusy] = useState(false);
+  const [selectedErrorTags, setSelectedErrorTags] = useState<string[]>([]);
   const [toast, setToast] = useState<string | null>(null);
   const [zoomImg, setZoomImg] = useState<string | null>(null);
 
-  // AI Explanation, Variants & Follow-up Chat state
+  // #5 Quota, #7 Concept Drill, #8 Image Enhance/Invert, #9/#10 Formula Cheatsheet
+  const [quotaCfg, setQuotaCfg] = useState(() => loadDailyQuota(subject));
+  const [quotaProg, setQuotaProg] = useState(() => loadTodayQuotaProgress(subject));
+  const [editingQuota, setEditingQuota] = useState(false);
+  const [drillConcept, setDrillConcept] = useState<string | null>(null);
+  const [bleachImages, setBleachImages] = useState(() => {
+    try {
+      return localStorage.getItem('engprep_img_bleach') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [invertImages, setInvertImages] = useState(() => {
+    try {
+      return localStorage.getItem('engprep_img_invert') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [showFormulaDrawer, setShowFormulaDrawer] = useState(false);
+
+  // AI Explanation, Scratchpad Diagnose, Variants & Follow-up Chat state
   const aiPanelRef = useRef<HTMLDivElement | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   const [userStuckDraft, setUserStuckDraft] = useState('');
   const [aiExplainStreaming, setAiExplainStreaming] = useState('');
   const [aiExplainBusy, setAiExplainBusy] = useState(false);
+  const [aiDiagnoseMd, setAiDiagnoseMd] = useState('');
+  const [aiDiagnoseBusy, setAiDiagnoseBusy] = useState(false);
   const [aiVariantsStreaming, setAiVariantsStreaming] = useState('');
   const [aiVariantsBusy, setAiVariantsBusy] = useState(false);
   const [aiVariantsUnsaved, setAiVariantsUnsaved] = useState(false);
@@ -160,13 +205,14 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     try {
       const res = await fetchVaultQuestions({
         subject,
-        book,
-        chapter,
-        qtype,
-        status,
-        mode,
-        q: searchQ,
-        limit: 200,
+        book: drillConcept ? 'all' : book,
+        chapter: drillConcept ? 'all' : chapter,
+        qtype: drillConcept ? 'all' : qtype,
+        status: drillConcept ? 'all' : status,
+        mode: drillConcept ? 'practice' : mode,
+        q: drillConcept ? '' : searchQ,
+        concept: drillConcept || undefined,
+        limit: drillConcept ? 3 : 200,
       });
       setData(res);
       setActiveIdx((prev) => (res.items.length > 0 ? Math.min(prev, res.items.length - 1) : 0));
@@ -175,7 +221,13 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [subject, book, chapter, qtype, status, mode, searchQ]);
+  }, [subject, book, chapter, qtype, status, mode, searchQ, drillConcept]);
+
+  useEffect(() => {
+    setQuotaCfg(loadDailyQuota(subject));
+    setQuotaProg(loadTodayQuotaProgress(subject));
+    setDrillConcept(null);
+  }, [subject]);
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadQuestions(), 120);
@@ -233,9 +285,11 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
     setAiExplainBusy(false);
+    setAiDiagnoseBusy(false);
     setAiVariantsBusy(false);
     setChatBusy(false);
     setAiExplainStreaming('');
+    setAiDiagnoseMd('');
     setAiVariantsStreaming('');
     setAiVariantsUnsaved(false);
     setChatMessages([]);
@@ -243,14 +297,42 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     setChatInput('');
     setDrawerOverrideLink(null);
     setUserStuckDraft(currentQ?.userStuck || '');
+    setSelectedErrorTags(currentQ?.errorTags || []);
   }, [currentQ?.rel]);
 
   const stopAiStream = () => {
     aiAbortRef.current?.abort();
     aiAbortRef.current = null;
     setAiExplainBusy(false);
+    setAiDiagnoseBusy(false);
     setAiVariantsBusy(false);
     setChatBusy(false);
+  };
+
+  const handleDiagnoseScratchpad = async (pngDataUrl: string) => {
+    if (!currentQ) return;
+    stopAiStream();
+    const ac = new AbortController();
+    aiAbortRef.current = ac;
+    setAiDiagnoseBusy(true);
+    setAiDiagnoseMd('');
+    aiPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    try {
+      await streamQuestionAiDiagnose(
+        currentQ.rel,
+        pngDataUrl,
+        userStuckDraft,
+        (txt) => setAiDiagnoseMd(txt),
+        ac.signal
+      );
+      showToast('✅ AI 已完成你的草稿纸逐行批改');
+    } catch (err) {
+      if (!ac.signal.aborted) {
+        showToast(err instanceof Error ? err.message : 'AI 批改草稿失败');
+      }
+    } finally {
+      setAiDiagnoseBusy(false);
+    }
   };
 
   const handleRunAiExplain = async () => {
@@ -403,10 +485,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
 
   const prevStrokes = useLiveQuery(
     async () => {
-      if (!qSectionId || !showPrevInk || mode !== 'review') return [] as InkStroke[];
+      if (!qSectionId || mode !== 'review') return [] as InkStroke[];
       return db.inkStrokes.where('[sectionId+round]').equals([qSectionId, prevRound]).toArray();
     },
-    [qSectionId, showPrevInk, mode, prevRound],
+    [qSectionId, mode, prevRound],
     [] as InkStroke[]
   );
 
@@ -442,10 +524,12 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     if (!currentQ) return;
     setRatingBusy(true);
     try {
-      const res = await rateVaultQuestion(currentQ.rel, rating);
+      const wasNew = currentQ.reps === 0;
+      const res = await rateVaultQuestion(currentQ.rel, rating, selectedErrorTags);
       const upd = res.updatedFields || {};
       const nextDue = upd['下次复习'] ? String(upd['下次复习']) : '已毕业退出排期';
       const iv = upd['间隔天'] ?? 0;
+      setQuotaProg(recordDailyPracticeTick(subject, wasNew ? 'new' : 'review'));
       showToast(`✅ 已记入「${rating}」· 下次复习：${nextDue}（间隔 ${iv} 天）`);
 
       // Update local list item immediately
@@ -465,6 +549,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   reps: Number(upd['复习次数'] ?? it.reps + 1),
                   errors: Number(upd['错误次数'] ?? it.errors),
                   ease: Number(upd['ease'] ?? it.ease),
+                  errorTags: [...selectedErrorTags],
                 }
               : it
           ),
@@ -705,8 +790,88 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
           </button>
+
+          {/* #5 Daily New/Review Quota Badge */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setEditingQuota((v) => !v)}
+              title="点击设置每日新刷与复习配额"
+              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[11px] font-bold ${
+                quotaProg.newDone >= quotaCfg.newTarget && quotaProg.reviewDone >= quotaCfg.reviewTarget
+                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+              }`}
+            >
+              <Target className="h-3 w-3 text-indigo-600 dark:text-indigo-300" />
+              <span>
+                新 {quotaProg.newDone}/{quotaCfg.newTarget} · 复 {quotaProg.reviewDone}/{quotaCfg.reviewTarget}
+              </span>
+            </button>
+            {editingQuota && (
+              <div className="absolute right-0 top-full z-40 mt-1.5 w-52 space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 text-xs shadow-xl">
+                <div className="font-extrabold">今日刷题配额目标</div>
+                <label className="flex items-center justify-between gap-2">
+                  <span>新题目标</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={quotaCfg.newTarget}
+                    onChange={(e) => {
+                      const next = { ...quotaCfg, newTarget: Math.max(1, Number(e.target.value) || 1) };
+                      setQuotaCfg(next);
+                      saveDailyQuota(subject, next);
+                    }}
+                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
+                  />
+                </label>
+                <label className="flex items-center justify-between gap-2">
+                  <span>复习目标</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={300}
+                    value={quotaCfg.reviewTarget}
+                    onChange={(e) => {
+                      const next = { ...quotaCfg, reviewTarget: Math.max(1, Number(e.target.value) || 1) };
+                      setQuotaCfg(next);
+                      saveDailyQuota(subject, next);
+                    }}
+                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
+                  />
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setEditingQuota(false)}
+                  className="w-full rounded-lg bg-indigo-600 py-1 font-bold text-white"
+                >
+                  完成
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
+
+      {/* #7 Same-Concept 3-Question Drill Banner */}
+      {drillConcept && (
+        <div className="flex items-center justify-between border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-1.5 text-xs">
+          <span className="font-bold text-emerald-800 dark:text-emerald-200">
+            🔁 同考点突击连刷：{drillConcept.replace(/^考点-/, '')}（共 {data?.items.length || 0} 题）
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setDrillConcept(null);
+              setActiveIdx(0);
+            }}
+            className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-0.5 text-[11px] font-bold hover:border-indigo-500"
+          >
+            退出连刷 · 返回原题单
+          </button>
+        </div>
+      )}
 
       {/* Main Content */}
       {practiceStyle === 'mock' && !mockStarted ? (
@@ -932,6 +1097,63 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       <button
                         type="button"
+                        onClick={() => setShowFormulaDrawer((v) => !v)}
+                        className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-bold ${
+                          showFormulaDrawer
+                            ? 'bg-indigo-600 text-white'
+                            : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+                        }`}
+                      >
+                        <Calculator className="h-3.5 w-3.5" />
+                        <span>{currentQ.subject === 'control' ? '816 速查/劳斯' : '公式速查'}</span>
+                      </button>
+
+                      {/* #8 Scan Enhance & Dark Invert */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !bleachImages;
+                          setBleachImages(next);
+                          try {
+                            localStorage.setItem('engprep_img_bleach', next ? '1' : '0');
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        title="提高扫描件对比度，去除灰底"
+                        className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 font-semibold ${
+                          bleachImages
+                            ? 'bg-amber-600 text-white'
+                            : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                        }`}
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        <span>漂白</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = !invertImages;
+                          setInvertImages(next);
+                          try {
+                            localStorage.setItem('engprep_img_invert', next ? '1' : '0');
+                          } catch {
+                            // ignore
+                          }
+                        }}
+                        title="扫描图暗黑反色，夜间护眼不刺眼"
+                        className={`inline-flex items-center gap-1 rounded-xl px-2 py-1.5 font-semibold ${
+                          invertImages
+                            ? 'bg-slate-700 text-white'
+                            : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                        }`}
+                      >
+                        <Contrast className="h-3 w-3" />
+                        <span>反色</span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => aiPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
                         className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1.5 font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
                       >
@@ -939,21 +1161,36 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                         <span>{currentQ.hasAiExplain ? '查看 AI 讲解' : 'AI 讲解'}</span>
                       </button>
                       {currentQ.linkedConcept && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDrawerOverrideLink(null);
-                            setShowConceptDrawer((v) => !v);
-                          }}
-                          className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-bold ${
-                            showConceptDrawer
-                              ? 'bg-emerald-600 text-white'
-                              : 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                          }`}
-                        >
-                          <BookOpen className="h-3.5 w-3.5" />
-                          <span>对照考点：{currentQ.linkedConcept.replace(/^考点-/, '')}</span>
-                        </button>
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrawerOverrideLink(null);
+                              setShowConceptDrawer((v) => !v);
+                            }}
+                            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-bold ${
+                              showConceptDrawer
+                                ? 'bg-emerald-600 text-white'
+                                : 'border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                            }`}
+                          >
+                            <BookOpen className="h-3.5 w-3.5" />
+                            <span>对照考点：{currentQ.linkedConcept.replace(/^考点-/, '')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDrillConcept(currentQ.linkedConcept);
+                              setActiveIdx(0);
+                              setShowAnswer(false);
+                            }}
+                            title="拉取同考点的 3 道题趁热打铁连刷"
+                            className="inline-flex items-center gap-1 rounded-xl border border-amber-500/35 bg-amber-500/10 px-2 py-1.5 font-bold text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+                          >
+                            <Repeat className="h-3 w-3" />
+                            <span>同考点连刷</span>
+                          </button>
+                        </>
                       )}
                       {currentQ.videoUrl && (
                         <a
@@ -981,6 +1218,12 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                             src={src}
                             alt={currentQ.title}
                             onClick={() => setZoomImg(src)}
+                            style={{
+                              filter:
+                                [bleachImages ? 'contrast(1.35) brightness(1.08)' : '', invertImages ? 'invert(0.92) hue-rotate(180deg)' : '']
+                                  .filter(Boolean)
+                                  .join(' ') || undefined,
+                            }}
                             className="mx-auto max-h-[380px] w-auto max-w-full cursor-zoom-in rounded-xl border border-[var(--border-subtle)] bg-white p-1.5 object-contain shadow-2xs"
                           />
                         );
@@ -1009,6 +1252,8 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   onTogglePrevInk={() => setShowPrevInk((v) => !v)}
                   onInkHistoryPush={pushInkHistory}
                   onClearPageStrokes={handleClearPageStrokes}
+                  onDiagnoseScratchpad={(png) => void handleDiagnoseScratchpad(png)}
+                  diagnosing={aiDiagnoseBusy}
                 />
 
                 {/* Answer Reveal + Prev/Next + FSRS Rating */}
@@ -1082,6 +1327,12 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                                 src={src}
                                 alt="原书解析"
                                 onClick={() => setZoomImg(src)}
+                                style={{
+                                  filter:
+                                    [bleachImages ? 'contrast(1.35) brightness(1.08)' : '', invertImages ? 'invert(0.92) hue-rotate(180deg)' : '']
+                                      .filter(Boolean)
+                                      .join(' ') || undefined,
+                                }}
                                 className="mx-auto max-h-[520px] w-auto max-w-full cursor-zoom-in rounded-xl border border-emerald-500/35 bg-white p-1.5 object-contain"
                               />
                             );
@@ -1099,9 +1350,33 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                         </div>
                       )}
 
-                      {/* 5-Grade FSRS-5 Rating */}
-                      <div className="rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.05] p-3">
-                        <div className="mb-2 flex items-center justify-between text-xs font-bold">
+                      {/* #4 Error Reason Tag Chips + 5-Grade FSRS-5 Rating */}
+                      <div className="space-y-2.5 rounded-2xl border border-indigo-500/30 bg-indigo-500/[0.05] p-3">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          <span className="font-bold text-[var(--text-secondary)]">错因标记（随评分写回 YAML）：</span>
+                          {ERROR_REASON_CHIPS.map((tag) => {
+                            const active = selectedErrorTags.includes(tag);
+                            return (
+                              <button
+                                key={tag}
+                                type="button"
+                                onClick={() =>
+                                  setSelectedErrorTags((prev) =>
+                                    prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                                  )
+                                }
+                                className={`rounded-lg px-2 py-0.5 font-semibold transition-colors ${
+                                  active
+                                    ? 'bg-rose-600 text-white'
+                                    : 'border border-[var(--border-subtle)] bg-[var(--bg-panel)] hover:border-rose-400'
+                                }`}
+                              >
+                                {active ? `✓ ${tag}` : tag}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div className="flex items-center justify-between text-xs font-bold">
                           <span className="inline-flex items-center gap-1">
                             <CheckCircle2 className="h-3.5 w-3.5 text-indigo-600" />
                             <span>FSRS-5 记忆评分（实时写回原题 YAML 并计算下次复习日期）</span>
@@ -1201,6 +1476,22 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                       className="flex-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 text-xs outline-none focus:border-indigo-500"
                     />
                   </div>
+
+                  {/* Rendered AI Scratchpad Diagnosis (#1) */}
+                  {aiDiagnoseMd && (
+                    <div className="space-y-1.5 rounded-xl border border-violet-500/35 bg-violet-500/[0.06] p-4">
+                      <div className="text-xs font-extrabold text-violet-700 dark:text-violet-300">
+                        ✍️ AI 演算草稿逐行批改结果
+                      </div>
+                      <VaultMarkdownRenderer
+                        markdown={aiDiagnoseMd}
+                        onNavigateLink={(target) => {
+                          setDrawerOverrideLink(target);
+                          setShowConceptDrawer(true);
+                        }}
+                      />
+                    </div>
+                  )}
 
                   {/* Rendered Deep Explanation */}
                   {(aiExplainStreaming || currentQ.aiExplain) ? (
@@ -1318,6 +1609,14 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                 onCloseDrawer={() => setShowConceptDrawer(false)}
               />
             </aside>
+          )}
+
+          {/* #9 & #10 Right Slide-Over Formula & Routh Cheatsheet Drawer */}
+          {showFormulaDrawer && (
+            <FormulaCheatDrawer
+              defaultSubject={currentQ?.subject || (subject === 'control' ? 'control' : 'math')}
+              onClose={() => setShowFormulaDrawer(false)}
+            />
           )}
         </div>
       )}
