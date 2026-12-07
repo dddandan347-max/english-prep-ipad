@@ -896,3 +896,381 @@ export async function resolveVaultAsset(
     contentType: MIME_BY_EXT[ext] || 'application/octet-stream',
   };
 }
+
+export interface VaultSubjectStatsResponse {
+  ok: boolean;
+  subject: 'math' | 'control' | 'all';
+  scannedAt: number;
+  summary: {
+    notesCount: number;
+    totalQuestions: number;
+    started: number;
+    mastered: number;
+    dueToday: number;
+    overdue: number;
+    wrong: number;
+    aiExplained: number;
+    avgProficiency: number;
+    totalReviews: number;
+  };
+  notesBySubject: {
+    math: number;
+    control: number;
+    english: number;
+    other: number;
+    total: number;
+  };
+  ratingDistribution: Array<{ rating: string; count: number }>;
+  upcomingDue7Days: Array<{ date: string; label: string; count: number }>;
+  recentActivity14Days: Array<{ date: string; label: string; count: number }>;
+  byBook: Array<{
+    book: string;
+    total: number;
+    started: number;
+    mastered: number;
+    due: number;
+    wrong: number;
+    ai: number;
+    avgProficiency: number;
+  }>;
+  byChapter: Array<{
+    chapter: string;
+    total: number;
+    started: number;
+    mastered: number;
+    due: number;
+    wrong: number;
+    avgProficiency: number;
+  }>;
+  byQtype: Array<{
+    qtype: string;
+    total: number;
+    started: number;
+    wrong: number;
+    avgProficiency: number;
+  }>;
+  weakConcepts: Array<{
+    concept: string;
+    conceptPath: string | null;
+    total: number;
+    started: number;
+    wrong: number;
+    due: number;
+    avgProficiency: number;
+  }>;
+  subjectBreakdown: {
+    math: {
+      notes: number;
+      questions: number;
+      started: number;
+      mastered: number;
+      due: number;
+      wrong: number;
+      ai: number;
+      avgProficiency: number;
+    };
+    control: {
+      notes: number;
+      questions: number;
+      started: number;
+      mastered: number;
+      due: number;
+      wrong: number;
+      ai: number;
+      avgProficiency: number;
+    };
+    english: { notes: number };
+    other: { notes: number };
+  };
+}
+
+function isoDateOffset(base: Date, daysOffset: number): string {
+  const d = new Date(base.getTime() + daysOffset * 86400 * 1000);
+  return d.toISOString().slice(0, 10);
+}
+
+export async function computeVaultSubjectStats(
+  subject: 'math' | 'control' | 'all' = 'all'
+): Promise<VaultSubjectStatsResponse> {
+  const idx = await getVaultIndex();
+  const now = new Date();
+  const todayIso = now.toISOString().slice(0, 10);
+
+  const notesBySubject = { math: 0, control: 0, english: 0, other: 0, total: 0 };
+  for (const meta of idx.notesByRel.values()) {
+    notesBySubject.total++;
+    notesBySubject[meta.subject]++;
+  }
+
+  const buildSubStats = (subj: 'math' | 'control') => {
+    const qs = idx.questionsList.filter((q) => q.subject === subj);
+    let started = 0;
+    let mastered = 0;
+    let due = 0;
+    let wrong = 0;
+    let ai = 0;
+    let profSum = 0;
+    for (const q of qs) {
+      if (q.reps >= 1) started++;
+      if (q.reps >= 1 && q.proficiency >= 100) mastered++;
+      if (q.reps >= 1 && q.nextReview && q.nextReview <= todayIso) due++;
+      if (q.errors > 0 || q.lastRating === '忘了') wrong++;
+      if (q.hasAiExplain) ai++;
+      if (q.reps >= 1) profSum += q.proficiency;
+    }
+    return {
+      notes: notesBySubject[subj],
+      questions: qs.length,
+      started,
+      mastered,
+      due,
+      wrong,
+      ai,
+      avgProficiency: started > 0 ? Math.round(profSum / started) : 0,
+    };
+  };
+
+  const list = idx.questionsList.filter((item) =>
+    subject === 'all' ? true : item.subject === subject
+  );
+
+  let started = 0;
+  let mastered = 0;
+  let dueToday = 0;
+  let overdue = 0;
+  let wrong = 0;
+  let aiExplained = 0;
+  let profSum = 0;
+  let totalReviews = 0;
+
+  const ratingOrder = ['未做', '忘了', '困难', '良好', '简单', '完全理解'];
+  const ratingCounts = new Map<string, number>(ratingOrder.map((r) => [r, 0]));
+
+  const upcomingMap = new Map<string, number>();
+  for (let d = 0; d < 7; d++) upcomingMap.set(isoDateOffset(now, d), 0);
+
+  const activityMap = new Map<string, number>();
+  for (let d = -13; d <= 0; d++) activityMap.set(isoDateOffset(now, d), 0);
+
+  const bookAgg = new Map<
+    string,
+    { total: number; started: number; mastered: number; due: number; wrong: number; ai: number; profSum: number }
+  >();
+  const chapterAgg = new Map<
+    string,
+    { total: number; started: number; mastered: number; due: number; wrong: number; profSum: number }
+  >();
+  const qtypeAgg = new Map<
+    string,
+    { total: number; started: number; wrong: number; profSum: number }
+  >();
+  const conceptAgg = new Map<
+    string,
+    { conceptPath: string | null; total: number; started: number; wrong: number; due: number; profSum: number }
+  >();
+
+  for (const item of list) {
+    const isStarted = item.reps >= 1;
+    const isMastered = isStarted && item.proficiency >= 100;
+    const isDue = isStarted && Boolean(item.nextReview) && item.nextReview <= todayIso;
+    const isOverdue = isStarted && Boolean(item.nextReview) && item.nextReview < todayIso;
+    const isWrong = item.errors > 0 || item.lastRating === '忘了';
+
+    if (isStarted) {
+      started++;
+      profSum += item.proficiency;
+    }
+    if (isMastered) mastered++;
+    if (isDue) dueToday++;
+    if (isOverdue) overdue++;
+    if (isWrong) wrong++;
+    if (item.hasAiExplain) aiExplained++;
+    totalReviews += item.reps;
+
+    const rKey = ratingCounts.has(item.lastRating) ? item.lastRating : isStarted ? '良好' : '未做';
+    ratingCounts.set(rKey, (ratingCounts.get(rKey) || 0) + 1);
+
+    if (isStarted && item.nextReview) {
+      if (item.nextReview <= todayIso) {
+        upcomingMap.set(todayIso, (upcomingMap.get(todayIso) || 0) + 1);
+      } else if (upcomingMap.has(item.nextReview)) {
+        upcomingMap.set(item.nextReview, (upcomingMap.get(item.nextReview) || 0) + 1);
+      }
+    }
+
+    if (item.lastReview && activityMap.has(item.lastReview)) {
+      activityMap.set(item.lastReview, (activityMap.get(item.lastReview) || 0) + 1);
+    }
+
+    const b = bookAgg.get(item.book) || {
+      total: 0,
+      started: 0,
+      mastered: 0,
+      due: 0,
+      wrong: 0,
+      ai: 0,
+      profSum: 0,
+    };
+    b.total++;
+    if (isStarted) {
+      b.started++;
+      b.profSum += item.proficiency;
+    }
+    if (isMastered) b.mastered++;
+    if (isDue) b.due++;
+    if (isWrong) b.wrong++;
+    if (item.hasAiExplain) b.ai++;
+    bookAgg.set(item.book, b);
+
+    const ch = chapterAgg.get(item.chapter) || {
+      total: 0,
+      started: 0,
+      mastered: 0,
+      due: 0,
+      wrong: 0,
+      profSum: 0,
+    };
+    ch.total++;
+    if (isStarted) {
+      ch.started++;
+      ch.profSum += item.proficiency;
+    }
+    if (isMastered) ch.mastered++;
+    if (isDue) ch.due++;
+    if (isWrong) ch.wrong++;
+    chapterAgg.set(item.chapter, ch);
+
+    const qt = qtypeAgg.get(item.qtype) || { total: 0, started: 0, wrong: 0, profSum: 0 };
+    qt.total++;
+    if (isStarted) {
+      qt.started++;
+      qt.profSum += item.proficiency;
+    }
+    if (isWrong) qt.wrong++;
+    qtypeAgg.set(item.qtype, qt);
+
+    if (item.linkedConcept) {
+      const c = conceptAgg.get(item.linkedConcept) || {
+        conceptPath: item.linkedConceptPath,
+        total: 0,
+        started: 0,
+        wrong: 0,
+        due: 0,
+        profSum: 0,
+      };
+      if (!c.conceptPath && item.linkedConceptPath) c.conceptPath = item.linkedConceptPath;
+      c.total++;
+      if (isStarted) {
+        c.started++;
+        c.profSum += item.proficiency;
+      }
+      if (isWrong) c.wrong++;
+      if (isDue) c.due++;
+      conceptAgg.set(item.linkedConcept, c);
+    }
+  }
+
+  const upcomingDue7Days = Array.from(upcomingMap.entries()).map(([date, count], idx) => ({
+    date,
+    label: idx === 0 ? '今天' : idx === 1 ? '明天' : date.slice(5),
+    count,
+  }));
+
+  const recentActivity14Days = Array.from(activityMap.entries()).map(([date, count], idx, arr) => ({
+    date,
+    label: idx === arr.length - 1 ? '今天' : date.slice(5),
+    count,
+  }));
+
+  const byBook = Array.from(bookAgg.entries())
+    .map(([book, v]) => ({
+      book,
+      total: v.total,
+      started: v.started,
+      mastered: v.mastered,
+      due: v.due,
+      wrong: v.wrong,
+      ai: v.ai,
+      avgProficiency: v.started > 0 ? Math.round(v.profSum / v.started) : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const byChapter = Array.from(chapterAgg.entries())
+    .map(([chapter, v]) => ({
+      chapter,
+      total: v.total,
+      started: v.started,
+      mastered: v.mastered,
+      due: v.due,
+      wrong: v.wrong,
+      avgProficiency: v.started > 0 ? Math.round(v.profSum / v.started) : 0,
+    }))
+    .sort((a, b) => a.chapter.localeCompare(b.chapter, 'zh-CN', { numeric: true }));
+
+  const byQtype = Array.from(qtypeAgg.entries())
+    .map(([qtype, v]) => ({
+      qtype,
+      total: v.total,
+      started: v.started,
+      wrong: v.wrong,
+      avgProficiency: v.started > 0 ? Math.round(v.profSum / v.started) : 0,
+    }))
+    .sort((a, b) => b.total - a.total);
+
+  const weakConcepts = Array.from(conceptAgg.entries())
+    .map(([concept, v]) => ({
+      concept,
+      conceptPath: v.conceptPath,
+      total: v.total,
+      started: v.started,
+      wrong: v.wrong,
+      due: v.due,
+      avgProficiency: v.started > 0 ? Math.round(v.profSum / v.started) : 0,
+    }))
+    .sort((a, b) => {
+      if (b.wrong !== a.wrong) return b.wrong - a.wrong;
+      if (a.started > 0 && b.started > 0 && a.avgProficiency !== b.avgProficiency) {
+        return a.avgProficiency - b.avgProficiency;
+      }
+      if ((b.started > 0 ? 1 : 0) !== (a.started > 0 ? 1 : 0)) {
+        return (b.started > 0 ? 1 : 0) - (a.started > 0 ? 1 : 0);
+      }
+      return b.total - a.total;
+    })
+    .slice(0, 12);
+
+  return {
+    ok: true,
+    subject,
+    scannedAt: idx.scannedAt,
+    summary: {
+      notesCount: subject === 'all' ? notesBySubject.total : notesBySubject[subject],
+      totalQuestions: list.length,
+      started,
+      mastered,
+      dueToday,
+      overdue,
+      wrong,
+      aiExplained,
+      avgProficiency: started > 0 ? Math.round(profSum / started) : 0,
+      totalReviews,
+    },
+    notesBySubject,
+    ratingDistribution: ratingOrder.map((rating) => ({
+      rating,
+      count: ratingCounts.get(rating) || 0,
+    })),
+    upcomingDue7Days,
+    recentActivity14Days,
+    byBook,
+    byChapter,
+    byQtype,
+    weakConcepts,
+    subjectBreakdown: {
+      math: buildSubStats('math'),
+      control: buildSubStats('control'),
+      english: { notes: notesBySubject.english },
+      other: { notes: notesBySubject.other },
+    },
+  };
+}

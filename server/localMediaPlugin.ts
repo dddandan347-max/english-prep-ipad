@@ -11,6 +11,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 import {
   atomicWriteVaultFile,
   buildNotesTree,
+  computeVaultSubjectStats,
   getVaultIndex,
   queryVaultQuestions,
   rateVaultQuestion,
@@ -1471,6 +1472,22 @@ function attachMediaMiddlewares(
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, hits: [], error: err instanceof Error ? err.message : '搜索失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/stats' && req.method === 'GET') {
+      const subject = (parsed.searchParams.get('subject') || 'all') as 'math' | 'control' | 'all';
+      void computeVaultSubjectStats(subject)
+        .then((stats) => {
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify(stats));
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '统计计算失败' }));
         });
       return;
     }

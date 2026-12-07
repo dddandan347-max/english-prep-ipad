@@ -28,6 +28,7 @@ import {
   scheduleFsrsCard,
 } from '../src/services/fsrsScheduler.ts';
 import {
+  computeVaultSubjectStats,
   extractH2Section,
   getVaultIndex,
   resolveVaultAsset,
@@ -833,4 +834,25 @@ test('parseSimpleMermaidGraph parses subgraphs & labeled edges and notes rendere
     'utf8'
   );
   assert.ok(!rendererSrc.includes('bg-stone-900'));
+});
+
+test('computeVaultSubjectStats aggregates math, control, and overall vault metrics cleanly', async () => {
+  const mathStats = await computeVaultSubjectStats('math');
+  const ctrlStats = await computeVaultSubjectStats('control');
+  const allStats = await computeVaultSubjectStats('all');
+
+  assert.equal(mathStats.ok, true);
+  assert.ok(mathStats.summary.totalQuestions > 3000);
+  assert.ok(ctrlStats.summary.totalQuestions > 2000);
+  assert.equal(
+    allStats.summary.totalQuestions,
+    mathStats.summary.totalQuestions + ctrlStats.summary.totalQuestions
+  );
+  assert.equal(mathStats.upcomingDue7Days.length, 7);
+  assert.equal(mathStats.recentActivity14Days.length, 14);
+  assert.equal(mathStats.ratingDistribution.length, 6);
+  assert.ok(mathStats.byBook.length > 0 && mathStats.byChapter.length > 0);
+  assert.ok(ctrlStats.byBook.length > 0 && ctrlStats.byChapter.length > 0);
+  assert.equal(allStats.subjectBreakdown.math.questions, mathStats.summary.totalQuestions);
+  assert.equal(allStats.subjectBreakdown.control.questions, ctrlStats.summary.totalQuestions);
 });

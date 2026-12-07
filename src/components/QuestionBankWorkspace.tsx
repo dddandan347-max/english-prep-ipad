@@ -44,6 +44,12 @@ import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
 interface QuestionBankWorkspaceProps {
   subject: 'math' | 'control' | 'all';
   mode: 'practice' | 'review';
+  initialFilter?: {
+    book?: string;
+    chapter?: string;
+    status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+    key: number;
+  } | null;
 }
 
 const RATING_STYLE: Record<FsrsRating, { hint: string; cls: string }> = {
@@ -54,7 +60,11 @@ const RATING_STYLE: Record<FsrsRating, { hint: string; cls: string }> = {
   完全理解: { hint: '毕业', cls: 'bg-violet-600 hover:bg-violet-700 text-white' },
 };
 
-export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ subject, mode }) => {
+export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
+  subject,
+  mode,
+  initialFilter,
+}) => {
   const [practiceStyle, setPracticeStyle] = useState<'single' | 'mock'>('single');
   const [showList, setShowList] = useState(true);
 
@@ -124,15 +134,26 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({ su
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 3200);
   };
 
+  const appliedFilterKeyRef = useRef<number | null>(null);
   useEffect(() => {
-    setStatus(mode === 'review' ? 'all' : 'all');
     setPracticeStyle('single');
     setMockStarted(false);
     setMockSubmitted(false);
     setShowAnswer(false);
     setShowPrevInk(false);
     setActiveIdx(0);
-  }, [subject, mode]);
+    if (initialFilter && appliedFilterKeyRef.current === initialFilter.key) {
+      return;
+    }
+    if (initialFilter) {
+      appliedFilterKeyRef.current = initialFilter.key;
+      setBook(initialFilter.book || 'all');
+      setChapter(initialFilter.chapter || 'all');
+      setStatus(initialFilter.status || 'all');
+      return;
+    }
+    setStatus('all');
+  }, [subject, mode, initialFilter]);
 
   const loadQuestions = useCallback(async () => {
     setLoading(true);

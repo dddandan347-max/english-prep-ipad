@@ -303,3 +303,100 @@ export function streamNoteAiChat(
     signal
   );
 }
+
+export interface VaultSubjectStatsResponse {
+  ok: boolean;
+  subject: 'math' | 'control' | 'all';
+  scannedAt: number;
+  summary: {
+    notesCount: number;
+    totalQuestions: number;
+    started: number;
+    mastered: number;
+    dueToday: number;
+    overdue: number;
+    wrong: number;
+    aiExplained: number;
+    avgProficiency: number;
+    totalReviews: number;
+  };
+  notesBySubject: {
+    math: number;
+    control: number;
+    english: number;
+    other: number;
+    total: number;
+  };
+  ratingDistribution: Array<{ rating: string; count: number }>;
+  upcomingDue7Days: Array<{ date: string; label: string; count: number }>;
+  recentActivity14Days: Array<{ date: string; label: string; count: number }>;
+  byBook: Array<{
+    book: string;
+    total: number;
+    started: number;
+    mastered: number;
+    due: number;
+    wrong: number;
+    ai: number;
+    avgProficiency: number;
+  }>;
+  byChapter: Array<{
+    chapter: string;
+    total: number;
+    started: number;
+    mastered: number;
+    due: number;
+    wrong: number;
+    avgProficiency: number;
+  }>;
+  byQtype: Array<{
+    qtype: string;
+    total: number;
+    started: number;
+    wrong: number;
+    avgProficiency: number;
+  }>;
+  weakConcepts: Array<{
+    concept: string;
+    conceptPath: string | null;
+    total: number;
+    started: number;
+    wrong: number;
+    due: number;
+    avgProficiency: number;
+  }>;
+  subjectBreakdown: {
+    math: {
+      notes: number;
+      questions: number;
+      started: number;
+      mastered: number;
+      due: number;
+      wrong: number;
+      ai: number;
+      avgProficiency: number;
+    };
+    control: {
+      notes: number;
+      questions: number;
+      started: number;
+      mastered: number;
+      due: number;
+      wrong: number;
+      ai: number;
+      avgProficiency: number;
+    };
+    english: { notes: number };
+    other: { notes: number };
+  };
+  error?: string;
+}
+
+export async function fetchVaultStats(
+  subject: 'math' | 'control' | 'all'
+): Promise<VaultSubjectStatsResponse> {
+  const res = await fetch(`./api/vault/stats?subject=${encodeURIComponent(subject)}`);
+  const data = (await res.json()) as VaultSubjectStatsResponse;
+  if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}

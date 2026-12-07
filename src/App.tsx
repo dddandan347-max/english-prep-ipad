@@ -77,9 +77,12 @@ const VaultNotesWorkspace = lazy(() =>
 const QuestionBankWorkspace = lazy(() =>
   import('./components/QuestionBankWorkspace').then((m) => ({ default: m.QuestionBankWorkspace }))
 );
+const SubjectStatsPanel = lazy(() =>
+  import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
+);
 
 type SubjectChannel = 'english' | 'math' | 'control' | 'vault';
-type SubjectMode = 'notes' | 'practice' | 'review';
+type SubjectMode = 'notes' | 'practice' | 'review' | 'stats';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
   { key: 'all', label: '全部套卷与模块' },
@@ -154,6 +157,12 @@ export const App: React.FC = () => {
   });
   const [subjectMode, setSubjectMode] = useState<SubjectMode>('practice');
   const [vaultOpenTarget, setVaultOpenTarget] = useState<{ path?: string; link?: string } | null>(null);
+  const [qbankFilterJump, setQbankFilterJump] = useState<{
+    book?: string;
+    chapter?: string;
+    status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+    key: number;
+  } | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
     paperId: string;
     sectionId?: string;
@@ -693,8 +702,11 @@ export const App: React.FC = () => {
                     } catch {
                       // ignore
                     }
-                    if (ch.key === 'vault') setSubjectMode('notes');
-                    else if (subjectMode === 'notes' && ch.key === 'english') setSubjectMode('practice');
+                    if (subjectMode !== 'stats') {
+                      if (ch.key === 'vault') setSubjectMode('notes');
+                      else if (subjectMode === 'notes' && ch.key === 'english') setSubjectMode('practice');
+                    }
+                    setQbankFilterJump(null);
                   }}
                   className={`rounded-xl px-3 py-1.5 transition-colors ${
                     activeSubject === ch.key
@@ -743,10 +755,65 @@ export const App: React.FC = () => {
               >
                 🔁 {activeSubject === 'vault' ? '全科到期复习' : '复习模式'}
               </button>
+              <button
+                type="button"
+                onClick={() => setSubjectMode('stats')}
+                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                  subjectMode === 'stats'
+                    ? 'bg-indigo-600 text-white shadow-2xs'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                📊 统计
+              </button>
             </div>
           </div>
 
-          {activeSubject === 'math' || activeSubject === 'control' || activeSubject === 'vault' ? (
+          {subjectMode === 'stats' ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                    正在加载学科统计面板…
+                  </div>
+                }
+              >
+                <SubjectStatsPanel
+                  subject={activeSubject}
+                  papers={allPapers}
+                  todayMinutes={studyBannerStats.todayMin}
+                  dailyGoalMinutes={studyBannerStats.goalMin}
+                  daysToExam={studyBannerStats.daysLeft}
+                  onSwitchSubjectAndMode={(subj, mode, filter) => {
+                    setActiveSubject(subj);
+                    try {
+                      localStorage.setItem('engprep_active_subject', subj);
+                    } catch {
+                      // ignore
+                    }
+                    if (filter) {
+                      setQbankFilterJump({ ...filter, key: Date.now() });
+                    } else {
+                      setQbankFilterJump(null);
+                    }
+                    setSubjectMode(mode);
+                  }}
+                  onOpenNoteLink={(subj, link) => {
+                    setActiveSubject(subj);
+                    setVaultOpenTarget(link.includes('/') ? { path: link } : { link });
+                    setSubjectMode('notes');
+                  }}
+                  onOpenEnglishModal={(modal) => {
+                    if (modal === 'analytics') setShowAnalytics(true);
+                    else if (modal === 'dossier') setShowDossier(true);
+                    else if (modal === 'anki') setShowAnkiDrawer(true);
+                    else if (modal === 'writing') setShowWritingNotes(true);
+                    else if (modal === 'video') setShowVideoStudio(true);
+                  }}
+                />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeSubject === 'math' || activeSubject === 'control' || activeSubject === 'vault' ? (
             <ErrorBoundary>
               <Suspense
                 fallback={
@@ -765,6 +832,7 @@ export const App: React.FC = () => {
                   <QuestionBankWorkspace
                     subject={activeSubject === 'vault' ? 'all' : activeSubject}
                     mode={subjectMode === 'review' ? 'review' : 'practice'}
+                    initialFilter={qbankFilterJump}
                   />
                 )}
               </Suspense>
