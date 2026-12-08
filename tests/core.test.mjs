@@ -117,6 +117,11 @@ import {
   matchChineseClauseSpan,
   splitClausesForDiagram,
 } from '../src/components/SentenceStructureDiagram.tsx';
+import {
+  buildDeepWordAnalysisPrompt,
+  DEEP_WORD_ANALYSIS_VERSION,
+  normalizeDeepWordAnalysis,
+} from '../src/services/wordAnalysisFormat.ts';
 import { KAOYAN1_PAPERS } from '../src/data/papers/kaoyan1.ts';
 import { KAOYAN2_PAPERS } from '../src/data/papers/kaoyan2.ts';
 import { CET6_PAPERS } from '../src/data/papers/cet6.ts';
@@ -1550,4 +1555,81 @@ test('review mode allows erasing exam-layer ink, undoing across layers, and dele
     !examWsText.includes('.filter((s) => s.layer === activeLayer)'),
     'ExamWorkspace fallback undo should not restrict undo to activeLayer only'
   );
+});
+
+test('deep word analysis prompt & normalizer cover all meanings, current meaning, exam points & UI rendering', () => {
+  assert.equal(DEEP_WORD_ANALYSIS_VERSION, 2);
+  const prompt = buildDeepWordAnalysisPrompt(
+    'addressed',
+    'address',
+    'Governments must address climate inequality.'
+  );
+  for (const key of [
+    'allMeanings',
+    'contextMeaning',
+    'examPoints',
+    'collocations',
+    'synonyms',
+    'wordFamily',
+    'confusables',
+  ]) {
+    assert.ok(prompt.includes(key), `prompt should request ${key}`);
+  }
+
+  const normalized = normalizeDeepWordAnalysis(
+    {
+      phonetic: 'US /əˈdres/',
+      contextMeaning: 'v. 处理，解决，应对',
+      sentenceTranslation: '各国政府必须解决气候不平等问题。',
+      isPolysemy: true,
+      polysemyNote: '熟义：地址/演讲 → 考义：v. 设法解决',
+      allMeanings: [
+        { pos: 'v.', defs: ['处理，设法解决', '向……发表演说', '写姓名地址'], isCurrent: true },
+        { pos: 'n.', defs: ['地址，住址', '演讲，致辞'], isCurrent: false },
+      ],
+      examPoints: ['阅读高频熟词僻义：address a problem = solve/tackle', '写作升级表达替换 solve'],
+      grammarAndUsage: '及物动词直接接问题/挑战作宾语',
+      collocations: [{ phrase: 'address the issue', meaning: '解决该问题' }],
+      synonyms: ['tackle (处理)', 'cope with (应对)'],
+      wordFamily: ['addressable (adj. 可处理的)'],
+      confusables: [{ word: 'redress', meaning: 'v. 纠正，补偿', diff: '侧重纠正不公或过错' }],
+      pitfalls: '不要机械译成“演讲”或“写地址”',
+    },
+    {
+      cacheKey: 'v2::address::abc',
+      word: 'addressed',
+      lemma: 'address',
+      sentence: 'Governments must address climate inequality.',
+    }
+  );
+  assert.equal(normalized.schemaVersion, 2);
+  assert.equal(normalized.allMeanings?.length, 2);
+  assert.equal(normalized.allMeanings?.[0]?.isCurrent, true);
+  assert.equal(normalized.examPoints?.length, 2);
+  assert.equal(normalized.collocations?.[0]?.phrase, 'address the issue');
+  assert.equal(normalized.synonyms?.length, 2);
+  assert.equal(normalized.wordFamily?.length, 1);
+  assert.equal(normalized.confusables?.[0]?.word, 'redress');
+
+  const partial = normalizeDeepWordAnalysis(
+    { contextMeaning: 'n. 测试', allMeanings: 'invalid', examPoints: '考点A；考点B' },
+    { cacheKey: 'v2::x::y', word: 'x', lemma: 'x', sentence: 'x' }
+  );
+  assert.equal(partial.schemaVersion, 2);
+  assert.deepEqual(partial.examPoints, ['考点A', '考点B']);
+  assert.equal(partial.allMeanings, undefined);
+
+  const popoverText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'WordDetailPopover.tsx'),
+    'utf8'
+  );
+  assert.ok(popoverText.includes('data-testid="ai-all-meanings"'));
+  assert.ok(popoverText.includes('data-testid="ai-exam-points"'));
+  assert.ok(popoverText.includes('data-testid="ai-word-refresh-btn"'));
+
+  const dsText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'services', 'deepseekService.ts'),
+    'utf8'
+  );
+  assert.ok(dsText.includes('v${DEEP_WORD_ANALYSIS_VERSION}::'));
 });

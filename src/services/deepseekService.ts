@@ -10,6 +10,11 @@ import type {
 } from '@/types/vocab';
 import type { ExamCategory, ExamPaper, QuestionItem, SubjectiveFeedback } from '@/types/exam';
 import { findPrebuiltSentenceXray } from './prebuiltIntensiveService';
+import {
+  buildDeepWordAnalysisPrompt,
+  DEEP_WORD_ANALYSIS_VERSION,
+  normalizeDeepWordAnalysis,
+} from './wordAnalysisFormat';
 
 interface ChatMessage {
   role: 'system' | 'user' | 'assistant';
@@ -216,59 +221,38 @@ export async function callDeepSeekStream(
 export async function analyzeWordInContext(
   word: string,
   lemma: string,
-  sentence: string
+  sentence: string,
+  options?: { forceRefresh?: boolean }
 ): Promise<ContextAiWordAnalysis> {
-  const cacheKey = `${lemma.toLowerCase()}::${hashString(sentence.trim())}`;
-  const cached = await db.aiWordCache.get(cacheKey);
-  if (cached) return cached;
+  const cacheKey = `v${DEEP_WORD_ANALYSIS_VERSION}::${lemma.toLowerCase()}::${hashString(sentence.trim())}`;
+  if (!options?.forceRefresh) {
+    const cached = await db.aiWordCache.get(cacheKey);
+    if (cached && cached.schemaVersion === DEEP_WORD_ANALYSIS_VERSION) {
+      return cached;
+    }
+  }
 
-  const prompt = `你是顶尖的考研英语（一）与大学英语六级命题研究专家。请分析目标词在下面这句真题原句中的精确用法，严格返回 JSON 对象（不要输出多余解释）：
-目标单词: "${word}" (原型: "${lemma}")
-真题原句: "${sentence}"
-
-请严格按此 JSON 结构输出：
-{
-  "contextMeaning": "该词在本句中最贴切的中文释义（含词性，简明精准，如 'v. 设法解决，处理'）",
-  "sentenceTranslation": "整句真题原句的地道中文精译",
-  "isPolysemy": true或false（判断该词在本句是否考查了考研/六级高频【熟词僻义】或非第一常见义）,
-  "polysemyNote": "若isPolysemy为true，点明熟义是什么、本句僻义是什么及记忆钩子；否则填空字符串",
-  "grammarAndUsage": "结合本句简析该词的固定搭配、介词接法或语法功能（60字以内）",
-  "pitfalls": "考生易错陷阱或最常混淆的形近/近义词提醒（60字以内）"
-}`;
+  const prompt = buildDeepWordAnalysisPrompt(word, lemma, sentence);
 
   const raw = await callDeepSeekChat(
     [
       {
         role: 'system',
-        content: '你只输出合法紧凑的 JSON 对象，专门服务考研英一与六级真题精读。',
+        content:
+          '你只输出合法完整的 JSON 对象，专门服务考研英一与六级真题词汇深度精读（覆盖全部词性义项、当前语境义与真题考点）。',
       },
       { role: 'user', content: prompt },
     ],
     { useReasoner: false, jsonMode: true, temperature: 0.2 }
   );
 
-  const parsed = extractJsonObject<{
-    contextMeaning: string;
-    sentenceTranslation: string;
-    isPolysemy: boolean;
-    polysemyNote?: string;
-    grammarAndUsage: string;
-    pitfalls: string;
-  }>(raw);
-
-  const entry: ContextAiWordAnalysis = {
+  const parsed = extractJsonObject<Record<string, unknown>>(raw);
+  const entry = normalizeDeepWordAnalysis(parsed, {
     cacheKey,
     word,
     lemma,
     sentence,
-    contextMeaning: parsed.contextMeaning || '',
-    sentenceTranslation: parsed.sentenceTranslation || '',
-    isPolysemy: Boolean(parsed.isPolysemy),
-    polysemyNote: parsed.polysemyNote || '',
-    grammarAndUsage: parsed.grammarAndUsage || '',
-    pitfalls: parsed.pitfalls || '',
-    createdAt: Date.now(),
-  };
+  });
 
   await db.aiWordCache.put(entry);
   return entry;

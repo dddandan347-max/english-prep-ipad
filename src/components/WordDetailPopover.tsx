@@ -124,22 +124,25 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
 
   const roleMeta = useMemo(() => detectDiscourseRole(lemma), [lemma]);
 
-  const triggerAiAnalysis = React.useCallback(async () => {
-    setAiLoading(true);
-    setAiError(null);
-    try {
-      const res = await analyzeWordInContext(word, lemma, sentence);
-      setAiData(res);
-    } catch (err) {
-      setAiError(err instanceof Error ? err.message : 'DeepSeek 语境分析失败');
-    } finally {
-      setAiLoading(false);
-    }
-  }, [word, lemma, sentence]);
+  const triggerAiAnalysis = React.useCallback(
+    async (forceRefresh = false) => {
+      setAiLoading(true);
+      setAiError(null);
+      try {
+        const res = await analyzeWordInContext(word, lemma, sentence, { forceRefresh });
+        setAiData(res);
+      } catch (err) {
+        setAiError(err instanceof Error ? err.message : 'DeepSeek 语境分析失败');
+      } finally {
+        setAiLoading(false);
+      }
+    },
+    [word, lemma, sentence]
+  );
 
   useEffect(() => {
     void playWordPronunciation(lemma);
-    void triggerAiAnalysis();
+    void triggerAiAnalysis(false);
   }, [lemma, triggerAiAnalysis]);
 
   useEffect(() => {
@@ -228,13 +231,24 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
     if (isPoly) tags.push('熟词僻义');
     if (pastOccurrences.kaoyanCount + pastOccurrences.cet6Count >= 3) tags.push('高频重考词');
 
-    const dictMeanings = entry ? entry.meanings.map((m) => `${m.pos} ${m.def}`).join('；') : '';
+    const offlineMeanings = entry ? entry.meanings.map((m) => `${m.pos} ${m.def}`).join('；') : '';
+    const aiAllMeaningsText = aiData?.allMeanings?.length
+      ? aiData.allMeanings.map((m) => `${m.pos} ${m.defs.join('；')}`).join(' ｜ ')
+      : '';
+    const dictMeanings = offlineMeanings || aiAllMeaningsText;
 
     const confusablesHtml = entry?.confusables?.length
       ? entry.confusables
           .map(
             (c) =>
               `<div style="margin:3px 0;"><b>${c.word}</b> ${c.phonetic || ''} — ${c.meaning}</div>`
+          )
+          .join('')
+      : aiData?.confusables?.length
+      ? aiData.confusables
+          .map(
+            (c) =>
+              `<div style="margin:3px 0;"><b>${c.word}</b> — ${c.meaning}${c.diff ? `（${c.diff}）` : ''}</div>`
           )
           .join('')
       : '';
@@ -363,7 +377,7 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
                 className="inline-flex items-center gap-1 rounded-lg bg-blue-500/10 px-2.5 py-1 text-xs font-medium text-blue-700 active:scale-95 dark:text-blue-300"
               >
                 <Volume2 className="h-3.5 w-3.5" />
-                <span>美 {entry?.usPhonetic || '/发音/'}</span>
+                <span>美 {entry?.usPhonetic || aiData?.phonetic || '/发音/'}</span>
               </button>
               <button
                 type="button"
@@ -423,23 +437,28 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
         <div className="ipad-scroll flex-1 space-y-4 px-5 py-4">
           {tab === 'dict' && (
             <>
-              {/* DeepSeek 本句语境 */}
-              <div className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] p-3.5">
-                <div className="mb-1.5 flex items-center justify-between">
+              {/* DeepSeek 词汇全义与真题考点精析 */}
+              <div
+                data-testid="ai-word-analysis-card"
+                className="rounded-xl border border-blue-500/25 bg-blue-500/[0.06] p-3.5"
+              >
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-bold text-blue-700 dark:text-blue-300">
                     <Sparkles className="h-3.5 w-3.5" />
-                    DeepSeek 本句精准语境精析
+                    DeepSeek 词汇全义与真题考点精析
                   </span>
                   <div className="flex items-center gap-2">
-                    {aiError && (
-                      <button
-                        type="button"
-                        onClick={() => void triggerAiAnalysis()}
-                        className="inline-flex items-center gap-1 text-xs text-blue-600 underline"
-                      >
-                        <RefreshCw className="h-3 w-3" /> 重试
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      data-testid="ai-word-refresh-btn"
+                      disabled={aiLoading}
+                      onClick={() => void triggerAiAnalysis(true)}
+                      title="重新生成全义项与真题考点精析"
+                      className="inline-flex items-center gap-1 rounded-lg border border-blue-500/30 bg-[var(--bg-panel)] px-2 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-500/10 disabled:opacity-50 dark:text-blue-300"
+                    >
+                      <RefreshCw className={`h-3 w-3 ${aiLoading ? 'animate-spin' : ''}`} />
+                      <span>{aiError ? '重试' : '重新精析'}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={!paperId || !sectionId}
@@ -460,37 +479,177 @@ export const WordDetailPopover: React.FC<WordDetailPopoverProps> = ({
                   <div className="animate-pulse space-y-2 py-1 text-sm text-[var(--text-secondary)]">
                     <div className="h-4 w-2/3 rounded bg-blue-400/20" />
                     <div className="h-3.5 w-full rounded bg-blue-400/15" />
+                    <div className="h-3.5 w-5/6 rounded bg-blue-400/15" />
                   </div>
                 ) : aiData ? (
-                  <div className="space-y-1.5 text-sm">
-                    <div className="text-base font-bold text-amber-700 dark:text-amber-300">
-                      🎯 本句词义：{aiData.contextMeaning}
+                  <div className="space-y-3 text-sm">
+                    {/* 1. 当前句中精准释义 + 熟词僻义预警 + 原句精译 */}
+                    <div className="space-y-1.5">
+                      <div className="text-base font-bold text-amber-700 dark:text-amber-300">
+                        🎯 当前句中词义：{aiData.contextMeaning}
+                      </div>
+                      {aiData.polysemyNote && (
+                        <div className="rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-300">
+                          ⚠️ 熟词僻义高危提示：{aiData.polysemyNote}
+                        </div>
+                      )}
+                      {aiData.sentenceTranslation && (
+                        <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
+                          <span className="font-semibold text-[var(--text-primary)]">原句精译：</span>
+                          {aiData.sentenceTranslation}
+                        </div>
+                      )}
                     </div>
-                    {aiData.polysemyNote && (
-                      <div className="rounded-lg bg-red-500/10 px-2.5 py-1.5 text-xs font-medium text-red-700 dark:text-red-300">
-                        ⚠️ 熟词僻义提示：{aiData.polysemyNote}
+
+                    {/* 2. 全部词性与完整释义 */}
+                    {aiData.allMeanings && aiData.allMeanings.length > 0 && (
+                      <div
+                        data-testid="ai-all-meanings"
+                        className="space-y-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 p-3"
+                      >
+                        <div className="text-xs font-extrabold text-[var(--text-primary)]">
+                          📖 全部词性与完整释义
+                        </div>
+                        <div className="space-y-1.5 text-xs">
+                          {aiData.allMeanings.map((m, idx) => (
+                            <div key={idx} className="flex items-start gap-2 leading-relaxed">
+                              <span className="mt-0.5 shrink-0 rounded bg-blue-500/12 px-1.5 py-0.5 font-mono text-[11px] font-bold text-blue-700 dark:text-blue-300">
+                                {m.pos}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                {m.isCurrent && (
+                                  <span className="mr-1.5 inline-block rounded bg-amber-500/20 px-1.5 py-0.2 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                                    本句义
+                                  </span>
+                                )}
+                                <span className="text-[var(--text-primary)]">
+                                  {m.defs.map((d, di) => (di > 0 ? `；${d}` : d)).join('')}
+                                </span>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
-                    <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                      <span className="font-semibold text-[var(--text-primary)]">原句精译：</span>
-                      {aiData.sentenceTranslation}
-                    </div>
-                    {aiData.grammarAndUsage && (
-                      <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                        <span className="font-semibold text-[var(--text-primary)]">搭配与语法：</span>
-                        {aiData.grammarAndUsage}
+
+                    {/* 3. 考研 / 六级核心考点 */}
+                    {aiData.examPoints && aiData.examPoints.length > 0 && (
+                      <div
+                        data-testid="ai-exam-points"
+                        className="space-y-1.5 rounded-xl border border-indigo-500/25 bg-indigo-500/[0.06] p-3"
+                      >
+                        <div className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                          🎓 考研 / 六级核心考点
+                        </div>
+                        <ul className="space-y-1 text-xs leading-relaxed text-[var(--text-primary)]">
+                          {aiData.examPoints.map((pt, idx) => (
+                            <li key={idx} className="flex gap-1.5">
+                              <span className="font-bold text-indigo-600 dark:text-indigo-400">•</span>
+                              <span>{pt}</span>
+                            </li>
+                          ))}
+                        </ul>
                       </div>
                     )}
-                    {aiData.pitfalls && (
-                      <div className="text-xs leading-relaxed text-[var(--text-secondary)]">
-                        <span className="font-semibold text-[var(--text-primary)]">易错点拨：</span>
-                        {aiData.pitfalls}
+
+                    {/* 4. 搭配、语法与易错点 */}
+                    {(aiData.grammarAndUsage ||
+                      (aiData.collocations && aiData.collocations.length > 0) ||
+                      aiData.pitfalls) && (
+                      <div className="space-y-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)]/70 p-3 text-xs">
+                        {aiData.grammarAndUsage && (
+                          <div className="leading-relaxed text-[var(--text-secondary)]">
+                            <span className="font-semibold text-[var(--text-primary)]">🔗 搭配与语法：</span>
+                            {aiData.grammarAndUsage}
+                          </div>
+                        )}
+                        {aiData.collocations && aiData.collocations.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {aiData.collocations.map((col, idx) => (
+                              <span
+                                key={idx}
+                                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px]"
+                              >
+                                <b className="text-[var(--text-primary)]">{col.phrase}</b>
+                                {col.meaning && (
+                                  <span className="ml-1 text-[var(--text-secondary)]">· {col.meaning}</span>
+                                )}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {aiData.pitfalls && (
+                          <div className="leading-relaxed text-[var(--text-secondary)]">
+                            <span className="font-semibold text-rose-700 dark:text-rose-300">
+                              ⚡ 易错点拨：
+                            </span>
+                            {aiData.pitfalls}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 5. 同义替换 & 同根词族 */}
+                    {((aiData.synonyms && aiData.synonyms.length > 0) ||
+                      (aiData.wordFamily && aiData.wordFamily.length > 0)) && (
+                      <div className="space-y-1.5 text-xs">
+                        {aiData.synonyms && aiData.synonyms.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[var(--text-secondary)]">🔄 阅读同义替换：</span>
+                            {aiData.synonyms.map((syn, idx) => (
+                              <span
+                                key={idx}
+                                className="rounded-md bg-emerald-500/12 px-2 py-0.5 text-[11px] font-medium text-emerald-800 dark:text-emerald-300"
+                              >
+                                {syn}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {aiData.wordFamily && aiData.wordFamily.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-bold text-[var(--text-secondary)]">🌱 同根词族：</span>
+                            {aiData.wordFamily.map((wf, idx) => (
+                              <span
+                                key={idx}
+                                className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[11px]"
+                              >
+                                {wf}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 6. 易混词 / 形近词辨析 */}
+                    {aiData.confusables && aiData.confusables.length > 0 && (
+                      <div className="space-y-1.5">
+                        <div className="text-xs font-extrabold text-[var(--text-secondary)]">
+                          ⚖️ 易混词 / 形近词辨析
+                        </div>
+                        <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                          {aiData.confusables.map((c, idx) => (
+                            <div
+                              key={idx}
+                              className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-2 text-xs"
+                            >
+                              <div className="font-bold text-indigo-700 dark:text-indigo-300">{c.word}</div>
+                              {c.meaning && <div className="text-[var(--text-primary)]">{c.meaning}</div>}
+                              {c.diff && (
+                                <div className="mt-0.5 text-[11px] text-amber-700 dark:text-amber-300">
+                                  {c.diff}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="text-xs text-[var(--text-secondary)]">
-                    {aiError || '配置 DeepSeek API Key 后自动显示当前真题原句专属语境义与熟词僻义解析'}
+                    {aiError || '配置 DeepSeek API Key 后自动显示当前真题原句专属语境义、全部词性与真题考点精析'}
                   </div>
                 )}
 

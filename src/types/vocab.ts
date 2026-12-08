@@ -25,15 +25,23 @@ export interface CoreVocabEntry {
 }
 
 export interface ContextAiWordAnalysis {
-  cacheKey: string;          // `${lemma}::${sentenceHash}`
+  cacheKey: string;          // `v2::${lemma}::${sentenceHash}`
   word: string;
   lemma: string;
   sentence: string;
+  schemaVersion?: number;
+  phonetic?: string;
   contextMeaning: string;    // 在本句中的精准翻译
   sentenceTranslation: string;
   isPolysemy: boolean;       // 是否属于熟词僻义考点
   polysemyNote?: string;     // 熟词僻义说明
+  allMeanings?: Array<{ pos: string; defs: string[]; isCurrent?: boolean }>;
+  examPoints?: string[];     // 考研/六级高频考点、命题规律与同义替换提示
   grammarAndUsage: string;   // 本句搭配、词性用法拆解
+  collocations?: Array<{ phrase: string; meaning: string }>;
+  synonyms?: string[];       // 阅读高频同义替换词/短语
+  wordFamily?: string[];     // 同根词族派生词
+  confusables?: Array<{ word: string; meaning: string; diff: string }>;
   pitfalls: string;          // 易错点或形近词提示
   createdAt: number;
 }
