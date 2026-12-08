@@ -19,6 +19,7 @@ import type {
 } from '@/types/vocab';
 import type { AnkiQueueItem, AppSettings } from '@/types/anki';
 import type { VaultQuestionItem, VaultSubject } from '@/services/vaultService';
+import type { PoliticsProgressRecord, PoliticsQuestion } from '@/services/politicsHelpers';
 import { mergeSettingsKeepingLocalKey, redactSettingsForBackup } from '@/services/backupRedaction';
 import {
   BUILTIN_API_KEY,
@@ -74,6 +75,8 @@ class EngPrepDatabase extends Dexie {
   vaultNotes!: EntityTable<OfflineVaultNoteRecord, 'rel'>;
   vaultQuestions!: EntityTable<VaultQuestionItem, 'rel'>;
   vaultPendingOps!: EntityTable<VaultPendingOp, 'seq'>;
+  politicsProgress!: EntityTable<PoliticsProgressRecord, 'questionId'>;
+  politicsCustomQuestions!: EntityTable<PoliticsQuestion, 'id'>;
 
   constructor() {
     super('EngPrepProDB_v1');
@@ -217,6 +220,31 @@ class EngPrepDatabase extends Dexie {
       vaultNotes: 'rel, subject, title',
       vaultQuestions: 'rel, subject, book, chapter, nextReview',
       vaultPendingOps: '++seq, kind, rel, createdAt',
+    });
+    // v9 · 考研政治刷题进度（FSRS-5）与用户外部导入题库（如肖1000题）
+    this.version(9).stores({
+      customPapers: 'id, category, year',
+      attempts: 'id, paperId, sectionId, round, status, startedAt',
+      inkStrokes: 'id, paperId, sectionId, [sectionId+anchorId], [sectionId+round], layer',
+      aiWordCache: 'cacheKey, lemma, createdAt',
+      sentenceXrayCache: 'cacheKey, createdAt',
+      ankiQueue: 'id, kind, deckName, exportedToAnki, createdAt',
+      settings: 'id',
+      cachedAudios: 'sectionId, cachedAt',
+      intensiveCache: 'sectionId, updatedAt',
+      sentenceMastery: 'id, sectionId, status',
+      synonymCache: 'questionId, sectionId, createdAt',
+      structureCache: 'sectionId, createdAt',
+      wordNotes: 'lemma, updatedAt',
+      wordOccurrences: 'id, lemma, paperId, sectionId, createdAt',
+      questionTypeOverrides: 'questionId, type, updatedAt',
+      questionTypeNotes: 'typeId, updatedAt',
+      grammarNotes: 'id, isCustom, updatedAt',
+      vaultNotes: 'rel, subject, title',
+      vaultQuestions: 'rel, subject, book, chapter, nextReview',
+      vaultPendingOps: '++seq, kind, rel, createdAt',
+      politicsProgress: 'questionId, nextReview, lastCorrect, updatedAt',
+      politicsCustomQuestions: 'id, module, kind',
     });
   }
 }
@@ -401,6 +429,8 @@ export async function exportFullBackupJson(): Promise<string> {
     questionTypeOverrides,
     questionTypeNotes,
     grammarNotes,
+    politicsProgress,
+    politicsCustomQuestions,
   ] = await Promise.all([
     db.customPapers.toArray(),
     db.attempts.toArray(),
@@ -418,6 +448,8 @@ export async function exportFullBackupJson(): Promise<string> {
     db.questionTypeOverrides.toArray(),
     db.questionTypeNotes.toArray(),
     db.grammarNotes.toArray(),
+    db.politicsProgress.toArray(),
+    db.politicsCustomQuestions.toArray(),
   ]);
 
   // 密钥不进备份：API Key 是「设备凭证」，不是「学习资产」。
@@ -447,6 +479,8 @@ export async function exportFullBackupJson(): Promise<string> {
         questionTypeOverrides,
         questionTypeNotes,
         grammarNotes,
+        politicsProgress,
+        politicsCustomQuestions,
       },
     },
     null,
@@ -495,6 +529,8 @@ export async function importFullBackupJson(
       db.questionTypeOverrides,
       db.questionTypeNotes,
       db.grammarNotes,
+      db.politicsProgress,
+      db.politicsCustomQuestions,
     ],
     async () => {
       if (mode === 'overwrite') {
@@ -514,6 +550,8 @@ export async function importFullBackupJson(
           db.questionTypeOverrides.clear(),
           db.questionTypeNotes.clear(),
           db.grammarNotes.clear(),
+          db.politicsProgress.clear(),
+          db.politicsCustomQuestions.clear(),
         ]);
       }
       if (Array.isArray(d.customPapers)) await db.customPapers.bulkPut(d.customPapers);
@@ -537,6 +575,10 @@ export async function importFullBackupJson(
         await db.questionTypeNotes.bulkPut(d.questionTypeNotes);
       if (Array.isArray(d.grammarNotes))
         await db.grammarNotes.bulkPut(d.grammarNotes);
+      if (Array.isArray(d.politicsProgress))
+        await db.politicsProgress.bulkPut(d.politicsProgress);
+      if (Array.isArray(d.politicsCustomQuestions))
+        await db.politicsCustomQuestions.bulkPut(d.politicsCustomQuestions);
     }
   );
 

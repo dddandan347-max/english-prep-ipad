@@ -10,7 +10,7 @@ import {
   type FsrsRating,
 } from '../src/services/fsrsScheduler';
 
-export type VaultSubject = 'math' | 'control' | 'english' | 'other';
+export type VaultSubject = 'math' | 'control' | 'english' | 'politics' | 'other';
 
 export interface VaultNoteMeta {
   rel: string; // POSIX relative path from vault root
@@ -119,6 +119,7 @@ export function classifySubject(relPosix: string): VaultSubject {
   if (top === '考研数学') return 'math';
   if (top === '考研自控') return 'control';
   if (top === '英语') return 'english';
+  if (top === '考研政治') return 'politics';
   return 'other';
 }
 
@@ -1034,6 +1035,7 @@ export interface VaultSubjectStatsResponse {
     math: number;
     control: number;
     english: number;
+    politics: number;
     other: number;
     total: number;
   };
@@ -1098,6 +1100,7 @@ export interface VaultSubjectStatsResponse {
       avgProficiency: number;
     };
     english: { notes: number };
+    politics: { notes: number };
     other: { notes: number };
   };
 }
@@ -1114,7 +1117,7 @@ export async function computeVaultSubjectStats(
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
 
-  const notesBySubject = { math: 0, control: 0, english: 0, other: 0, total: 0 };
+  const notesBySubject = { math: 0, control: 0, english: 0, politics: 0, other: 0, total: 0 };
   for (const meta of idx.notesByRel.values()) {
     notesBySubject.total++;
     notesBySubject[meta.subject]++;
@@ -1395,6 +1398,7 @@ export async function computeVaultSubjectStats(
       math: buildSubStats('math'),
       control: buildSubStats('control'),
       english: { notes: notesBySubject.english },
+      politics: { notes: notesBySubject.politics },
       other: { notes: notesBySubject.other },
     },
   };
@@ -1483,6 +1487,8 @@ export async function createVaultNote(params: {
       ? '考研自控'
       : params.subject === 'english'
       ? '英语'
+      : params.subject === 'politics'
+      ? '考研政治'
       : '复试与综合';
   const cleanFolder = (params.folder || '个人整理')
     .replace(/\\/g, '/')

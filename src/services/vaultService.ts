@@ -79,7 +79,7 @@ async function fetchPcFast(
   }
 }
 
-export type VaultSubject = 'math' | 'control' | 'english' | 'other';
+export type VaultSubject = 'math' | 'control' | 'english' | 'politics' | 'other';
 
 export interface VaultTreeNode {
   name: string;
@@ -566,6 +566,7 @@ export interface VaultSubjectStatsResponse {
     math: number;
     control: number;
     english: number;
+    politics?: number;
     other: number;
     total: number;
   };
@@ -630,6 +631,7 @@ export interface VaultSubjectStatsResponse {
       avgProficiency: number;
     };
     english: { notes: number };
+    politics?: { notes: number };
     other: { notes: number };
   };
   error?: string;

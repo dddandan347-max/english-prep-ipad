@@ -47,6 +47,7 @@ import {
 } from '../src/services/fsrsScheduler.ts';
 import {
   buildNotesTree,
+  classifySubject,
   computeVaultSubjectStats,
   exportVaultOfflineBundle,
   exportVaultOfflineManifest,
@@ -65,6 +66,14 @@ import {
   searchNotesFromData,
   splitFrontmatterClient,
 } from '../src/services/vaultOfflineLogic.ts';
+import {
+  applyPoliticsRating,
+  buildPoliticsMockExam,
+  computePoliticsStats,
+  gradePoliticsQuestion,
+  parseImportedPoliticsQuestions,
+} from '../src/services/politicsHelpers.ts';
+import { BUILTIN_POLITICS_QUESTIONS } from '../src/data/politicsQuestions.ts';
 import {
   computeExamPaceStatus,
   computeTimingAnalytics,
@@ -1632,4 +1641,156 @@ test('deep word analysis prompt & normalizer cover all meanings, current meaning
     'utf8'
   );
   assert.ok(dsText.includes('v${DEEP_WORD_ANALYSIS_VERSION}::'));
+});
+
+test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & importer invariants', async () => {
+  const vaultRoot = 'G:\\_知识库网页\\vault';
+  const politicsRoot = path.join(vaultRoot, '考研政治');
+  assert.ok(fs.existsSync(politicsRoot), '考研政治 vault directory must exist');
+
+  // Walk all .md files under 考研政治
+  const mdFiles = [];
+  const walkMd = (dir) => {
+    for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, ent.name);
+      if (ent.isDirectory()) walkMd(full);
+      else if (ent.isFile() && ent.name.endsWith('.md')) mdFiles.push(full);
+    }
+  };
+  walkMd(politicsRoot);
+  assert.ok(mdFiles.length >= 43, `expected >= 43 politics Vault lecture files, got ${mdFiles.length}`);
+
+  for (const abs of mdFiles) {
+    const raw = fs.readFileSync(abs, 'utf8');
+    assert.ok(raw.includes('上次评分:'), `${abs} missing FSRS 上次评分`);
+    assert.ok(raw.includes('熟练度:'), `${abs} missing FSRS 熟练度`);
+    assert.ok(raw.includes('复习次数:'), `${abs} missing FSRS 复习次数`);
+    const cards = extractNoteFlashcards(raw);
+    assert.ok(cards.length >= 2, `${abs} should yield >= 2 flashcards, got ${cards.length}`);
+  }
+
+  assert.equal(
+    classifySubject('考研政治/01-马克思主义基本原理/01-导论-马克思主义的创立与鲜明特征.md'),
+    'politics'
+  );
+  const tree = await buildNotesTree('politics');
+  const treeFiles = [];
+  const walkTree = (nodes) => {
+    for (const n of nodes) {
+      if (n.kind === 'file') treeFiles.push(n);
+      else if (n.children) walkTree(n.children);
+    }
+  };
+  walkTree(tree);
+  assert.equal(treeFiles.length, mdFiles.length);
+
+  // Verify 180 built-in MCQs
+  assert.equal(BUILTIN_POLITICS_QUESTIONS.length, 180);
+  const seenIds = new Set();
+  let singleCount = 0;
+  let multiCount = 0;
+  const modCounts = new Map();
+  for (const q of BUILTIN_POLITICS_QUESTIONS) {
+    assert.ok(!seenIds.has(q.id), `duplicate politics question id: ${q.id}`);
+    seenIds.add(q.id);
+    assert.ok(q.stem.trim().length > 5, `empty stem on ${q.id}`);
+    assert.ok(q.options.A && q.options.B && q.options.C && q.options.D, `missing A-D on ${q.id}`);
+    assert.ok(q.analysis.trim().length > 10, `empty analysis on ${q.id}`);
+    if (q.kind === 'single') {
+      singleCount++;
+      assert.equal(q.answer.length, 1, `single ${q.id} answer must have length 1`);
+    } else {
+      multiCount++;
+      assert.ok(q.answer.length >= 2 && q.answer.length <= 4, `multi ${q.id} invalid answer length`);
+    }
+    const targetAbs = path.join(vaultRoot, ...q.linkedNoteRel.split('/'));
+    assert.ok(fs.existsSync(targetAbs), `${q.id} linkedNoteRel missing on disk: ${q.linkedNoteRel}`);
+    modCounts.set(q.module, (modCounts.get(q.module) || 0) + 1);
+  }
+  assert.equal(singleCount, 90);
+  assert.equal(multiCount, 90);
+  for (const mod of ['马原', '毛中特', '习思想', '史纲', '思法']) {
+    assert.ok((modCounts.get(mod) || 0) >= 30, `module ${mod} should have >= 30 questions`);
+  }
+
+  // Strict grading rules
+  const sampleSingle = BUILTIN_POLITICS_QUESTIONS.find((q) => q.kind === 'single');
+  const sampleMulti = BUILTIN_POLITICS_QUESTIONS.find((q) => q.kind === 'multi' && q.answer.length >= 2);
+  assert.ok(sampleSingle && sampleMulti);
+  const gSingleOk = gradePoliticsQuestion(sampleSingle, sampleSingle.answer);
+  assert.equal(gSingleOk.correct, true);
+  assert.equal(gSingleOk.score, 1);
+
+  const partial = sampleMulti.answer.slice(0, 1);
+  const gMultiPartial = gradePoliticsQuestion(sampleMulti, partial);
+  assert.equal(gMultiPartial.correct, false);
+  assert.equal(gMultiPartial.score, 0);
+  assert.equal(gMultiPartial.missedOptions.length, sampleMulti.answer.length - 1);
+
+  const wrongOpt = ['A', 'B', 'C', 'D'].find((x) => !sampleMulti.answer.includes(x));
+  if (wrongOpt) {
+    const gMultiExtra = gradePoliticsQuestion(sampleMulti, [...sampleMulti.answer, wrongOpt]);
+    assert.equal(gMultiExtra.correct, false);
+    assert.equal(gMultiExtra.score, 0);
+    assert.deepEqual(gMultiExtra.extraOptions, [wrongOpt]);
+  }
+  const gMultiOk = gradePoliticsQuestion(sampleMulti, sampleMulti.answer);
+  assert.equal(gMultiOk.correct, true);
+  assert.equal(gMultiOk.score, 2);
+
+  // 50-point mock exam assembly
+  const mock = buildPoliticsMockExam(BUILTIN_POLITICS_QUESTIONS, 42);
+  assert.equal(mock.singleCount, 16);
+  assert.equal(mock.multiCount, 17);
+  assert.equal(mock.questions.length, 33);
+  assert.equal(mock.maxScore, 50);
+  assert.equal(new Set(mock.questions.map((q) => q.id)).size, 33);
+
+  // FSRS & stats
+  const fixedDate = new Date('2026-12-08T08:00:00Z');
+  const rec1 = applyPoliticsRating(undefined, sampleMulti.id, sampleMulti.answer, true, '良好', [], fixedDate);
+  assert.equal(rec1.reps, 1);
+  assert.equal(rec1.attempts, 1);
+  assert.equal(rec1.correctCount, 1);
+  assert.ok(rec1.nextReview >= '2026-12-08');
+  const progressMap = new Map([[rec1.questionId, rec1]]);
+  const stats = computePoliticsStats(BUILTIN_POLITICS_QUESTIONS, progressMap, '2026-12-08');
+  assert.equal(stats.total, 180);
+  assert.equal(stats.attempted, 1);
+  assert.equal(stats.overallAcc, 100);
+
+  // External importer (JSON, CSV, Text)
+  const textBank = [
+    '1. [多选] 下列关于实践与认识关系正确的有',
+    'A. 实践是认识的来源',
+    'B. 实践是认识的动力',
+    'C. 实践是检验真理的唯一标准',
+    'D. 认识决定实践',
+    '答案：ABC',
+    '解析：实践决定认识，D选项颠倒主次。',
+  ].join('\n');
+  const impText = parseImportedPoliticsQuestions(textBank, '马原', '肖1000');
+  assert.equal(impText.questions.length, 1);
+  assert.equal(impText.questions[0].kind, 'multi');
+  assert.deepEqual(impText.questions[0].answer, ['A', 'B', 'C']);
+
+  const csvBank = [
+    'module,chapter,kind,stem,A,B,C,D,answer,analysis',
+    '史纲,第三章,single,"辛亥革命爆发于哪一年？","1905","1911","1919","1921",B,"1911年10月10日武昌起义"',
+  ].join('\n');
+  const impCsv = parseImportedPoliticsQuestions(csvBank, '史纲');
+  assert.equal(impCsv.questions.length, 1);
+  assert.deepEqual(impCsv.questions[0].answer, ['B']);
+
+  // Test splitTableRowSafe handles both [[target|alias]] and escaped [[target\|alias]]
+  assert.deepEqual(
+    splitTableRowSafe('| [[01-导论|导论]] | [[02-章\\|第二章]] | 普通列 |'),
+    ['[[01-导论|导论]]', '[[02-章|第二章]]', '普通列']
+  );
+
+  // Bundle isolation check: App.tsx & SubjectHubPage.tsx must not statically import politicsQuestions
+  const hubSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'SubjectHubPage.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  assert.ok(!hubSrc.includes('politicsQuestions'));
+  assert.ok(!appSrc.includes('politicsQuestions'));
 });

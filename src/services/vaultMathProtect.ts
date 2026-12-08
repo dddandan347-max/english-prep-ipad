@@ -103,7 +103,37 @@ export function renderProtectedKatex(tex: string, displayMode: boolean): string 
 
 export function splitTableRowSafe(row: string): string[] {
   const trimmed = row.trim().replace(/^\|/, '').replace(/\|$/, '');
-  return trimmed.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, '|'));
+  const cells: string[] = [];
+  let cur = '';
+  let wikiDepth = 0;
+  for (let i = 0; i < trimmed.length; i++) {
+    const ch = trimmed[i];
+    if (ch === '\\' && trimmed[i + 1] === '|') {
+      cur += '|';
+      i++;
+      continue;
+    }
+    if (ch === '[' && trimmed[i + 1] === '[') {
+      wikiDepth++;
+      cur += '[[';
+      i++;
+      continue;
+    }
+    if (ch === ']' && trimmed[i + 1] === ']' && wikiDepth > 0) {
+      wikiDepth--;
+      cur += ']]';
+      i++;
+      continue;
+    }
+    if (ch === '|' && wikiDepth === 0) {
+      cells.push(cur.trim());
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  cells.push(cur.trim());
+  return cells;
 }
 
 export interface VaultHeadingItem {

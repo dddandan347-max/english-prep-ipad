@@ -177,6 +177,7 @@ export const CreateVaultItemModal: React.FC<CreateVaultItemModalProps> = ({
                     <option value="math">考研数学</option>
                     <option value="control">考研自控（816）</option>
                     <option value="english">英语</option>
+                    <option value="politics">考研政治</option>
                     <option value="other">复试与综合</option>
                   </select>
                 </label>

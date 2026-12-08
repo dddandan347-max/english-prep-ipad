@@ -1,5 +1,6 @@
 import { db, getAppSettings } from '../db/database';
 import { getOfflineVaultMeta } from './vaultOfflineLogic';
+import type { PoliticsQuestion } from './politicsHelpers';
 import { upsertOfflineVaultNotePassive } from './vaultOfflineStore';
 
 interface DirectMessage {
@@ -227,4 +228,32 @@ export async function streamDirectNoteAiChat(
     });
   }
   return reply;
+}
+
+export async function streamDirectPoliticsAiChat(
+  question: PoliticsQuestion,
+  userPrompt: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }>,
+  onDelta: (text: string) => void,
+  signal?: AbortSignal
+): Promise<string> {
+  const sysPrompt = [
+    '你是经验丰富的考研政治101名师（精通2023版马原、毛中特、习思想、史纲、思法及当代时政）。',
+    '请直接切入考点：明确辨析易混概念、拆解错误选项命题陷阱（如偷换概念、绝对化、因果倒置、张冠李戴），语言简练准确。',
+    `当前题目（${question.module} · ${question.chapter} · ${question.kind === 'multi' ? '多选题' : '单选题'}）：`,
+    `题干：${question.stem}`,
+    `A. ${question.options.A}`,
+    `B. ${question.options.B}`,
+    `C. ${question.options.C}`,
+    `D. ${question.options.D}`,
+    `正确答案：${question.answer.join('')}`,
+    `基础解析：${question.analysis}`,
+  ].join('\n');
+
+  const msgs: DirectMessage[] = [
+    { role: 'system', content: sysPrompt },
+    ...history.slice(-6).map((m) => ({ role: m.role, content: m.content })),
+    { role: 'user', content: userPrompt },
+  ];
+  return streamDirectDeepSeek(msgs, onDelta, { signal });
 }

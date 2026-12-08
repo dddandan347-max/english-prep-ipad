@@ -91,6 +91,11 @@ const VaultNotesWorkspace = lazy(() =>
 const QuestionBankWorkspace = lazy(() =>
   import('./components/QuestionBankWorkspace').then((m) => ({ default: m.QuestionBankWorkspace }))
 );
+const PoliticsPracticeWorkspace = lazy(() =>
+  import('./components/PoliticsPracticeWorkspace').then((m) => ({
+    default: m.PoliticsPracticeWorkspace,
+  }))
+);
 const SubjectStatsPanel = lazy(() =>
   import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
 );
@@ -98,7 +103,7 @@ const VaultOfflineModal = lazy(() =>
   import('./components/VaultOfflineModal').then((m) => ({ default: m.VaultOfflineModal }))
 );
 
-type SubjectChannel = 'english' | 'math' | 'control' | 'vault';
+type SubjectChannel = 'english' | 'math' | 'control' | 'politics' | 'vault';
 type SubjectMode = 'notes' | 'practice' | 'review' | 'stats';
 
 const SECTION_TYPE_FILTER_LABELS: { key: 'all' | SectionType; label: string }[] = [
@@ -179,7 +184,13 @@ export const App: React.FC = () => {
   const [activeSubject, setActiveSubject] = useState<SubjectChannel>(() => {
     try {
       const saved = localStorage.getItem('engprep_active_subject');
-      if (saved === 'english' || saved === 'math' || saved === 'control' || saved === 'vault') {
+      if (
+        saved === 'english' ||
+        saved === 'math' ||
+        saved === 'control' ||
+        saved === 'politics' ||
+        saved === 'vault'
+      ) {
         return saved;
       }
     } catch {
@@ -653,6 +664,32 @@ export const App: React.FC = () => {
         },
       },
       {
+        id: 'politics-notes',
+        title: '> 考研政治：统编教材讲义笔记',
+        subtitle: '打开 2023 版五科详尽讲义与内置速测卡',
+        icon: '🏛️',
+        keywords: ['政治', '马原', '毛中特', '习思想', '史纲', '思法', 'politics', '笔记'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('politics');
+          setSubjectMode('notes');
+          setWorkspaceView('subject');
+        },
+      },
+      {
+        id: 'politics-practice',
+        title: '> 考研政治：选择题刷题 / 50分模拟考',
+        subtitle: '进入单多选互刷引擎、错题 FSRS 复习或 50 分限时模拟',
+        icon: '✍️',
+        keywords: ['政治', '刷题', '模拟考', '多选', 'politics'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('politics');
+          setSubjectMode('practice');
+          setWorkspaceView('subject');
+        },
+      },
+      {
         id: 'vault-notes',
         title: '> 全库知识库笔记',
         subtitle: '打开全科知识库目录树与编辑工作台',
@@ -1080,6 +1117,8 @@ export const App: React.FC = () => {
                       ? '📐 考研数学'
                       : activeSubject === 'control'
                       ? '⚙️ 816 自控'
+                      : activeSubject === 'politics'
+                      ? '🏛️ 考研政治'
                       : '💻 全库 / 复试'}
                   </span>
                   {activeCustomChannel && (
@@ -1100,7 +1139,7 @@ export const App: React.FC = () => {
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      📖 {activeSubject === 'vault' ? '全库文档树' : '笔记'}
+                      📖 {activeSubject === 'vault' ? '全库文档树' : activeSubject === 'politics' ? '考点笔记' : '笔记'}
                     </button>
                     {activeSubject !== 'vault' && (
                       <button
@@ -1112,7 +1151,7 @@ export const App: React.FC = () => {
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        ✍️ 做题模式
+                        ✍️ {activeSubject === 'politics' ? '选择题刷题' : '做题模式'}
                       </button>
                     )}
                     <button
@@ -1124,7 +1163,7 @@ export const App: React.FC = () => {
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      🔁 {activeSubject === 'vault' ? '全科到期复习' : '复习模式'}
+                      🔁 {activeSubject === 'vault' ? '全科到期复习' : activeSubject === 'politics' ? '错题与FSRS复习' : '复习模式'}
                     </button>
                     <button
                       type="button"
@@ -1237,6 +1276,33 @@ export const App: React.FC = () => {
                   initialNotePath={vaultOpenTarget?.path}
                   initialLink={vaultOpenTarget?.link}
                 />
+              </Suspense>
+            </ErrorBoundary>
+          ) : activeSubject === 'politics' ? (
+            <ErrorBoundary>
+              <Suspense
+                fallback={
+                  <div className="flex flex-1 items-center justify-center text-xs text-[var(--text-secondary)]">
+                    正在加载考研政治工作台…
+                  </div>
+                }
+              >
+                {subjectMode === 'notes' ? (
+                  <VaultNotesWorkspace
+                    subject="politics"
+                    initialNotePath={vaultOpenTarget?.path}
+                    initialLink={vaultOpenTarget?.link}
+                  />
+                ) : (
+                  <PoliticsPracticeWorkspace
+                    mode={subjectMode === 'stats' ? 'stats' : subjectMode === 'review' ? 'review' : 'practice'}
+                    onOpenVaultNote={(rel) => {
+                      setVaultOpenTarget({ path: rel });
+                      setSubjectMode('notes');
+                    }}
+                    onSwitchMode={setSubjectMode}
+                  />
+                )}
               </Suspense>
             </ErrorBoundary>
           ) : subjectMode === 'stats' ? (
@@ -1805,7 +1871,14 @@ export const App: React.FC = () => {
             }}
             onOpenVaultNote={(rel, subject) => {
               setActiveCustomChannelId(null);
-              setActiveSubject(subject === 'math' || subject === 'control' || subject === 'english' ? subject : 'vault');
+              setActiveSubject(
+                subject === 'math' ||
+                  subject === 'control' ||
+                  subject === 'english' ||
+                  subject === 'politics'
+                  ? subject
+                  : 'vault'
+              );
               setSubjectMode('notes');
               setVaultOpenTarget({ path: rel });
               setWorkspaceView('subject');

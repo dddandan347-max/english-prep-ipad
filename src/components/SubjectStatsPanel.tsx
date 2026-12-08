@@ -34,17 +34,17 @@ export type StatsFilterTarget = {
 };
 
 interface SubjectStatsPanelProps {
-  subject: 'english' | 'math' | 'control' | 'vault';
+  subject: 'english' | 'math' | 'control' | 'politics' | 'vault';
   papers: ExamPaper[];
   todayMinutes: number;
   dailyGoalMinutes: number;
   daysToExam: number | null;
   onSwitchSubjectAndMode: (
-    subject: 'english' | 'math' | 'control' | 'vault',
+    subject: 'english' | 'math' | 'control' | 'politics' | 'vault',
     mode: 'notes' | 'practice' | 'review' | 'stats',
     filter?: StatsFilterTarget
   ) => void;
-  onOpenNoteLink: (subject: 'english' | 'math' | 'control' | 'vault', link: string) => void;
+  onOpenNoteLink: (subject: 'english' | 'math' | 'control' | 'politics' | 'vault', link: string) => void;
   onOpenEnglishModal: (modal: 'analytics' | 'dossier' | 'anki' | 'writing' | 'video') => void;
 }
 
@@ -103,6 +103,7 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
   const ankiItems = useLiveQuery(() => db.ankiQueue.toArray(), [], []);
   const wordNotesCount = useLiveQuery(() => db.wordNotes.count(), [], 0);
   const inkStrokesCount = useLiveQuery(() => db.inkStrokes.count(), [], 0);
+  const politicsProgress = useLiveQuery(() => db.politicsProgress.toArray(), [], []);
   const typeOverrides = useTypeOverrides();
 
   const englishStats = useMemo(() => {
@@ -217,7 +218,9 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
       ? { badge: '📐 考研数学统计面板', sub: 'FSRS-5 复习排期 · 分书目与章节推进 · AI 深挖覆盖与薄弱考点' }
       : subject === 'control'
       ? { badge: '⚙️ 816 自控统计面板', sub: 'FSRS-5 复习排期 · 自控章节掌握度 · 错题分布与薄弱考点' }
-      : { badge: '💻 全库 & 跨科总览统计面板', sub: '英语 + 考研数学 + 816 自控 + 复试全科学习进度统一看板' };
+      : subject === 'politics'
+      ? { badge: '🏛️ 考研政治统计面板', sub: '马原 / 毛中特 / 习思想 / 史纲 / 思法五科单多选正确率与讲义进度' }
+      : { badge: '💻 全库 & 跨科总览统计面板', sub: '英语 + 考研数学 + 816 自控 + 考研政治 + 复试全科学习进度统一看板' };
 
   const goalPct = Math.min(100, Math.round((todayMinutes / Math.max(1, dailyGoalMinutes)) * 100));
 
@@ -632,6 +635,39 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   <MiniStatBox label="客观正确率" value={`${englishStats.accuracy}%`} tone="emerald" />
                   <MiniStatBox label="生词词档" value={englishStats.wordNotesCount} />
                   <MiniStatBox label="英语笔记" value={vaultStats.subjectBreakdown.english.notes} />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-extrabold">🏛️ 考研政治（101）</span>
+                  <button
+                    type="button"
+                    onClick={() => onSwitchSubjectAndMode('politics', 'stats')}
+                    className="text-xs font-bold text-rose-600 hover:underline dark:text-rose-300"
+                  >
+                    查看政治面板 →
+                  </button>
+                </div>
+                <div className="mt-2 grid grid-cols-4 gap-2 text-center text-xs">
+                  <MiniStatBox
+                    label="已刷题"
+                    value={(politicsProgress || []).filter((p) => p.attempts > 0).length}
+                  />
+                  <MiniStatBox
+                    label="待复习"
+                    value={(politicsProgress || []).filter((p) => p.reps > 0 && Boolean(p.nextReview) && p.nextReview <= new Date().toISOString().slice(0, 10)).length}
+                    tone="amber"
+                  />
+                  <MiniStatBox
+                    label="错题"
+                    value={(politicsProgress || []).filter((p) => p.wrongCount > 0 && !p.lastCorrect).length}
+                  />
+                  <MiniStatBox
+                    label="教材讲义"
+                    value={vaultStats.subjectBreakdown.politics?.notes ?? 0}
+                    tone="emerald"
+                  />
                 </div>
               </div>
 

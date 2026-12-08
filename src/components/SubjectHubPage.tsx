@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
 import {
   ArrowRight,
   BarChart3,
@@ -10,13 +11,14 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react';
+import { db } from '@/db/database';
 import { fetchVaultStats, type VaultSubjectStatsResponse } from '@/services/vaultService';
 import { loadDailyQuota, loadTodayQuotaProgress } from '@/services/scratchpadHelpers';
 import { loadLastStudyContext, loadRecentNotes } from '@/services/vaultNoteTools';
 import type { CustomSubjectChannel } from '@/services/userPreferences';
 import type { ExamAttempt, ExamPaper } from '@/types/exam';
 
-export type HubSubjectKey = 'english' | 'math' | 'control' | 'vault';
+export type HubSubjectKey = 'english' | 'math' | 'control' | 'politics' | 'vault';
 export type HubModeKey = 'notes' | 'practice' | 'review' | 'stats';
 
 const HUB_STATS_SNAP_KEY = 'engprep_hub_stats_snap_v1';
@@ -71,11 +73,21 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
   const ctrlQuotaProg = loadTodayQuotaProgress('control');
   const lastCtx = loadLastStudyContext();
   const recentNotes = loadRecentNotes().slice(0, 3);
+  const politicsProgressRows = useLiveQuery(() => db.politicsProgress.toArray(), [], []);
+  const politicsCustomCount = useLiveQuery(() => db.politicsCustomQuestions.count(), [], 0);
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const polAttempted = (politicsProgressRows || []).filter((r) => r.attempts > 0).length;
+  const polDue = (politicsProgressRows || []).filter(
+    (r) => r.reps > 0 && Boolean(r.nextReview) && r.nextReview <= todayIso
+  ).length;
+  const polWrong = (politicsProgressRows || []).filter((r) => r.wrongCount > 0 && !r.lastCorrect).length;
+  const polTotalQs = 180 + (politicsCustomCount || 0);
 
   const inferNoteSubject = (rel: string): HubSubjectKey => {
     if (rel.startsWith('考研数学/')) return 'math';
     if (rel.startsWith('考研自控/')) return 'control';
     if (rel.startsWith('英语/')) return 'english';
+    if (rel.startsWith('考研政治/')) return 'politics';
     return 'vault';
   };
 
@@ -94,7 +106,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
 
   const mathDue = vaultStats?.subjectBreakdown.math.due ?? 0;
   const ctrlDue = vaultStats?.subjectBreakdown.control.due ?? 0;
-  const totalDueCount = mathDue + ctrlDue + englishDueItems.length;
+  const totalDueCount = mathDue + ctrlDue + polDue + englishDueItems.length;
 
   const handleStartDailyChain = () => {
     if (mathDue > 0) {
@@ -103,6 +115,10 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
     }
     if (ctrlDue > 0) {
       onEnterSubject('control', 'practice', { status: 'due', key: Date.now() });
+      return;
+    }
+    if (polDue > 0) {
+      onEnterSubject('politics', 'review');
       return;
     }
     if (englishDueItems.length > 0) {
@@ -306,6 +322,8 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       ? '考研数学'
                       : lastCtx.subject === 'english'
                       ? '考研英语'
+                      : lastCtx.subject === 'politics'
+                      ? '考研政治'
                       : '全库笔记'}
                   </span>
                   <ArrowRight className="h-3.5 w-3.5" />
@@ -524,6 +542,68 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       type="button"
                       onClick={() => onEnterSubject('control', m)}
                       className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 hover:border-emerald-500"
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Politics Card */}
+            <div
+              data-testid="hub-card-politics"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-subtle)] border-t-4 border-t-rose-500 bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-rose-500/70 hover:shadow-md"
+            >
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-rose-600/12 text-xl">
+                      🏛️
+                    </span>
+                    <div>
+                      <div className="text-base font-extrabold">考研政治（101 · 28考研）</div>
+                      <div className="text-[11px] text-[var(--text-secondary)]">
+                        {`${polTotalQs} 道精选单/多选 · ${
+                          vaultStats?.subjectBreakdown.politics?.notes ?? 43
+                        } 篇 2023 统编教材讲义 · 已刷 ${polAttempted} 题 · 错 ${polWrong} · 到期 ${polDue}`}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onEnterSubject('politics', 'practice')}
+                    className="rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-700"
+                  >
+                    进入政治 →
+                  </button>
+                </div>
+
+                {polTotalQs > 0 && (
+                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70">
+                    <div
+                      className="h-full rounded-full bg-rose-500 transition-all"
+                      style={{
+                        width: `${Math.min(100, Math.round((polAttempted / polTotalQs) * 100))}%`,
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="mt-4 flex flex-wrap gap-1.5 text-xs font-semibold">
+                  {(
+                    [
+                      ['notes', '📖 考点笔记'],
+                      ['practice', '✍️ 选择题刷题'],
+                      ['review', '🔁 错题与FSRS复习'],
+                      ['stats', '📊 政治统计'],
+                    ] as const
+                  ).map(([m, lbl]) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => onEnterSubject('politics', m)}
+                      className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 hover:border-rose-500"
                     >
                       {lbl}
                     </button>

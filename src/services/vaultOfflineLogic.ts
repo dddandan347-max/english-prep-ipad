@@ -434,7 +434,7 @@ export function computeStatsFromData(
 ): VaultSubjectStatsResponse {
   const now = new Date();
   const todayIso = now.toISOString().slice(0, 10);
-  const notesBySubject = { math: 0, control: 0, english: 0, other: 0, total: 0 };
+  const notesBySubject = { math: 0, control: 0, english: 0, politics: 0, other: 0, total: 0 };
   for (const meta of notes) {
     notesBySubject.total++;
     notesBySubject[meta.subject]++;
@@ -692,6 +692,7 @@ export function computeStatsFromData(
       math: buildSubStats('math'),
       control: buildSubStats('control'),
       english: { notes: notesBySubject.english },
+      politics: { notes: notesBySubject.politics },
       other: { notes: notesBySubject.other },
     },
   };

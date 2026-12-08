@@ -518,7 +518,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
         );
       } else if (match[4] !== undefined) {
         const [rawTarget, alias] = match[4].split('|');
-        const target = rawTarget.split('#')[0].trim();
+        const target = rawTarget.replace(/\\+$/, '').split('#')[0].trim();
         const label = (alias || target).trim();
         out.push(
           <button

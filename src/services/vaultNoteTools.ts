@@ -144,7 +144,7 @@ const NOTE_FONT_SIZE_KEY = 'engprep_note_font_size_v1';
 export type NoteFontSize = 'sm' | 'md' | 'lg';
 
 export interface LastStudyContext {
-  subject: 'english' | 'math' | 'control' | 'vault';
+  subject: 'english' | 'math' | 'control' | 'politics' | 'vault';
   mode: 'notes' | 'practice' | 'review' | 'stats';
   notePath?: string;
   noteTitle?: string;
@@ -170,6 +170,7 @@ export function loadLastStudyContext(): LastStudyContext | null {
       (parsed.subject === 'english' ||
         parsed.subject === 'math' ||
         parsed.subject === 'control' ||
+        parsed.subject === 'politics' ||
         parsed.subject === 'vault') &&
       (parsed.mode === 'notes' ||
         parsed.mode === 'practice' ||

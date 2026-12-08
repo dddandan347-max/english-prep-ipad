@@ -254,6 +254,8 @@ export async function upsertOfflineVaultNotePassive(res: VaultNoteResponse): Pro
       ? 'control'
       : top === '英语'
       ? 'english'
+      : top === '考研政治'
+      ? 'politics'
       : 'other';
   const existing = await db.vaultNotes.get(rel);
   await db.vaultNotes.put({
@@ -371,6 +373,8 @@ export async function recordOfflineNoteSave(rel: string, rawContent: string): Pr
       ? 'control'
       : top === '英语'
       ? 'english'
+      : top === '考研政治'
+      ? 'politics'
       : 'other';
 
   await db.vaultNotes.put({
