@@ -1,3 +1,4 @@
+import { BUILTIN_POLITICS_COUNT } from '../config/politicsMeta';
 import {
   DEFAULT_FSRS_CONFIG,
   scheduleFsrsCard,
@@ -11,7 +12,7 @@ export type OptionLetter = 'A' | 'B' | 'C' | 'D';
 export const POLITICS_MODULES: PoliticsModule[] = ['马原', '毛中特', '习思想', '史纲', '思法', '时政'];
 export const POLITICS_CORE_MODULES: PoliticsModule[] = ['马原', '毛中特', '习思想', '史纲', '思法'];
 export const OPTION_LETTERS: OptionLetter[] = ['A', 'B', 'C', 'D'];
-export const BUILTIN_POLITICS_COUNT = 298;
+export { BUILTIN_POLITICS_COUNT };
 
 export interface PoliticsQuestion {
   id: string;

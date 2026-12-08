@@ -12,7 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { db } from '@/db/database';
-import { BUILTIN_POLITICS_COUNT } from '@/services/politicsHelpers';
+import { BUILTIN_POLITICS_COUNT } from '@/config/politicsMeta';
 import { fetchVaultStats, type VaultSubjectStatsResponse } from '@/services/vaultService';
 import { loadDailyQuota, loadTodayQuotaProgress } from '@/services/scratchpadHelpers';
 import { loadLastStudyContext, loadRecentNotes } from '@/services/vaultNoteTools';

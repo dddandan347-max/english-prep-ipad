@@ -88,7 +88,12 @@ function startServer() {
   child = spawn(
     process.execPath,
     [viteBin, 'preview', '--host', HOST, '--port', String(PORT), '--strictPort'],
-    { cwd: ROOT, windowsHide: true, stdio: ['ignore', out, out] }
+    {
+      cwd: ROOT,
+      env: { ...process.env, NO_COLOR: '1', FORCE_COLOR: '0' },
+      windowsHide: true,
+      stdio: ['ignore', out, out],
+    }
   );
   child.on('exit', (code, sig) => log(`server exited code=${code} signal=${sig}`));
   child.on('error', (err) => log(`server spawn error: ${err.message}`));

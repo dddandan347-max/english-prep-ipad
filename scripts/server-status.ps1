@@ -8,10 +8,18 @@ Write-Host ""
 Write-Host "  EngPrep Pro 本地服务" -ForegroundColor Cyan
 Write-Host "  --------------------" -ForegroundColor DarkGray
 
-# 1) HTTP 健康
+# 1) HTTP 健康 & 知识库总览
 try {
   $h = Invoke-RestMethod "http://127.0.0.1:$port/api/health" -TimeoutSec 3
   Write-Host "  服务     : 在线 (127.0.0.1:$port)" -ForegroundColor Green
+  $vs = Invoke-RestMethod "http://127.0.0.1:$port/api/vault/stats?subject=all" -TimeoutSec 3
+  $vaultPath = Resolve-Path (Join-Path $root "..\vault")
+  if ($vs -and $vs.subjectBreakdown) {
+    $mQ = $vs.subjectBreakdown.math.questions
+    $cQ = $vs.subjectBreakdown.control.questions
+    $pN = $vs.subjectBreakdown.politics.notes
+    Write-Host "  知识库   : $vaultPath（数学 $mQ 题 · 816 $cQ 题 · 政治讲义 $pN 篇 · 总笔记 $($vs.notesBySubject.total) 篇）" -ForegroundColor Green
+  }
 } catch {
   Write-Host "  服务     : 不可达" -ForegroundColor Red
 }

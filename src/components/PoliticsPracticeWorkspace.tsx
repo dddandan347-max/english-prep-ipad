@@ -23,6 +23,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import { BUILTIN_POLITICS_COUNT } from '@/config/politicsMeta';
 import { db } from '@/db/database';
 import { FSRS_RATINGS, type FsrsRating } from '@/services/fsrsScheduler';
 import {
@@ -78,7 +79,7 @@ const POLITICS_ERROR_CHIPS = [
   '原理套错',
 ] as const;
 
-type StatusFilter = 'all' | 'todo' | 'wrong' | 'due' | 'mastered';
+type StatusFilter = 'all' | 'todo' | 'review_queue' | 'due' | 'wrong' | 'mastered';
 type KindFilter = 'all' | 'single' | 'multi';
 type SourceFilter = 'all' | 'real' | 'core';
 
@@ -137,20 +138,24 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
-    mode === 'review' ? 'due' : 'all'
+    mode === 'review' ? 'review_queue' : 'all'
   );
   const [chapterFilter, setChapterFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
+  const [showPalette, setShowPalette] = useState(false);
 
   // Sync default filter when switching between practice & review tabs
   useEffect(() => {
     if (mode === 'review') {
-      setStatusFilter((prev) => (prev === 'wrong' || prev === 'due' ? prev : 'due'));
+      setStatusFilter((prev) =>
+        prev === 'wrong' || prev === 'due' || prev === 'review_queue' ? prev : 'review_queue'
+      );
     } else if (mode === 'practice') {
       setStatusFilter('all');
     }
     setMockActive(false);
+    setShowPalette(false);
   }, [mode]);
 
   // Current card interaction state
@@ -192,6 +197,18 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
     [allQuestions, progressMap, todayIso]
   );
 
+  const reviewQueueCount = useMemo(() => {
+    let cnt = 0;
+    for (const q of allQuestions) {
+      const prog = progressMap.get(q.id);
+      if (!prog) continue;
+      const isDue = prog.reps > 0 && Boolean(prog.nextReview) && prog.nextReview <= todayIso;
+      const isWrong = prog.wrongCount > 0 && !prog.lastCorrect;
+      if (isDue || isWrong) cnt += 1;
+    }
+    return cnt;
+  }, [allQuestions, progressMap, todayIso]);
+
   const availableChapters = useMemo(() => {
     const set = new Set<string>();
     for (const q of allQuestions) {
@@ -212,12 +229,17 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
 
       const prog = progressMap.get(q.id);
       if (statusFilter === 'todo' && prog && prog.attempts > 0) return false;
+      if (statusFilter === 'review_queue') {
+        if (!prog) return false;
+        const isDue = prog.reps > 0 && Boolean(prog.nextReview) && prog.nextReview <= todayIso;
+        const isWrong = prog.wrongCount > 0 && !prog.lastCorrect;
+        if (!isDue && !isWrong) return false;
+      }
       if (statusFilter === 'wrong' && (!prog || prog.wrongCount === 0 || prog.lastCorrect)) return false;
       if (
         statusFilter === 'due' &&
         (!prog || prog.reps === 0 || !prog.nextReview || prog.nextReview > todayIso)
       ) {
-        // In review mode when 'due' is chosen, allow overdue OR recent wrong cards if due is empty? No, keep exact due + fallback handled cleanly below.
         return false;
       }
       if (
@@ -314,6 +336,13 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
     },
     [progressMap]
   );
+
+  const handleResetCurrentCard = useCallback(() => {
+    setSelectedOpts([]);
+    setGradeResult(null);
+    setRateNotice(null);
+    setSelectedErrorTags([]);
+  }, []);
 
   const handleSubmitCurrent = useCallback(
     async (overrideSelection?: OptionLetter[]) => {
@@ -554,7 +583,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
 
   const handleClearCustomBank = async () => {
     await db.politicsCustomQuestions.clear();
-    setImportResultMsg('🧹 已清空所有自定义导入题目（内置 180 道母题保持不变）');
+    setImportResultMsg(`🧹 已清空所有自定义导入题目（内置 ${BUILTIN_POLITICS_COUNT} 道核心题与真题保持不变）`);
   };
 
   const handleUploadImportFile = (file: File | undefined) => {
@@ -1175,6 +1204,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
               [
                 ['all', '全部'],
                 ['todo', '未刷'],
+                ['review_queue', `待复习 ${reviewQueueCount}`],
                 ['due', `到期 ${overallStats.due}`],
                 ['wrong', `错题 ${overallStats.wrong}`],
                 ['mastered', `已掌握 ${overallStats.mastered}`],
@@ -1183,6 +1213,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
               <button
                 key={st}
                 type="button"
+                data-testid={`politics-status-${st}`}
                 onClick={() => {
                   setStatusFilter(st);
                   setActiveIndex(0);
@@ -1242,7 +1273,9 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
             <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-8 text-center text-xs">
               <Sparkles className="mx-auto h-8 w-8 text-emerald-500" />
               <div className="mt-2 text-sm font-extrabold">
-                {statusFilter === 'due'
+                {statusFilter === 'review_queue'
+                  ? '今日待复习与错题已全部清空！'
+                  : statusFilter === 'due'
                   ? '今日到期政治 FSRS 复习题已全部清空！'
                   : statusFilter === 'wrong'
                   ? '当前条件下暂无错题！'
@@ -1315,11 +1348,62 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
                       熟练度 {currentProgress.proficiency}% · 刷 {currentProgress.attempts} 次
                     </span>
                   )}
-                  <span>
-                    {safeIndex + 1} / {filteredQuestions.length}
-                  </span>
+                  <button
+                    type="button"
+                    data-testid="politics-palette-toggle"
+                    title="展开/收起题号速跳面板"
+                    onClick={() => setShowPalette((v) => !v)}
+                    className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold transition-colors ${
+                      showPalette
+                        ? 'border-indigo-500 bg-indigo-600 text-white'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-indigo-500'
+                    }`}
+                  >
+                    {safeIndex + 1} / {filteredQuestions.length} ▾
+                  </button>
                 </div>
               </div>
+
+              {showPalette && (
+                <div
+                  data-testid="politics-question-palette"
+                  className="max-h-44 overflow-y-auto rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5"
+                >
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+                    <span>快速跳题（共 {filteredQuestions.length} 题）</span>
+                    <span>蓝=当前 · 红=错题 · 绿=已掌握</span>
+                  </div>
+                  <div className="grid grid-cols-8 gap-1.5 sm:grid-cols-12">
+                    {filteredQuestions.map((qItem, idx) => {
+                      const p = progressMap.get(qItem.id);
+                      const isCur = idx === safeIndex;
+                      const isWrg = Boolean(p && p.wrongCount > 0 && !p.lastCorrect);
+                      const isOk = Boolean(p && p.attempts > 0 && p.lastCorrect);
+                      const pillCls = isCur
+                        ? 'border-indigo-600 bg-indigo-600 text-white'
+                        : isWrg
+                        ? 'border-rose-500/45 bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                        : isOk
+                        ? 'border-emerald-500/45 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                        : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:border-indigo-400';
+                      return (
+                        <button
+                          key={qItem.id}
+                          type="button"
+                          data-testid={`politics-palette-item-${idx + 1}`}
+                          onClick={() => {
+                            setActiveIndex(idx);
+                            setShowPalette(false);
+                          }}
+                          className={`rounded-lg border py-1 font-mono text-[11px] font-bold transition-colors ${pillCls}`}
+                        >
+                          {idx + 1}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Question Stem */}
               <div className="text-[16px] font-bold leading-relaxed tracking-[0.01em]">{currentQuestion.stem}</div>
@@ -1423,6 +1507,15 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
                     </div>
 
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        data-testid="politics-retry-btn"
+                        onClick={handleResetCurrentCard}
+                        className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-bold hover:border-amber-500"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>重刷本题</span>
+                      </button>
                       <button
                         type="button"
                         data-testid="politics-open-drawer-note"

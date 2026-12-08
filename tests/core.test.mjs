@@ -1702,12 +1702,19 @@ test('politics Vault notes (56 files), 298 MCQs (118 Core Case real + 180 core),
   assert.equal(realCount, 118);
 
   const seenIds = new Set();
+  const seenStemPrefixes = new Map();
   let singleCount = 0;
   let multiCount = 0;
   const modCounts = new Map();
   for (const q of BUILTIN_POLITICS_QUESTIONS) {
     assert.ok(!seenIds.has(q.id), `duplicate politics question id: ${q.id}`);
     seenIds.add(q.id);
+    const stemNorm = q.stem.replace(/[\s（）()，。、“”"：；？]/g, '').slice(0, 28);
+    assert.ok(
+      !seenStemPrefixes.has(stemNorm),
+      `duplicate politics stem prefix on ${q.id} vs ${seenStemPrefixes.get(stemNorm)}: ${stemNorm}`
+    );
+    seenStemPrefixes.set(stemNorm, q.id);
     assert.ok(q.stem.trim().length > 5, `empty stem on ${q.id}`);
     assert.ok(q.options.A && q.options.B && q.options.C && q.options.D, `missing A-D on ${q.id}`);
     assert.ok(q.analysis.trim().length > 10, `empty analysis on ${q.id}`);
@@ -1802,9 +1809,22 @@ test('politics Vault notes (56 files), 298 MCQs (118 Core Case real + 180 core),
     ['[[01-导论|导论]]', '[[02-章|第二章]]', '普通列']
   );
 
-  // Bundle isolation check: App.tsx & SubjectHubPage.tsx must not statically import politicsQuestions
+  // Zero print-book boilerplate in Politics Vault notes
+  for (const mf of mdFiles) {
+    const rawMd = fs.readFileSync(mf, 'utf8');
+    assert.ok(!/优题库|课后作业/.test(rawMd), `unexpected print-book boilerplate in ${path.basename(mf)}`);
+  }
+
+  // Bundle isolation & VaultNotesWorkspace Politics routing checks
   const hubSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'SubjectHubPage.tsx'), 'utf8');
   const appSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  const notesSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'VaultNotesWorkspace.tsx'), 'utf8');
   assert.ok(!hubSrc.includes('politicsQuestions'));
+  assert.ok(!hubSrc.includes('politicsHelpers'), 'SubjectHubPage must not statically import politicsHelpers');
   assert.ok(!appSrc.includes('politicsQuestions'));
+  assert.ok(notesSrc.includes("'考研政治::核心考案笔记'"), 'VaultNotesWorkspace missing Politics Anki deck name');
+  assert.ok(
+    notesSrc.includes("subject === 'politics'") && notesSrc.includes('saveLastStudyContext'),
+    'VaultNotesWorkspace must preserve politics in LastStudyContext'
+  );
 });

@@ -107,6 +107,15 @@ const NOTE_ERROR_CHIPS = [
   '概念模糊',
 ] as const;
 
+const POLITICS_NOTE_ERROR_CHIPS = [
+  '帽子记混',
+  '易混辨析',
+  '时序记错',
+  '原话漏记',
+  '概念模糊',
+  '审题偏差',
+] as const;
+
 function findFirstPreferredNote(nodes: VaultTreeNode[]): string | null {
   for (const n of nodes) {
     if (n.kind === 'file' && (n.name.includes('总览') || n.name.startsWith('00'))) {
@@ -259,7 +268,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           if (isNarrowViewport) setShowSidebar(false);
           setRecentNotes(pushRecentNote(res.rel, res.title));
           if (!compact) {
-            const ctxSubject = subject === 'math' || subject === 'control' || subject === 'english' ? subject : 'vault';
+            const ctxSubject =
+              subject === 'math' || subject === 'control' || subject === 'english' || subject === 'politics'
+                ? subject
+                : 'vault';
             saveLastStudyContext({
               subject: ctxSubject,
               mode: 'notes',
@@ -550,7 +562,14 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
     await db.ankiQueue.put({
       id: `vault_anki_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       kind: 'cloze_sentence',
-      deckName: subject === 'control' ? '816自控::核心笔记' : subject === 'math' ? '考研数学::核心笔记' : '考研全科::核心笔记',
+      deckName:
+        subject === 'control'
+          ? '816自控::核心笔记'
+          : subject === 'math'
+          ? '考研数学::核心笔记'
+          : subject === 'politics'
+          ? '考研政治::核心考案笔记'
+          : '考研全科::核心笔记',
       tags: ['知识库摘录', activeNote.title || '笔记'],
       clozeText: `${activeNote.title}：{{c1::${selectedSnippet.slice(0, 320)}}}`,
       sentenceTranslation: `来源笔记：${activeNote.rel}`,
@@ -1501,7 +1520,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <span className="font-bold text-[var(--text-secondary)]">可选错因标签：</span>
-                    {NOTE_ERROR_CHIPS.map((tag) => {
+                    {(subject === 'politics' ? POLITICS_NOTE_ERROR_CHIPS : NOTE_ERROR_CHIPS).map((tag) => {
                       const active = selectedErrorTags.includes(tag);
                       return (
                         <button

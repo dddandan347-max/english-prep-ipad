@@ -16,6 +16,7 @@ import {
   RefreshCw,
   Target,
 } from 'lucide-react';
+import { BUILTIN_POLITICS_COUNT } from '@/config/politicsMeta';
 import { db } from '@/db/database';
 import type { ExamCategory, ExamPaper } from '@/types/exam';
 import { getQuestionTypeMeta, type QuestionTypeId } from '@/services/questionTypes';
@@ -104,7 +105,19 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
   const wordNotesCount = useLiveQuery(() => db.wordNotes.count(), [], 0);
   const inkStrokesCount = useLiveQuery(() => db.inkStrokes.count(), [], 0);
   const politicsProgress = useLiveQuery(() => db.politicsProgress.toArray(), [], []);
+  const politicsCustomCount = useLiveQuery(() => db.politicsCustomQuestions.count(), [], 0);
   const typeOverrides = useTypeOverrides();
+
+  const politicsStats = useMemo(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const rows = politicsProgress || [];
+    return {
+      total: BUILTIN_POLITICS_COUNT + (politicsCustomCount || 0),
+      attempted: rows.filter((p) => p.attempts > 0).length,
+      due: rows.filter((p) => p.reps > 0 && Boolean(p.nextReview) && p.nextReview <= todayIso).length,
+      wrong: rows.filter((p) => p.wrongCount > 0 && !p.lastCorrect).length,
+    };
+  }, [politicsProgress, politicsCustomCount]);
 
   const englishStats = useMemo(() => {
     const submitted = (attempts || []).filter((a) => a.status === 'submitted');
@@ -513,7 +526,8 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold">{vaultStats.notesBySubject.total}</div>
                 <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  数学 {vaultStats.notesBySubject.math} · 816 {vaultStats.notesBySubject.control}
+                  数学 {vaultStats.notesBySubject.math} · 816 {vaultStats.notesBySubject.control} · 政治{' '}
+                  {vaultStats.subjectBreakdown.politics?.notes ?? 0}
                 </div>
               </div>
 
@@ -522,9 +536,11 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   <Layers className="h-3.5 w-3.5 text-blue-600" />
                   <span>全科题库覆盖</span>
                 </div>
-                <div className="mt-1.5 text-2xl font-extrabold">{vaultStats.summary.totalQuestions}</div>
+                <div className="mt-1.5 text-2xl font-extrabold">
+                  {vaultStats.summary.totalQuestions + politicsStats.total}
+                </div>
                 <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  已开刷 {vaultStats.summary.started} 题 · 英语交卷 {englishStats.submittedCount} 篇
+                  已开刷 {vaultStats.summary.started + politicsStats.attempted} 题 · 英语交卷 {englishStats.submittedCount} 篇
                 </div>
               </div>
 
@@ -538,10 +554,10 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   <span>全科今日待复习</span>
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
-                  {vaultStats.summary.dueToday}
+                  {vaultStats.summary.dueToday + politicsStats.due}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  含逾期 {vaultStats.summary.overdue} 题 →
+                  含逾期 {vaultStats.summary.overdue} 题 · 政治 {politicsStats.due} 题 →
                 </div>
               </button>
 
@@ -551,9 +567,9 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   <span>全科高频错题</span>
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold text-rose-600 dark:text-rose-400">
-                  {vaultStats.summary.wrong}
+                  {vaultStats.summary.wrong + politicsStats.wrong}
                 </div>
-                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">数学 + 816 FSRS 错题池</div>
+                <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">数学 + 816 + 政治 FSRS 错题池</div>
               </div>
 
               <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 shadow-2xs">
@@ -650,19 +666,9 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   </button>
                 </div>
                 <div className="mt-2 grid grid-cols-4 gap-2 text-center text-xs">
-                  <MiniStatBox
-                    label="已刷题"
-                    value={(politicsProgress || []).filter((p) => p.attempts > 0).length}
-                  />
-                  <MiniStatBox
-                    label="待复习"
-                    value={(politicsProgress || []).filter((p) => p.reps > 0 && Boolean(p.nextReview) && p.nextReview <= new Date().toISOString().slice(0, 10)).length}
-                    tone="amber"
-                  />
-                  <MiniStatBox
-                    label="错题"
-                    value={(politicsProgress || []).filter((p) => p.wrongCount > 0 && !p.lastCorrect).length}
-                  />
+                  <MiniStatBox label="已刷题" value={politicsStats.attempted} />
+                  <MiniStatBox label="待复习" value={politicsStats.due} tone="amber" />
+                  <MiniStatBox label="错题" value={politicsStats.wrong} />
                   <MiniStatBox
                     label="教材讲义"
                     value={vaultStats.subjectBreakdown.politics?.notes ?? 0}
