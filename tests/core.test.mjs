@@ -485,7 +485,7 @@ test('prebuilt intensive packs (kaoyan1, kaoyan2 & cet6) provide complete skelet
         .filter((s) => ['banked_cloze', 'reading_match', 'reading_mcq'].includes(s.type))
         .map((s) => s.id),
       expectedSectionCount: 92,
-      expectedSentenceCount: 2791,
+      expectedSentenceCount: 2648,
     },
   ];
 
@@ -1351,4 +1351,129 @@ test('quick refresh button & offline-safe SW update handling', () => {
     'handleQuickRefreshApp should clear only engprep-offline- shell caches while preserving offline assets and vault cache'
   );
   assert.ok(appText.includes('window.location.reload()'), 'handleQuickRefreshApp should reload page');
+});
+
+test('CET-6 data integrity: zero passage/question swaps, zero leaked questions/analysis, complete matching labels & clean options', () => {
+  assert.equal(CET6_PAPERS.length, 23);
+  const stop = new Set([
+    'the', 'and', 'for', 'that', 'with', 'from', 'this', 'have', 'been', 'were', 'they',
+    'their', 'what', 'does', 'author', 'passage', 'according', 'which', 'following', 'about',
+    'most', 'more', 'into', 'only', 'than', 'will', 'would', 'could', 'should', 'when',
+    'where', 'there', 'these', 'those', 'some', 'many', 'much', 'such', 'also', 'very',
+    'just', 'make', 'made', 'being', 'other', 'because', 'through', 'between', 'after',
+  ]);
+  const kw = (str) => [
+    ...new Set(
+      (String(str || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter((w) => !stop.has(w))
+    ),
+  ];
+  const overlap = (qSec, pSec) => {
+    const ws = kw(
+      qSec.questions
+        .map((q) => `${q.stem} ${(q.options || []).map((o) => o.text).join(' ')}`)
+        .join(' ')
+    );
+    const pLow = (pSec.paragraphs || []).join(' ').toLowerCase();
+    return ws.filter((w) => pLow.includes(w.slice(0, 5))).length / Math.max(1, ws.length);
+  };
+
+  const intensive = JSON.parse(
+    fs.readFileSync(path.resolve('public/intensive/cet6.json'), 'utf8')
+  );
+
+  for (const p of CET6_PAPERS) {
+    const r1 = p.sections.find((s) => s.id.endsWith('-reading-1'));
+    const r2 = p.sections.find((s) => s.id.endsWith('-reading-2'));
+    assert.ok(r1 && r2, `${p.id} missing reading sections`);
+    assert.ok(overlap(r1, r1) > overlap(r1, r2), `${p.id} reading-1 passage/question mismatch`);
+    assert.ok(overlap(r2, r2) > overlap(r2, r1), `${p.id} reading-2 passage/question mismatch`);
+
+    for (const s of p.sections) {
+      if (s.type === 'banked_cloze' || s.type === 'reading_match' || s.type === 'reading_mcq') {
+        assert.ok(s.paragraphs.length > 0, `${s.id} empty paragraphs`);
+        for (let idx = 0; idx < s.paragraphs.length; idx++) {
+          const para = s.paragraphs[idx];
+          const noGloss = para.replace(
+            /[A-Za-z0-9'\-\s]+["”]?[\(（]\s*[\u4e00-\u9fff·、，；\s/]+[\)）]/g,
+            ''
+          );
+          assert.ok(!/[\u4e00-\u9fff]/.test(noGloss), `${s.id}[${idx}] leaked Chinese text`);
+          assert.ok(
+            !/\b[A-D]\)\s|\b(?:3[6-9]|4[6-9]|5[0-5])\.\s|Questions?\s+\d+|Directions:|Part\s+IV|Section\s+[ABC]\b|S\s+E\s+N\s+T\s+E\s+N\s+C\s+E/i.test(
+              para
+            ),
+            `${s.id}[${idx}] leaked header or question into passage`
+          );
+          assert.ok(
+            /[.?!。？！"'”’)\]]$/.test(para.trim()),
+            `${s.id}[${idx}] truncated sentence ending`
+          );
+          if (s.type === 'reading_match') {
+            assert.ok(
+              !/\s(?:\[[A-Z]\]|[A-Z]\))\s/.test(para),
+              `${s.id}[${idx}] merged matching label`
+            );
+          }
+        }
+        // Check exact intensive key coverage matches splitParagraphIntoSentences
+        const iSec = intensive.sections[s.id];
+        assert.ok(iSec, `missing intensive section ${s.id}`);
+        let expectedKeys = 0;
+        for (let pIdx = 0; pIdx < s.paragraphs.length; pIdx++) {
+          const sents = splitParagraphIntoSentences(s.paragraphs[pIdx]);
+          for (let sIdx = 0; sIdx < sents.length; sIdx++) {
+            expectedKeys++;
+            assert.ok(
+              iSec.notesBySentenceKey[`${pIdx}-${sIdx}`],
+              `missing intensive key ${s.id}:${pIdx}-${sIdx}`
+            );
+          }
+        }
+        assert.equal(Object.keys(iSec.notesBySentenceKey).length, expectedKeys);
+      }
+
+      if (s.type === 'banked_cloze') {
+        const joined = s.paragraphs.join('\n');
+        for (let n = 26; n <= 35; n++) {
+          assert.ok(joined.includes(`[${n}]`), `${s.id} missing blank [${n}]`);
+        }
+        const wbMap = new Map((s.wordBank || []).map((w) => [w.key, w.text]));
+        assert.equal(wbMap.size, 15, `${s.id} expected 15 wordBank entries`);
+        for (const q of s.questions) {
+          assert.ok(wbMap.has(String(q.answer).trim()), `${s.id} Q${q.number} invalid answer`);
+        }
+      }
+
+      if (s.type === 'reading_match') {
+        const labels = new Set(
+          s.paragraphs.map((x) => x.trim().match(/^\[([A-Z])\]\s/)?.[1]).filter(Boolean)
+        );
+        for (const q of s.questions) {
+          assert.ok(
+            labels.has(String(q.answer).trim().toUpperCase()),
+            `${s.id} Q${q.number} missing paragraph [${q.answer}]`
+          );
+          assert.ok(!String(q.stem || '').includes('【锚点】'), `${s.id} Q${q.number} stem spoiler`);
+        }
+      }
+
+      for (const q of s.questions || []) {
+        for (const opt of q.options || []) {
+          const t = String(opt.text || '');
+          assert.ok(
+            !/Questions?\s+\d+|Section\s+[ABC]\b|Part\s+IV|Directions:|[\u4e00-\u9fff]|^[A-D]\)\s|\b(?:4[6-9]|5[0-5])\.\s/i.test(
+              t
+            ) && t.length <= 160,
+            `${s.id} Q${q.number} corrupted option: ${t}`
+          );
+        }
+        assert.ok(
+          !/Questions?\s+\d+\s+to\s+\d+|Part\s+IV\s+Translation|S\s+E\s+N\s+T\s+E\s+N\s+C\s+E|\n\n[^\n]{0,40}\b(?:3[6-9]|4[0-9]|5[0-5])\.\s+[A-Z]/i.test(
+            String(q.analysis || '')
+          ),
+          `${s.id} Q${q.number} leaked block in analysis`
+        );
+      }
+    }
+  }
 });
