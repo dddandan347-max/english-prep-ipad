@@ -179,8 +179,10 @@ function parseScalar(raw: string): unknown {
 }
 
 function computeSortPriority(title: string, fm: Record<string, unknown>): number {
-  if (title.includes('总览')) return -1;
-  const sp = Number(fm.source_para ?? fm.seq);
+  const rawSp = fm.source_para ?? fm.seq;
+  const hasExplicitSp = rawSp !== undefined && rawSp !== null && String(rawSp).trim() !== '';
+  const sp = hasExplicitSp ? Number(rawSp) : Number.NaN;
+  if (title.includes('总览') && !Number.isFinite(sp)) return -1;
   if (Number.isFinite(sp)) return sp;
   const m = title.match(/^(\d+(?:\.\d+)?)/);
   if (m) return Number(m[1]) * 100;
