@@ -54,6 +54,7 @@ import {
   extractH2Section,
   getNoteBacklinks,
   getVaultIndex,
+  getVaultRoot,
   queryVaultQuestions,
   resolveVaultAsset,
   upsertMarkdownSection,
@@ -688,7 +689,7 @@ test('fsrsScheduler computes all 5 grades, graduation state, same-day guard, and
   assert.ok(patched.includes('# Title\nBody stays intact.'));
 });
 
-test('vaultEngine safely indexes G:\\_知识库网页\\vault math & control banks (read-only)', async () => {
+test('vaultEngine safely indexes vault math & control banks (read-only)', async () => {
   const idx = await getVaultIndex();
   const mathQs = idx.questionsList.filter((q) => q.subject === 'math');
   const ctrlQs = idx.questionsList.filter((q) => q.subject === 'control');
@@ -1645,7 +1646,7 @@ test('deep word analysis prompt & normalizer cover all meanings, current meaning
 });
 
 test('politics Vault notes (56 files), 298 MCQs (118 Core Case real + 180 core), grading, mock exam, FSRS & importer invariants', async () => {
-  const vaultRoot = 'G:\\_知识库网页\\vault';
+  const vaultRoot = getVaultRoot();
   const politicsRoot = path.join(vaultRoot, '考研政治');
   assert.ok(fs.existsSync(politicsRoot), '考研政治 vault directory must exist');
 

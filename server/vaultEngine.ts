@@ -111,7 +111,14 @@ let cachedIndex: VaultIndexSnapshot | null = null;
 let scanningPromise: Promise<VaultIndexSnapshot> | null = null;
 
 export function getVaultRoot(): string {
-  return path.resolve(process.env.KB_VAULT_ROOT || 'G:\\_知识库网页\\vault');
+  if (process.env.KB_VAULT_ROOT && process.env.KB_VAULT_ROOT.trim()) {
+    return path.resolve(process.env.KB_VAULT_ROOT.trim());
+  }
+  const siblingVault = path.resolve(process.cwd(), '..', 'vault');
+  if (fs.existsSync(siblingVault)) {
+    return siblingVault;
+  }
+  return path.resolve('G:\\_知识库网页\\vault');
 }
 
 export function classifySubject(relPosix: string): VaultSubject {
