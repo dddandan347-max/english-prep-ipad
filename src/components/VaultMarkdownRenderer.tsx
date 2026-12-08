@@ -835,11 +835,22 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
                   key={ri}
                   className="border-t border-[var(--border-subtle)]/70 even:bg-[var(--bg-card)]/35 hover:bg-indigo-500/[0.04]"
                 >
-                  {row.map((cell, ci) => (
-                    <td key={ci} className="px-3.5 py-2 align-top">
-                      {renderInline(cell, `td-${bIdx}-${ri}-${ci}`)}
-                    </td>
-                  ))}
+                  {row.map((cell, ci) => {
+                    const cellParts = cell.split(/<br\s*\/?>/gi);
+                    return (
+                      <td key={ci} className="px-3.5 py-2 align-top">
+                        {cellParts.length === 1 ? (
+                          renderInline(cell, `td-${bIdx}-${ri}-${ci}`)
+                        ) : (
+                          <div className="space-y-1">
+                            {cellParts.map((part, pi) => (
+                              <div key={pi}>{renderInline(part, `td-${bIdx}-${ri}-${ci}-${pi}`)}</div>
+                            ))}
+                          </div>
+                        )}
+                      </td>
+                    );
+                  })}
                 </tr>
               ))}
             </tbody>

@@ -80,6 +80,7 @@ const POLITICS_ERROR_CHIPS = [
 
 type StatusFilter = 'all' | 'todo' | 'wrong' | 'due' | 'mastered';
 type KindFilter = 'all' | 'single' | 'multi';
+type SourceFilter = 'all' | 'real' | 'core';
 
 function formatCountdown(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
@@ -134,6 +135,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
   // Filters & navigation
   const [moduleFilter, setModuleFilter] = useState<'all' | PoliticsModule>('all');
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
+  const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(() =>
     mode === 'review' ? 'due' : 'all'
   );
@@ -204,6 +206,8 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
     const list = allQuestions.filter((q) => {
       if (moduleFilter !== 'all' && q.module !== moduleFilter) return false;
       if (kindFilter !== 'all' && q.kind !== kindFilter) return false;
+      if (sourceFilter === 'real' && !q.source.includes('核心考案')) return false;
+      if (sourceFilter === 'core' && q.source.includes('核心考案')) return false;
       if (chapterFilter !== 'all' && q.chapter !== chapterFilter) return false;
 
       const prog = progressMap.get(q.id);
@@ -245,6 +249,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
     allQuestions,
     moduleFilter,
     kindFilter,
+    sourceFilter,
     chapterFilter,
     statusFilter,
     searchQuery,
@@ -1140,6 +1145,31 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
             ))}
           </div>
 
+          <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
+            {(
+              [
+                ['all', '全部来源'],
+                ['real', '🏆 核心考案真题'],
+                ['core', '📚 核心母题'],
+              ] as const
+            ).map(([src, lbl]) => (
+              <button
+                key={src}
+                type="button"
+                data-testid={`politics-src-${src}`}
+                onClick={() => {
+                  setSourceFilter(src);
+                  setActiveIndex(0);
+                }}
+                className={`rounded-md px-2 py-0.5 ${
+                  sourceFilter === src ? 'bg-rose-600 font-bold text-white' : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+
           <div className="flex flex-wrap items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
             {(
               [
@@ -1229,6 +1259,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
                     setModuleFilter('all');
                     setChapterFilter('all');
                     setKindFilter('all');
+                    setSourceFilter('all');
                     setSearchQuery('');
                   }}
                   className="rounded-xl bg-indigo-600 px-4 py-2 font-bold text-white hover:bg-indigo-700"

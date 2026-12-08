@@ -12,6 +12,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { db } from '@/db/database';
+import { BUILTIN_POLITICS_COUNT } from '@/services/politicsHelpers';
 import { fetchVaultStats, type VaultSubjectStatsResponse } from '@/services/vaultService';
 import { loadDailyQuota, loadTodayQuotaProgress } from '@/services/scratchpadHelpers';
 import { loadLastStudyContext, loadRecentNotes } from '@/services/vaultNoteTools';
@@ -81,7 +82,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
     (r) => r.reps > 0 && Boolean(r.nextReview) && r.nextReview <= todayIso
   ).length;
   const polWrong = (politicsProgressRows || []).filter((r) => r.wrongCount > 0 && !r.lastCorrect).length;
-  const polTotalQs = 180 + (politicsCustomCount || 0);
+  const polTotalQs = BUILTIN_POLITICS_COUNT + (politicsCustomCount || 0);
 
   const inferNoteSubject = (rel: string): HubSubjectKey => {
     if (rel.startsWith('考研数学/')) return 'math';
@@ -565,8 +566,8 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       <div className="text-base font-extrabold">考研政治（101 · 28考研）</div>
                       <div className="text-[11px] text-[var(--text-secondary)]">
                         {`${polTotalQs} 道精选单/多选 · ${
-                          vaultStats?.subjectBreakdown.politics?.notes ?? 43
-                        } 篇 2023 统编教材讲义 · 已刷 ${polAttempted} 题 · 错 ${polWrong} · 到期 ${polDue}`}
+                          vaultStats?.subjectBreakdown.politics?.notes ?? 56
+                        } 篇《2027核心考案》讲义 · 已刷 ${polAttempted} 题 · 错 ${polWrong} · 到期 ${polDue}`}
                       </div>
                     </div>
                   </div>

@@ -69,6 +69,7 @@ import {
 import {
   applyPoliticsRating,
   buildPoliticsMockExam,
+  BUILTIN_POLITICS_COUNT,
   computePoliticsStats,
   gradePoliticsQuestion,
   parseImportedPoliticsQuestions,
@@ -1643,7 +1644,7 @@ test('deep word analysis prompt & normalizer cover all meanings, current meaning
   assert.ok(dsText.includes('v${DEEP_WORD_ANALYSIS_VERSION}::'));
 });
 
-test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & importer invariants', async () => {
+test('politics Vault notes (56 files), 298 MCQs (118 Core Case real + 180 core), grading, mock exam, FSRS & importer invariants', async () => {
   const vaultRoot = 'G:\\_知识库网页\\vault';
   const politicsRoot = path.join(vaultRoot, '考研政治');
   assert.ok(fs.existsSync(politicsRoot), '考研政治 vault directory must exist');
@@ -1658,19 +1659,28 @@ test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & impo
     }
   };
   walkMd(politicsRoot);
-  assert.ok(mdFiles.length >= 43, `expected >= 43 politics Vault lecture files, got ${mdFiles.length}`);
+  assert.equal(mdFiles.length, 56, `expected 56 politics Vault lecture files, got ${mdFiles.length}`);
 
+  const watermarkRe = /(研大|1931637|萌兔|酷酷学|KUKU|送草稿纸|线上快印|包邮到家|5分\/张)/;
+  let chapterFilesChecked = 0;
   for (const abs of mdFiles) {
     const raw = fs.readFileSync(abs, 'utf8');
     assert.ok(raw.includes('上次评分:'), `${abs} missing FSRS 上次评分`);
     assert.ok(raw.includes('熟练度:'), `${abs} missing FSRS 熟练度`);
     assert.ok(raw.includes('复习次数:'), `${abs} missing FSRS 复习次数`);
+    assert.ok(!watermarkRe.test(raw), `${abs} leaked PDF watermark/ad text`);
     const cards = extractNoteFlashcards(raw);
     assert.ok(cards.length >= 2, `${abs} should yield >= 2 flashcards, got ${cards.length}`);
+    const relPosix = path.relative(vaultRoot, abs).replace(/\\/g, '/');
+    if (/^考研政治\/0[1-5]-/.test(relPosix)) {
+      chapterFilesChecked++;
+      assert.ok(/###\s*考点\d+/.test(raw), `${abs} missing ### 考点N section heading`);
+    }
   }
+  assert.equal(chapterFilesChecked, 53);
 
   assert.equal(
-    classifySubject('考研政治/01-马克思主义基本原理/01-导论-马克思主义的创立与鲜明特征.md'),
+    classifySubject('考研政治/01-马克思主义基本原理/01-导论-马克思主义是关于无产阶级和人类解放的科学.md'),
     'politics'
   );
   const tree = await buildNotesTree('politics');
@@ -1684,8 +1694,12 @@ test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & impo
   walkTree(tree);
   assert.equal(treeFiles.length, mdFiles.length);
 
-  // Verify 180 built-in MCQs
-  assert.equal(BUILTIN_POLITICS_QUESTIONS.length, 180);
+  // Verify 298 built-in MCQs (118 Core Case authentic past exam + 180 core curated)
+  assert.equal(BUILTIN_POLITICS_QUESTIONS.length, BUILTIN_POLITICS_COUNT);
+  assert.equal(BUILTIN_POLITICS_COUNT, 298);
+  const realCount = BUILTIN_POLITICS_QUESTIONS.filter((q) => q.source.includes('核心考案')).length;
+  assert.equal(realCount, 118);
+
   const seenIds = new Set();
   let singleCount = 0;
   let multiCount = 0;
@@ -1707,10 +1721,9 @@ test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & impo
     assert.ok(fs.existsSync(targetAbs), `${q.id} linkedNoteRel missing on disk: ${q.linkedNoteRel}`);
     modCounts.set(q.module, (modCounts.get(q.module) || 0) + 1);
   }
-  assert.equal(singleCount, 90);
-  assert.equal(multiCount, 90);
+  assert.ok(singleCount >= 120 && multiCount >= 150, `unexpected single/multi split: ${singleCount}/${multiCount}`);
   for (const mod of ['马原', '毛中特', '习思想', '史纲', '思法']) {
-    assert.ok((modCounts.get(mod) || 0) >= 30, `module ${mod} should have >= 30 questions`);
+    assert.ok((modCounts.get(mod) || 0) >= 39, `module ${mod} should have >= 39 questions`);
   }
 
   // Strict grading rules
@@ -1755,7 +1768,7 @@ test('politics Vault notes (44 files), 180 MCQs, grading, mock exam, FSRS & impo
   assert.ok(rec1.nextReview >= '2026-12-08');
   const progressMap = new Map([[rec1.questionId, rec1]]);
   const stats = computePoliticsStats(BUILTIN_POLITICS_QUESTIONS, progressMap, '2026-12-08');
-  assert.equal(stats.total, 180);
+  assert.equal(stats.total, 298);
   assert.equal(stats.attempted, 1);
   assert.equal(stats.overallAcc, 100);
 

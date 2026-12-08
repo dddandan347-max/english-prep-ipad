@@ -11,6 +11,7 @@ export type OptionLetter = 'A' | 'B' | 'C' | 'D';
 export const POLITICS_MODULES: PoliticsModule[] = ['马原', '毛中特', '习思想', '史纲', '思法', '时政'];
 export const POLITICS_CORE_MODULES: PoliticsModule[] = ['马原', '毛中特', '习思想', '史纲', '思法'];
 export const OPTION_LETTERS: OptionLetter[] = ['A', 'B', 'C', 'D'];
+export const BUILTIN_POLITICS_COUNT = 298;
 
 export interface PoliticsQuestion {
   id: string;
@@ -446,15 +447,15 @@ function normalizeModuleName(raw: unknown, fallback: PoliticsModule): PoliticsMo
 function defaultNoteRelForModule(mod: PoliticsModule): string {
   switch (mod) {
     case '马原':
-      return '考研政治/01-马克思主义基本原理/01-导论-马克思主义的创立与鲜明特征.md';
+      return '考研政治/01-马克思主义基本原理/01-导论-马克思主义是关于无产阶级和人类解放的科学.md';
     case '毛中特':
-      return '考研政治/02-毛中特/01-导论-马克思主义中国化时代化的历史进程.md';
+      return '考研政治/02-毛中特/01-导论-马克思主义中国化时代化的历史进程与理论成果.md';
     case '习思想':
-      return '考研政治/03-习思想/01-导论与第一章-新时代坚持和发展中国特色社会主义.md';
+      return '考研政治/03-习思想/01-导论-习近平新时代中国特色社会主义思想概论.md';
     case '史纲':
-      return '考研政治/04-中国近现代史纲要/01-导言与第一章-近代中国的磨难与反侵略抗争.md';
+      return '考研政治/04-中国近现代史纲要/01-第一章-进入近代后中华民族的磨难与抗争.md';
     case '思法':
-      return '考研政治/05-思想道德与法治/01-绪论与第一章-领悟人生真谛把握人生方向.md';
+      return '考研政治/05-思想道德与法治/01-绪论-担当复兴大任成就时代新人.md';
     case '时政':
       return '考研政治/06-当代与时政/02-28考研（2027年度）时政热点与重要会议追踪清单.md';
   }
