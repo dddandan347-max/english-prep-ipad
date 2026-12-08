@@ -8,6 +8,7 @@ import {
   splitTableRowSafe,
   type ProtectedMarkdown,
 } from '@/services/vaultMathProtect';
+import { parseDataviewFlashcards, type NoteFontSize } from '@/services/vaultNoteTools';
 
 export type MaskMode = 'off' | 'all' | 'math' | 'bold';
 
@@ -16,6 +17,7 @@ interface VaultMarkdownRendererProps {
   maskMode?: MaskMode;
   maskGeneration?: number;
   forceRevealAll?: boolean;
+  fontSize?: NoteFontSize;
   onNavigateLink?: (target: string) => void;
   onZoomImage?: (src: string, alt?: string) => void;
   /** Internal: pre-protected slice for nested callout recursion without double-tokenizing */
@@ -166,17 +168,279 @@ const MermaidFlowCard: React.FC<{
   );
 };
 
+const InlineFlashcardDeck: React.FC<{
+  cards: Array<{ q: string; a: string }>;
+  onNavigateLink?: (target: string) => void;
+  onZoomImage?: (src: string, alt?: string) => void;
+}> = ({ cards, onNavigateLink, onZoomImage }) => {
+  const [viewMode, setViewMode] = useState<'deck' | 'list'>('deck');
+  const [order, setOrder] = useState<number[]>(() => cards.map((_, idx) => idx));
+  const [cursor, setCursor] = useState(0);
+  const [flipped, setFlipped] = useState(false);
+  const [masteredSet, setMasteredSet] = useState<Set<number>>(() => new Set());
+  const [expandedList, setExpandedList] = useState<Set<number>>(() => new Set());
+
+  useEffect(() => {
+    setOrder(cards.map((_, idx) => idx));
+    setCursor(0);
+    setFlipped(false);
+    setMasteredSet(new Set());
+    setExpandedList(new Set());
+  }, [cards]);
+
+  if (cards.length === 0) return null;
+  const activeOriginalIdx = order[Math.min(cursor, order.length - 1)] ?? 0;
+  const activeCard = cards[activeOriginalIdx];
+
+  const handleShuffle = () => {
+    const next = [...order];
+    for (let i = next.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [next[i], next[j]] = [next[j], next[i]];
+    }
+    setOrder(next);
+    setCursor(0);
+    setFlipped(false);
+  };
+
+  const handleStep = (delta: number) => {
+    setCursor((prev) => (prev + delta + order.length) % order.length);
+    setFlipped(false);
+  };
+
+  const progressPct = Math.round(((cursor + 1) / order.length) * 100);
+
+  return (
+    <div
+      data-testid="inline-flashcard-deck"
+      className="my-4 overflow-hidden rounded-2xl border border-indigo-500/30 bg-[var(--bg-card)]/65 shadow-2xs"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/85 px-4 py-2.5 text-xs">
+        <div className="flex items-center gap-2 font-extrabold">
+          <span className="inline-flex items-center gap-1 text-indigo-700 dark:text-indigo-300">
+            🎴 本节速测卡
+          </span>
+          <span className="rounded-full bg-indigo-500/12 px-2 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+            {viewMode === 'deck' ? `${cursor + 1} / ${cards.length}` : `${cards.length} 题`}
+          </span>
+          {masteredSet.size > 0 && (
+            <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+              ✅ 已掌握 {masteredSet.size}
+            </span>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleShuffle}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold hover:border-indigo-500"
+          >
+            🔀 洗牌
+          </button>
+          <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => setViewMode('deck')}
+              className={`rounded-md px-2 py-0.5 ${
+                viewMode === 'deck' ? 'bg-indigo-600 text-white' : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              逐张翻卡
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              className={`rounded-md px-2 py-0.5 ${
+                viewMode === 'list' ? 'bg-indigo-600 text-white' : 'text-[var(--text-secondary)]'
+              }`}
+            >
+              全览列表
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {viewMode === 'deck' ? (
+        <div className="p-4">
+          <div className="mb-3 h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70">
+            <div
+              className="h-full rounded-full bg-indigo-600 transition-all duration-200"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+
+          <div
+            onClick={() => setFlipped((v) => !v)}
+            className="cursor-pointer rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-indigo-500/50"
+          >
+            <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold text-[var(--text-secondary)]">
+              <span>第 {cursor + 1} 问 · 点击卡片或下方按钮{flipped ? '收起' : '揭晓'}答案</span>
+              <span className={masteredSet.has(activeOriginalIdx) ? 'text-emerald-600' : ''}>
+                {masteredSet.has(activeOriginalIdx) ? '已标记掌握' : '待自测'}
+              </span>
+            </div>
+            <div className="font-semibold text-[var(--text-primary)]">
+              <VaultMarkdownRenderer
+                markdown={activeCard.q}
+                onNavigateLink={onNavigateLink}
+                onZoomImage={onZoomImage}
+              />
+            </div>
+
+            {flipped && (
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="fade-in-soft mt-3.5 border-t border-dashed border-[var(--border-subtle)] pt-3"
+              >
+                <div className="mb-1 text-[11px] font-extrabold text-emerald-700 dark:text-emerald-300">
+                  💡 参考解析
+                </div>
+                <VaultMarkdownRenderer
+                  markdown={activeCard.a}
+                  onNavigateLink={onNavigateLink}
+                  onZoomImage={onZoomImage}
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleStep(-1)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 hover:border-indigo-500 active:scale-95"
+              >
+                ← 上一张
+              </button>
+              <button
+                type="button"
+                onClick={() => setFlipped((v) => !v)}
+                className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-white hover:bg-indigo-700 active:scale-95"
+              >
+                {flipped ? '隐藏答案' : '👀 显示答案'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleStep(1)}
+                className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 hover:border-indigo-500 active:scale-95"
+              >
+                下一张 →
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setMasteredSet((prev) => {
+                    const next = new Set(prev);
+                    next.delete(activeOriginalIdx);
+                    return next;
+                  });
+                  handleStep(1);
+                }}
+                className="rounded-xl border border-amber-500/35 bg-amber-500/12 px-2.5 py-1.5 text-[11px] text-amber-800 hover:bg-amber-500/20 dark:text-amber-300"
+              >
+                🔁 再看看
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMasteredSet((prev) => {
+                    const next = new Set(prev);
+                    next.add(activeOriginalIdx);
+                    return next;
+                  });
+                  handleStep(1);
+                }}
+                className="rounded-xl border border-emerald-500/35 bg-emerald-500/12 px-2.5 py-1.5 text-[11px] text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                ✅ 已掌握
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <div className="divide-y divide-[var(--border-subtle)] p-2">
+          <div className="flex justify-end px-2 pb-2">
+            <button
+              type="button"
+              onClick={() => {
+                if (expandedList.size === cards.length) setExpandedList(new Set());
+                else setExpandedList(new Set(cards.map((_, i) => i)));
+              }}
+              className="rounded-lg bg-[var(--bg-panel)] px-2.5 py-1 text-[11px] font-bold text-indigo-700 hover:bg-indigo-500/15 dark:text-indigo-300"
+            >
+              {expandedList.size === cards.length ? '全部折叠' : '全部展开答案'}
+            </button>
+          </div>
+          {cards.map((c, idx) => {
+            const isOpen = expandedList.has(idx);
+            return (
+              <div key={idx} className="p-2.5">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedList((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(idx)) next.delete(idx);
+                      else next.add(idx);
+                      return next;
+                    })
+                  }
+                  className="flex w-full items-start gap-2 text-left text-xs font-bold"
+                >
+                  <span className="mt-0.5 shrink-0 rounded bg-indigo-500/15 px-1.5 py-0.2 font-mono text-[10px] text-indigo-700 dark:text-indigo-300">
+                    Q{idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <VaultMarkdownRenderer
+                      markdown={c.q}
+                      fontSize="sm"
+                      onNavigateLink={onNavigateLink}
+                      onZoomImage={onZoomImage}
+                    />
+                  </div>
+                </button>
+                {isOpen && (
+                  <div className="fade-in-soft mt-2 ml-7 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5">
+                    <VaultMarkdownRenderer
+                      markdown={c.a}
+                      fontSize="sm"
+                      onNavigateLink={onNavigateLink}
+                      onZoomImage={onZoomImage}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   markdown,
   maskMode = 'off',
   maskGeneration = 0,
   forceRevealAll = false,
+  fontSize = 'md',
   onNavigateLink,
   onZoomImage,
   protectedData,
 }) => {
   const maskMath = maskMode === 'all' || maskMode === 'math';
   const maskBold = maskMode === 'all' || maskMode === 'bold';
+  const bodySizeCls =
+    fontSize === 'lg'
+      ? 'text-[17px] leading-[1.86]'
+      : fontSize === 'sm'
+      ? 'text-[13px] leading-[1.74]'
+      : 'text-[15px] leading-[1.82]';
 
   const data = useMemo(
     () => protectedData ?? protectMarkdownMath(markdown),
@@ -261,9 +525,10 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             key={k}
             type="button"
             onClick={() => onNavigateLink?.(target)}
-            className="mx-0.5 inline-flex items-center rounded bg-indigo-500/12 px-1.5 py-0.2 font-semibold text-indigo-700 hover:bg-indigo-500/22 hover:underline dark:text-indigo-300"
+            className="mx-0.5 inline-flex items-center gap-0.5 rounded-md border border-indigo-500/25 bg-indigo-500/10 px-1.5 py-0.2 text-[0.92em] font-semibold text-indigo-700 transition-colors hover:border-indigo-500/60 hover:bg-indigo-500/18 dark:text-indigo-300"
           >
-            [[{label}]]
+            <span className="opacity-70">↗</span>
+            <span>{label}</span>
           </button>
         );
       } else if (match[5] !== undefined) {
@@ -320,8 +585,19 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
   let bIdx = 0;
   let headingIdx = 0;
 
+  const isHiddenDataviewCode = (lang: string, code: string) => {
+    if (lang !== 'dataview' && lang !== 'dataviewjs') return false;
+    return parseDataviewFlashcards(code).length === 0;
+  };
+
   while (i < lines.length) {
     const line = lines[i];
+
+    // 0. Strip Obsidian auto-generated HTML marker comments (e.g. <!-- AUTO:... -->)
+    if (/^\s*<!--[\s\S]*?-->\s*$/.test(line)) {
+      i++;
+      continue;
+    }
 
     // 1. Standalone fenced code placeholder
     const codeMatch = line.match(/^\s*\u0000CODE_(\d+)\u0000\s*$/);
@@ -329,21 +605,25 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       const cb = data.codeBlocks[Number(codeMatch[1])];
       if (cb && cb.code.trim()) {
         if (cb.lang === 'dataview' || cb.lang === 'dataviewjs') {
-          blocks.push(
-            <div
-              key={`dv-${bIdx++}`}
-              className="my-2 rounded-xl border border-dashed border-[var(--border-subtle)] bg-[var(--bg-card)]/70 px-3 py-1.5 text-[11px] text-[var(--text-secondary)]"
-            >
-              📊 Obsidian Dataview 交互区（做题/复习排期已由顶部「✍️ 做题模式 / 🔁 复习模式」原生接管）
-            </div>
-          );
+          const cards = parseDataviewFlashcards(cb.code);
+          if (cards.length > 0) {
+            blocks.push(
+              <InlineFlashcardDeck
+                key={`fc-${bIdx++}`}
+                cards={cards}
+                onNavigateLink={onNavigateLink}
+                onZoomImage={onZoomImage}
+              />
+            );
+          }
+          // Non-flashcard Obsidian dataview blocks (评分按钮/本章题卡) are natively handled by UI & skipped cleanly
         } else if (cb.lang === 'mermaid') {
           blocks.push(<MermaidFlowCard key={`mm-${bIdx++}`} code={cb.code} onNavigateLink={onNavigateLink} />);
         } else {
           blocks.push(
             <pre
               key={`code-${bIdx++}`}
-              className="my-2 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 p-3 font-mono text-xs leading-relaxed text-[var(--text-primary)]"
+              className="my-2.5 overflow-x-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/85 p-3.5 font-mono text-xs leading-relaxed text-[var(--text-primary)]"
             >
               <code>{cb.code}</code>
             </pre>
@@ -393,12 +673,28 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       }
       const tone =
         cType === 'question'
-          ? 'border-blue-500/40 bg-blue-500/[0.06]'
+          ? 'border-blue-500/35 border-l-4 border-l-blue-500 bg-blue-500/[0.06]'
           : cType === 'success' || cType === 'done'
-          ? 'border-emerald-500/40 bg-emerald-500/[0.06]'
+          ? 'border-emerald-500/35 border-l-4 border-l-emerald-500 bg-emerald-500/[0.06]'
           : cType === 'warning' || cType === 'danger' || cType === 'bug'
-          ? 'border-rose-500/40 bg-rose-500/[0.06]'
-          : 'border-indigo-500/35 bg-indigo-500/[0.05]';
+          ? 'border-rose-500/35 border-l-4 border-l-rose-500 bg-rose-500/[0.06]'
+          : cType === 'tip' || cType === 'hint'
+          ? 'border-amber-500/35 border-l-4 border-l-amber-500 bg-amber-500/[0.06]'
+          : 'border-indigo-500/35 border-l-4 border-l-indigo-500 bg-indigo-500/[0.05]';
+      const calloutIcon =
+        cType === 'abstract' || cType === 'summary'
+          ? '✨'
+          : cType === 'tip' || cType === 'hint'
+          ? '💡'
+          : cType === 'warning' || cType === 'danger' || cType === 'bug'
+          ? '⚠️'
+          : cType === 'example'
+          ? '📝'
+          : cType === 'question'
+          ? '❓'
+          : cType === 'success' || cType === 'done'
+          ? '✅'
+          : '📌';
 
       const bodyNode = (
         <div className="mt-2">
@@ -408,6 +704,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             maskMode={maskMode}
             maskGeneration={maskGeneration}
             forceRevealAll={forceRevealAll}
+            fontSize={fontSize}
             onNavigateLink={onNavigateLink}
             onZoomImage={onZoomImage}
           />
@@ -419,16 +716,22 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
           <details
             key={`co-${bIdx++}`}
             open={collapsedSign === '+'}
-            className={`my-2.5 rounded-2xl border p-3.5 ${tone}`}
+            className={`my-3 rounded-2xl border p-3.5 ${tone}`}
           >
-            <summary className="cursor-pointer text-xs font-extrabold">{renderInline(cTitle, `cot-${bIdx}`)}</summary>
+            <summary className="cursor-pointer text-xs font-extrabold">
+              <span className="mr-1.5">{calloutIcon}</span>
+              {renderInline(cTitle, `cot-${bIdx}`)}
+            </summary>
             {bodyNode}
           </details>
         );
       } else {
         blocks.push(
-          <div key={`co-${bIdx++}`} className={`my-2.5 rounded-2xl border p-3.5 ${tone}`}>
-            <div className="text-xs font-extrabold">{renderInline(cTitle, `cot-${bIdx}`)}</div>
+          <div key={`co-${bIdx++}`} className={`my-3 rounded-2xl border p-3.5 ${tone}`}>
+            <div className="text-xs font-extrabold">
+              <span className="mr-1.5">{calloutIcon}</span>
+              {renderInline(cTitle, `cot-${bIdx}`)}
+            </div>
             {bodyNode}
           </div>
         );
@@ -446,7 +749,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       blocks.push(
         <blockquote
           key={`bq-${bIdx++}`}
-          className="my-2 border-l-4 border-indigo-500/50 bg-[var(--bg-card)]/60 py-1.5 pl-3 pr-2 text-sm text-[var(--text-secondary)]"
+          className={`my-2.5 rounded-r-xl border-l-4 border-indigo-500/50 bg-[var(--bg-card)]/60 py-2 pl-3.5 pr-3 text-[var(--text-secondary)] ${bodySizeCls}`}
         >
           <VaultMarkdownRenderer
             markdown=""
@@ -454,6 +757,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             maskMode={maskMode}
             maskGeneration={maskGeneration}
             forceRevealAll={forceRevealAll}
+            fontSize={fontSize}
             onNavigateLink={onNavigateLink}
             onZoomImage={onZoomImage}
           />
@@ -462,22 +766,35 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       continue;
     }
 
-    // 5. Headings
+    // 5. Headings (suppress trailing empty Obsidian sections like `## 复习评分` / `## 本章题卡` whose only body is a hidden dataviewjs block)
     const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
     if (hMatch) {
       const level = hMatch[1].length;
+      const headingRaw = hMatch[2].trim();
+      if (headingRaw === '复习评分' || headingRaw === '本章题卡') {
+        let peek = i + 1;
+        while (peek < lines.length && !lines[peek].trim()) peek++;
+        const nextCbMatch = peek < lines.length ? lines[peek].match(/^\s*\u0000CODE_(\d+)\u0000\s*$/) : null;
+        if (nextCbMatch) {
+          const nextCb = data.codeBlocks[Number(nextCbMatch[1])];
+          if (nextCb && isHiddenDataviewCode(nextCb.lang, nextCb.code)) {
+            i = peek + 1;
+            continue;
+          }
+        }
+      }
       const anchorId = !protectedData && level <= 3 ? `vault-h-${headingIdx++}` : undefined;
       const cls =
         level === 1
-          ? 'scroll-mt-3 mt-4 mb-2 text-xl font-extrabold border-b border-[var(--border-subtle)] pb-1.5'
+          ? 'scroll-mt-4 mt-2 mb-3 text-xl font-extrabold tracking-tight border-b border-[var(--border-subtle)] pb-2'
           : level === 2
-          ? 'scroll-mt-3 mt-4 mb-1.5 text-base font-extrabold text-indigo-700 dark:text-indigo-300'
+          ? 'scroll-mt-4 mt-6 mb-2.5 flex items-center gap-2 border-l-4 border-indigo-500 pl-2.5 text-[16px] font-extrabold text-indigo-700 dark:text-indigo-300'
           : level === 3
-          ? 'scroll-mt-3 mt-3 mb-1 text-sm font-bold'
-          : 'scroll-mt-3 mt-2 mb-1 text-xs font-bold text-[var(--text-secondary)]';
+          ? 'scroll-mt-4 mt-4 mb-1.5 text-[14px] font-bold text-[var(--text-primary)]'
+          : 'scroll-mt-4 mt-3 mb-1 text-xs font-bold text-[var(--text-secondary)]';
       blocks.push(
         <div key={`h-${bIdx++}`} id={anchorId} className={cls}>
-          {renderInline(hMatch[2], `h-${bIdx}`)}
+          <span>{renderInline(hMatch[2], `h-${bIdx}`)}</span>
         </div>
       );
       i++;
@@ -501,12 +818,12 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
       const headers = splitTableRowSafe(tLines[0]);
       const rows = tLines.slice(2).map(splitTableRowSafe);
       blocks.push(
-        <div key={`tbl-${bIdx++}`} className="my-2.5 overflow-x-auto rounded-xl border border-[var(--border-subtle)]">
-          <table className="w-full border-collapse text-xs">
+        <div key={`tbl-${bIdx++}`} className="my-3 overflow-x-auto rounded-xl border border-[var(--border-subtle)] shadow-2xs">
+          <table className="w-full border-collapse text-[13px] leading-relaxed">
             <thead>
               <tr className="bg-[var(--bg-card)]">
                 {headers.map((h, hi) => (
-                  <th key={hi} className="border-b border-[var(--border-subtle)] px-3 py-2 text-left font-bold">
+                  <th key={hi} className="border-b border-[var(--border-subtle)] px-3.5 py-2 text-left text-xs font-extrabold">
                     {renderInline(h, `th-${bIdx}-${hi}`)}
                   </th>
                 ))}
@@ -514,9 +831,12 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
             </thead>
             <tbody>
               {rows.map((row, ri) => (
-                <tr key={ri} className="border-t border-[var(--border-subtle)]/70">
+                <tr
+                  key={ri}
+                  className="border-t border-[var(--border-subtle)]/70 even:bg-[var(--bg-card)]/35 hover:bg-indigo-500/[0.04]"
+                >
                   {row.map((cell, ci) => (
-                    <td key={ci} className="px-3 py-1.5 align-top">
+                    <td key={ci} className="px-3.5 py-2 align-top">
                       {renderInline(cell, `td-${bIdx}-${ri}-${ci}`)}
                     </td>
                   ))}
@@ -543,7 +863,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
         i++;
       }
       blocks.push(
-        <ul key={`ul-${bIdx++}`} className="my-2 space-y-1 pl-5 list-disc text-sm leading-relaxed">
+        <ul key={`ul-${bIdx++}`} className={`my-2 space-y-1.5 pl-5 list-disc ${bodySizeCls}`}>
           {listItems.map((it, li) => (
             <li key={li} className={it.checked !== null ? 'list-none -ml-3 flex items-start gap-1.5' : undefined}>
               {it.checked !== null && (
@@ -565,7 +885,7 @@ export const VaultMarkdownRenderer: React.FC<VaultMarkdownRendererProps> = ({
 
     // 10. Regular paragraph
     blocks.push(
-      <p key={`p-${bIdx++}`} className="my-1.5 text-sm leading-relaxed">
+      <p key={`p-${bIdx++}`} className={`my-1.5 ${bodySizeCls}`}>
         {renderInline(line, `p-${bIdx}`)}
       </p>
     );

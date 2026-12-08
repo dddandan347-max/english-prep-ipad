@@ -7,10 +7,51 @@ export interface NoteFlashcard {
   tag: string;
 }
 
+export interface DataviewFlashcardItem {
+  q: string;
+  a: string;
+}
+
+function cleanFlashcardBreaks(raw: string): string {
+  return String(raw || '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .trim();
+}
+
+/**
+ * Parses `cards: JSON.parse(String.raw`[...]`)` or `cards: [...]` blocks inside
+ * `dataviewjs` fences so web users can drill Obsidian 速测卡 natively with KaTeX.
+ */
+export function parseDataviewFlashcards(code: string): DataviewFlashcardItem[] {
+  if (!code || !code.includes('cards')) return [];
+  const rawMatch = code.match(/JSON\.parse\(\s*String\.raw`([\s\S]*?)`\s*\)/);
+  let jsonText = rawMatch?.[1];
+  if (!jsonText) {
+    const arrMatch = code.match(/cards\s*:\s*(\[[\s\S]*?\])\s*(?:,|\})/);
+    jsonText = arrMatch?.[1];
+  }
+  if (!jsonText) return [];
+  try {
+    const arr = JSON.parse(jsonText) as unknown;
+    if (!Array.isArray(arr)) return [];
+    const out: DataviewFlashcardItem[] = [];
+    for (const item of arr) {
+      if (!item || typeof item !== 'object') continue;
+      const q = cleanFlashcardBreaks((item as { q?: string }).q || '');
+      const a = cleanFlashcardBreaks((item as { a?: string }).a || '');
+      if (q && a) out.push({ q, a });
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Extracts study flashcards from Markdown notes:
- * 1) `> [!question]` + following answer line / callout
- * 2) Lines containing `==highlight==` or `**key point**`
+ * 1) `dataviewjs` 速测卡 (`JSON.parse(String.raw`[...]`)`)
+ * 2) `> [!question]` + following answer line / callout
+ * 3) Lines containing `==highlight==` or `**key point**`
  */
 export function extractNoteFlashcards(markdown: string): NoteFlashcard[] {
   if (!markdown.trim()) return [];
@@ -24,6 +65,21 @@ export function extractNoteFlashcards(markdown: string): NoteFlashcard[] {
       .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
       .replace(/\[\[([^\]]+)\]\]/g, '$1')
       .trim();
+
+  // 0) DataviewJS 速测卡
+  const dvFenceRe = /```dataviewjs\s*\n([\s\S]*?)```/gi;
+  let dvMatch: RegExpExecArray | null;
+  while ((dvMatch = dvFenceRe.exec(markdown.replace(/\r\n/g, '\n'))) !== null) {
+    const parsedCards = parseDataviewFlashcards(dvMatch[1]);
+    for (const item of parsedCards) {
+      const prompt = cleanText(item.q);
+      const answer = cleanText(item.a);
+      if (prompt && answer && !seen.has(prompt)) {
+        seen.add(prompt);
+        cards.push({ id: `fc-dv-${cards.length}`, prompt, answer, tag: '速测卡' });
+      }
+    }
+  }
 
   // 1) Callout Q&A pairs
   for (let i = 0; i < lines.length; i++) {
@@ -76,10 +132,80 @@ export function extractNoteFlashcards(markdown: string): NoteFlashcard[] {
         tag: hlMatch ? '高亮记忆' : '核心结论',
       });
     }
-    if (cards.length >= 40) break;
+    if (cards.length >= 60) break;
   }
 
   return cards;
+}
+
+const LAST_STUDY_CTX_KEY = 'engprep_last_study_ctx_v1';
+const NOTE_FONT_SIZE_KEY = 'engprep_note_font_size_v1';
+
+export type NoteFontSize = 'sm' | 'md' | 'lg';
+
+export interface LastStudyContext {
+  subject: 'english' | 'math' | 'control' | 'vault';
+  mode: 'notes' | 'practice' | 'review' | 'stats';
+  notePath?: string;
+  noteTitle?: string;
+  updatedAt: number;
+}
+
+export function saveLastStudyContext(ctx: Omit<LastStudyContext, 'updatedAt'>): void {
+  try {
+    const payload: LastStudyContext = { ...ctx, updatedAt: Date.now() };
+    localStorage.setItem(LAST_STUDY_CTX_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+export function loadLastStudyContext(): LastStudyContext | null {
+  try {
+    const raw = localStorage.getItem(LAST_STUDY_CTX_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<LastStudyContext>;
+    if (
+      parsed &&
+      (parsed.subject === 'english' ||
+        parsed.subject === 'math' ||
+        parsed.subject === 'control' ||
+        parsed.subject === 'vault') &&
+      (parsed.mode === 'notes' ||
+        parsed.mode === 'practice' ||
+        parsed.mode === 'review' ||
+        parsed.mode === 'stats')
+    ) {
+      return {
+        subject: parsed.subject,
+        mode: parsed.mode,
+        notePath: typeof parsed.notePath === 'string' ? parsed.notePath : undefined,
+        noteTitle: typeof parsed.noteTitle === 'string' ? parsed.noteTitle : undefined,
+        updatedAt: Number(parsed.updatedAt) || 0,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function loadNoteFontSize(): NoteFontSize {
+  try {
+    const v = localStorage.getItem(NOTE_FONT_SIZE_KEY);
+    if (v === 'sm' || v === 'md' || v === 'lg') return v;
+  } catch {
+    // ignore
+  }
+  return 'md';
+}
+
+export function saveNoteFontSize(size: NoteFontSize): void {
+  try {
+    localStorage.setItem(NOTE_FONT_SIZE_KEY, size);
+  } catch {
+    // ignore
+  }
 }
 
 // #17 Favorites, Recent notes & Scroll position memory

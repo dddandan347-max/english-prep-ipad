@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { fetchVaultStats, type VaultSubjectStatsResponse } from '@/services/vaultService';
 import { loadDailyQuota, loadTodayQuotaProgress } from '@/services/scratchpadHelpers';
+import { loadLastStudyContext, loadRecentNotes } from '@/services/vaultNoteTools';
 import type { CustomSubjectChannel } from '@/services/userPreferences';
 import type { ExamAttempt, ExamPaper } from '@/types/exam';
 
@@ -32,11 +33,12 @@ interface SubjectHubPageProps {
   onEnterSubject: (
     subject: HubSubjectKey,
     mode?: HubModeKey,
-    filter?: { status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai'; key: number }
+    filter?: { status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai'; q?: string; key: number }
   ) => void;
   onEnterCustomChannel: (channelId: string) => void;
   onOpenAllStats: () => void;
   onOpenEnglishModal: (modal: 'dossier' | 'anki' | 'writing' | 'video') => void;
+  onResumeNote?: (subject: HubSubjectKey, notePath: string) => void;
 }
 
 export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
@@ -52,6 +54,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
   onEnterCustomChannel,
   onOpenAllStats,
   onOpenEnglishModal,
+  onResumeNote,
 }) => {
   const [vaultStats, setVaultStats] = useState<VaultSubjectStatsResponse | null>(() => {
     try {
@@ -66,6 +69,15 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
   const mathQuotaProg = loadTodayQuotaProgress('math');
   const ctrlQuotaCfg = loadDailyQuota('control');
   const ctrlQuotaProg = loadTodayQuotaProgress('control');
+  const lastCtx = loadLastStudyContext();
+  const recentNotes = loadRecentNotes().slice(0, 3);
+
+  const inferNoteSubject = (rel: string): HubSubjectKey => {
+    if (rel.startsWith('考研数学/')) return 'math';
+    if (rel.startsWith('考研自控/')) return 'control';
+    if (rel.startsWith('英语/')) return 'english';
+    return 'vault';
+  };
 
   useEffect(() => {
     void fetchVaultStats('all', { skipOfflineCompute: true })
@@ -262,6 +274,64 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
           </div>
         </section>
 
+        {/* Quick Resume Bar (#1-tap continue) */}
+        {(lastCtx || recentNotes.length > 0) && (
+          <section
+            data-testid="hub-resume-bar"
+            className="flex flex-wrap items-center justify-between gap-2.5 rounded-2xl border border-indigo-500/25 bg-[var(--bg-panel)] px-4 py-3 text-xs shadow-2xs"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1 rounded-lg bg-indigo-500/12 px-2 py-1 text-[11px] font-extrabold text-indigo-700 dark:text-indigo-300">
+                ⚡ 顺手续学
+              </span>
+              {lastCtx && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (lastCtx.mode === 'notes' && lastCtx.notePath && onResumeNote) {
+                      onResumeNote(lastCtx.subject, lastCtx.notePath);
+                    } else {
+                      onEnterSubject(lastCtx.subject, lastCtx.mode);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-1.5 font-bold text-white shadow-2xs hover:bg-indigo-700 active:scale-95"
+                >
+                  <span>
+                    继续{' '}
+                    {lastCtx.noteTitle
+                      ? `「${lastCtx.noteTitle.slice(0, 18)}」`
+                      : lastCtx.subject === 'control'
+                      ? '816 自控'
+                      : lastCtx.subject === 'math'
+                      ? '考研数学'
+                      : lastCtx.subject === 'english'
+                      ? '考研英语'
+                      : '全库笔记'}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+
+            {recentNotes.length > 0 && onResumeNote && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-semibold text-[var(--text-secondary)]">最近笔记：</span>
+                {recentNotes.map((rn) => (
+                  <button
+                    key={rn.rel}
+                    type="button"
+                    onClick={() => onResumeNote(inferNoteSubject(rn.rel), rn.rel)}
+                    className="max-w-[190px] truncate rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 text-[11px] font-semibold hover:border-indigo-500"
+                    title={rn.rel}
+                  >
+                    📖 {rn.title}
+                  </button>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Section B: Clean Isolated Subject Portals */}
         <section data-testid="hub-subjects-section" className="space-y-3">
           <div className="flex items-center justify-between">
@@ -278,7 +348,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
             {/* English Card */}
             <div
               data-testid="hub-card-english"
-              className="flex flex-col justify-between rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:border-blue-500/60"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-subtle)] border-t-4 border-t-blue-500 bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-blue-500/70 hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -327,7 +397,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
             {/* Math Card */}
             <div
               data-testid="hub-card-math"
-              className="flex flex-col justify-between rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:border-indigo-500/60"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-subtle)] border-t-4 border-t-indigo-500 bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-indigo-500/70 hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -339,7 +409,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       <div className="text-base font-extrabold">考研数学</div>
                       <div className="text-[11px] text-[var(--text-secondary)]">
                         {vaultStats
-                          ? `${vaultStats.subjectBreakdown.math.questions} 道题卡 · ${vaultStats.subjectBreakdown.math.notes} 篇考点笔记`
+                          ? `${vaultStats.subjectBreakdown.math.questions} 道题卡 · ${vaultStats.subjectBreakdown.math.notes} 篇考点笔记 · 掌握 ${vaultStats.subjectBreakdown.math.avgProficiency}%`
                           : '题库刷题 · 缩放多页演算草稿纸 · 3h 考场节奏模拟'}
                       </div>
                     </div>
@@ -352,6 +422,24 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                     进入数学 →
                   </button>
                 </div>
+
+                {vaultStats && vaultStats.subjectBreakdown.math.questions > 0 && (
+                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70">
+                    <div
+                      className="h-full rounded-full bg-indigo-500 transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (vaultStats.subjectBreakdown.math.started /
+                              vaultStats.subjectBreakdown.math.questions) *
+                              100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                )}
 
                 <div className="mt-4 flex flex-wrap gap-1.5 text-xs font-semibold">
                   {(
@@ -378,7 +466,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
             {/* 816 Control Card */}
             <div
               data-testid="hub-card-control"
-              className="flex flex-col justify-between rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:border-emerald-500/60"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-subtle)] border-t-4 border-t-emerald-500 bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-emerald-500/70 hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -390,7 +478,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       <div className="text-base font-extrabold">816 自动控制原理</div>
                       <div className="text-[11px] text-[var(--text-secondary)]">
                         {vaultStats
-                          ? `${vaultStats.subjectBreakdown.control.questions} 道题卡 · ${vaultStats.subjectBreakdown.control.notes} 篇考点笔记 · 根轨迹/Bode实验室`
+                          ? `${vaultStats.subjectBreakdown.control.questions} 道题卡 · ${vaultStats.subjectBreakdown.control.notes} 篇精修笔记 · 交互速测卡`
                           : '题库 · 劳斯表 · 根轨迹/Bode/Nyquist 交互实验室'}
                       </div>
                     </div>
@@ -403,6 +491,24 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                     进入 816 →
                   </button>
                 </div>
+
+                {vaultStats && vaultStats.subjectBreakdown.control.questions > 0 && (
+                  <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70">
+                    <div
+                      className="h-full rounded-full bg-emerald-500 transition-all"
+                      style={{
+                        width: `${Math.min(
+                          100,
+                          Math.round(
+                            (vaultStats.subjectBreakdown.control.started /
+                              vaultStats.subjectBreakdown.control.questions) *
+                              100
+                          )
+                        )}%`,
+                      }}
+                    />
+                  </div>
+                )}
 
                 <div className="mt-4 flex flex-wrap gap-1.5 text-xs font-semibold">
                   {(
@@ -429,7 +535,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
             {/* Full Vault / Re-exam Card */}
             <div
               data-testid="hub-card-vault"
-              className="flex flex-col justify-between rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:border-violet-500/60"
+              className="flex flex-col justify-between overflow-hidden rounded-3xl border border-[var(--border-subtle)] border-t-4 border-t-violet-500 bg-[var(--bg-panel)] p-5 shadow-2xs transition-all hover:-translate-y-0.5 hover:border-violet-500/70 hover:shadow-md"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">

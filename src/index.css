@@ -156,9 +156,27 @@
   }
 }
 
+/* Subtle entrance motion for interactive panels & card flips */
+@keyframes fadeInSoft {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.fade-in-soft {
+  animation: fadeInSoft 140ms ease-out both;
+}
+
 /* Clean horizontal scrollbar for wide KaTeX display formulas on iPad */
 .katex-display {
   scrollbar-width: thin;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.2rem 0.1rem;
 }
 .katex-display::-webkit-scrollbar {
   height: 4px;

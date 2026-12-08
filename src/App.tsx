@@ -34,6 +34,7 @@ import { fetchKbHealth } from './services/kbBridgeService';
 import { startAutoSync, syncBidirectionalNow } from './services/autoSyncService';
 import type { SyncStatus } from './services/autoSyncService';
 import { loadCustomChannels, type CustomSubjectChannel } from './services/userPreferences';
+import { saveLastStudyContext } from './services/vaultNoteTools';
 import {
   getOfflineVaultMeta,
   getPendingVaultOpsCount,
@@ -194,6 +195,7 @@ export const App: React.FC = () => {
     book?: string;
     chapter?: string;
     status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+    q?: string;
     key: number;
   } | null>(null);
   const [pendingDeepLink, setPendingDeepLink] = useState<{
@@ -767,7 +769,7 @@ export const App: React.FC = () => {
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
           {/* Calm Minimal Bookshelf Header */}
-          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-3">
+          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/92 px-5 py-3 backdrop-blur-md">
             <div className="flex items-center gap-3">
               <img
                 src="./icon-192.png"
@@ -840,10 +842,13 @@ export const App: React.FC = () => {
                 type="button"
                 onClick={() => setShowQuickSearch(true)}
                 title="全局快速跳转 (Ctrl/Cmd + K)"
-                className="inline-flex items-center gap-1 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
               >
                 <Search className="h-3.5 w-3.5 text-stone-600 dark:text-stone-300" />
                 <span className="hidden sm:inline">速搜</span>
+                <kbd className="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1 font-mono text-[10px] text-[var(--text-secondary)] md:inline">
+                  ⌘K
+                </kbd>
               </button>
 
               <button
@@ -892,6 +897,22 @@ export const App: React.FC = () => {
                 }
                 setSubjectMode(mode || (subj === 'vault' ? 'notes' : 'practice'));
                 setQbankFilterJump(filter || null);
+                setWorkspaceView('subject');
+                saveLastStudyContext({
+                  subject: subj,
+                  mode: mode || (subj === 'vault' ? 'notes' : 'practice'),
+                });
+              }}
+              onResumeNote={(subj, notePath) => {
+                setActiveCustomChannelId(null);
+                setActiveSubject(subj);
+                try {
+                  localStorage.setItem('engprep_active_subject', subj);
+                } catch {
+                  // ignore
+                }
+                setVaultOpenTarget({ path: notePath });
+                setSubjectMode('notes');
                 setWorkspaceView('subject');
               }}
               onEnterCustomChannel={(channelId) => {
@@ -1207,6 +1228,19 @@ export const App: React.FC = () => {
                     subject={activeSubject === 'vault' ? 'all' : activeSubject}
                     initialNotePath={vaultOpenTarget?.path}
                     initialLink={vaultOpenTarget?.link}
+                    onJumpToQuestion={(lq) => {
+                      const targetSubj: SubjectChannel =
+                        lq.rel.startsWith('考研自控/')
+                          ? 'control'
+                          : lq.rel.startsWith('考研数学/')
+                          ? 'math'
+                          : activeSubject === 'vault'
+                          ? 'math'
+                          : activeSubject;
+                      setActiveSubject(targetSubj);
+                      setQbankFilterJump({ q: lq.id, status: 'all', key: Date.now() });
+                      setSubjectMode('practice');
+                    }}
                   />
                 ) : (
                   <QuestionBankWorkspace

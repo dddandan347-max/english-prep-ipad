@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Bot,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   Columns2,
   Edit3,
@@ -17,6 +18,7 @@ import {
   Layers,
   Link2,
   ListTree,
+  MoreVertical,
   PanelLeftClose,
   PanelLeftOpen,
   PenTool,
@@ -37,6 +39,7 @@ import {
   fetchNoteBacklinks,
   fetchVaultNote,
   fetchVaultTree,
+  prefetchVaultNote,
   rescanVaultIndex,
   saveVaultNote,
   searchVault,
@@ -53,11 +56,15 @@ import { loadPencilDoubleTapAction } from '@/services/userPreferences';
 import {
   buildAnnotatedNotePrintHtml,
   loadFavoriteNotes,
+  loadNoteFontSize,
   loadNoteScrollPos,
   loadRecentNotes,
   pushRecentNote,
+  saveLastStudyContext,
+  saveNoteFontSize,
   saveNoteScrollPos,
   toggleFavoriteNote,
+  type NoteFontSize,
 } from '@/services/vaultNoteTools';
 import { shareOrDownloadFile } from '@/services/fileShare';
 import { VaultMarkdownRenderer, type MaskMode } from './VaultMarkdownRenderer';
@@ -73,6 +80,7 @@ interface VaultNotesWorkspaceProps {
   initialLink?: string;
   compact?: boolean;
   onCloseDrawer?: () => void;
+  onJumpToQuestion?: (q: { rel: string; id: string; book: string; chapter: string }) => void;
 }
 
 function findFirstPreferredNote(nodes: VaultTreeNode[]): string | null {
@@ -98,6 +106,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   initialLink,
   compact = false,
   onCloseDrawer,
+  onJumpToQuestion,
 }) => {
   const [tree, setTree] = useState<VaultTreeNode[]>([]);
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
@@ -129,6 +138,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const noteArticleRef = useRef<HTMLDivElement | null>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showToc, setShowToc] = useState(false);
+  const [showMoreActions, setShowMoreActions] = useState(false);
+  const [noteFontSize, setNoteFontSize] = useState<NoteFontSize>(() => loadNoteFontSize());
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [showScrollTop, setShowScrollTop] = useState(false);
 
   // #11 Backlinks, #13 Flashcards, #15 Selection menu, #16 TTS, #17 Favorites/Recent, #20 Create modal
   const [backlinks, setBacklinks] = useState<NoteBacklinksResponse | null>(null);
@@ -215,13 +228,26 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         if (res.rel && res.title) {
           if (isNarrowViewport) setShowSidebar(false);
           setRecentNotes(pushRecentNote(res.rel, res.title));
+          if (!compact) {
+            const ctxSubject = subject === 'math' || subject === 'control' || subject === 'english' ? subject : 'vault';
+            saveLastStudyContext({
+              subject: ctxSubject,
+              mode: 'notes',
+              notePath: res.rel,
+              noteTitle: res.title,
+            });
+          }
           void fetchNoteBacklinks(res.rel)
             .then(setBacklinks)
             .catch(() => setBacklinks(null));
           const savedScroll = loadNoteScrollPos(res.rel);
+          setScrollProgress(0);
+          setShowScrollTop(savedScroll > 360);
           window.requestAnimationFrame(() => {
             if (docScrollRef.current) {
               docScrollRef.current.scrollTop = savedScroll;
+              const maxScroll = Math.max(1, docScrollRef.current.scrollHeight - docScrollRef.current.clientHeight);
+              setScrollProgress(savedScroll > 0 ? Math.min(100, Math.round((savedScroll / maxScroll) * 100)) : 0);
             }
           });
         } else {
@@ -542,15 +568,76 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       );
     });
 
-  const frontmatterEntries = useMemo(() => {
-    if (!activeNote?.frontmatter) return [];
-    return Object.entries(activeNote.frontmatter).filter(
-      ([k, v]) =>
-        v !== '' &&
-        v !== null &&
-        v !== undefined &&
-        !['待评分', '图片', '答案状态'].includes(k)
-    );
+  const flatFiles = useMemo(() => {
+    const out: Array<{ rel: string; name: string }> = [];
+    const walk = (nodes: VaultTreeNode[]) => {
+      for (const n of nodes) {
+        if (n.kind === 'file') out.push({ rel: n.rel, name: n.name });
+        else if (n.children) walk(n.children);
+      }
+    };
+    walk(tree);
+    return out;
+  }, [tree]);
+
+  const currentFileIdx = useMemo(
+    () => (activeNote?.rel ? flatFiles.findIndex((f) => f.rel === activeNote.rel) : -1),
+    [flatFiles, activeNote?.rel]
+  );
+  const prevFile = currentFileIdx > 0 ? flatFiles[currentFileIdx - 1] : null;
+  const nextFile =
+    currentFileIdx >= 0 && currentFileIdx + 1 < flatFiles.length ? flatFiles[currentFileIdx + 1] : null;
+
+  // Silently prefetch adjacent prev/next notes so paging is 0ms instant
+  useEffect(() => {
+    if (!activeNote?.rel) return;
+    const t = window.setTimeout(() => {
+      if (nextFile) prefetchVaultNote(nextFile.rel);
+      if (prevFile) prefetchVaultNote(prevFile.rel);
+    }, 220);
+    return () => window.clearTimeout(t);
+  }, [activeNote?.rel, nextFile, prevFile]);
+
+  // Keyboard shortcuts for Prev/Next note (Alt+ArrowLeft/Right or [ / ])
+  useEffect(() => {
+    if (compact || editing) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
+      ) {
+        return;
+      }
+      if ((e.altKey && e.key === 'ArrowLeft') || (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === '[')) {
+        if (prevFile) {
+          e.preventDefault();
+          void openNote({ path: prevFile.rel });
+        }
+      } else if (
+        (e.altKey && e.key === 'ArrowRight') ||
+        (!e.metaKey && !e.ctrlKey && !e.altKey && e.key === ']')
+      ) {
+        if (nextFile) {
+          e.preventDefault();
+          void openNote({ path: nextFile.rel });
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [compact, editing, prevFile, nextFile, openNote]);
+
+  const frontmatterMeta = useMemo(() => {
+    const fm = activeNote?.frontmatter || {};
+    const textbook = typeof fm.textbook === 'string' ? fm.textbook.trim() : '';
+    const frequency = typeof fm.frequency === 'string' ? fm.frequency.trim() : '';
+    const tags = Array.isArray(fm.tags)
+      ? fm.tags.map(String).filter((t) => !t.startsWith('type/') && t !== '二级结论').slice(0, 4)
+      : [];
+    const reps = Number(fm['复习次数'] ?? 0) || 0;
+    const proficiency = Number(fm['熟练度'] ?? 0) || 0;
+    return { textbook, frequency, tags, reps, proficiency };
   }, [activeNote?.frontmatter]);
 
   return (
@@ -612,7 +699,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               onClick={() => {
                 void rescanVaultIndex().then((r) => {
                   showToast(`🔄 已重扫 ${r.notes} 篇笔记`);
-                  void fetchVaultTree(subject, pathPrefix).then(setTree);
+                  void fetchVaultTree(subject, pathPrefix, { forceRefresh: true }).then(setTree);
                 });
               }}
               className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5 hover:bg-stone-500/15"
@@ -722,11 +809,20 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               </button>
             )}
             <div className="min-w-0">
-              <div className="truncate font-extrabold text-sm">
-                {activeNote?.title || (loading ? '加载中…' : '选择左侧笔记')}
+              <div className="flex items-center gap-2">
+                <div className="truncate text-sm font-extrabold">
+                  {activeNote?.title || (loading ? '加载中…' : '选择左侧笔记')}
+                </div>
+                {currentFileIdx >= 0 && flatFiles.length > 0 && (
+                  <span className="hidden shrink-0 rounded-full bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)] sm:inline-block">
+                    {currentFileIdx + 1} / {flatFiles.length}
+                  </span>
+                )}
               </div>
               {activeNote?.rel && (
-                <div className="truncate text-[10px] text-[var(--text-secondary)]">{activeNote.rel}</div>
+                <div className="truncate text-[10px] text-[var(--text-secondary)]">
+                  {activeNote.rel.split('/').slice(0, -1).join(' › ')}
+                </div>
               )}
             </div>
           </div>
@@ -736,7 +832,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               <div className="relative">
                 <button
                   type="button"
-                  onClick={() => setShowToc((v) => !v)}
+                  onClick={() => {
+                    setShowMoreActions(false);
+                    setShowToc((v) => !v);
+                  }}
                   className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1 font-semibold ${
                     showToc
                       ? 'bg-indigo-600 text-white'
@@ -787,6 +886,32 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               </div>
             )}
 
+            {/* 字号切换 */}
+            <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
+              {(
+                [
+                  ['sm', '小'],
+                  ['md', '中'],
+                  ['lg', '大'],
+                ] as const
+              ).map(([sz, lbl]) => (
+                <button
+                  key={sz}
+                  type="button"
+                  title={`字号：${lbl}`}
+                  onClick={() => {
+                    setNoteFontSize(sz);
+                    saveNoteFontSize(sz);
+                  }}
+                  className={`rounded-lg px-1.5 py-0.5 font-semibold ${
+                    noteFontSize === sz ? 'bg-indigo-600 text-white' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
             {/* ◫ 遮罩默写 */}
             <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
               <span className="px-1.5 font-bold text-[var(--text-secondary)]">◫ 遮罩</span>
@@ -825,65 +950,21 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             </div>
 
             {activeNote?.rel && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const next = toggleFavoriteNote(activeNote.rel!);
-                    setFavorites(next);
-                  }}
-                  title={favorites.includes(activeNote.rel) ? '取消收藏置顶' : '收藏置顶到侧边栏'}
-                  className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 font-semibold ${
-                    favorites.includes(activeNote.rel)
-                      ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
-                  }`}
-                >
-                  <Star className={`h-3.5 w-3.5 ${favorites.includes(activeNote.rel) ? 'fill-current' : ''}`} />
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowFlashcards(true)}
-                  title="把本页高亮/重点/自测题提取成全屏抽认卡"
-                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold hover:border-indigo-500"
-                >
-                  <Layers className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>抽认卡</span>
-                </button>
-
-                <div className="inline-flex items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
-                  <button
-                    type="button"
-                    onClick={toggleNoteTts}
-                    title="语音朗读当前笔记（磨耳朵背诵）"
-                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-0.5 font-semibold ${
-                      ttsSpeaking ? 'bg-blue-600 text-white' : ''
-                    }`}
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    <span>{ttsSpeaking ? '停止' : '朗读'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTtsRate((r) => (r === 1 ? 1.25 : r === 1.25 ? 1.5 : 1))}
-                    title="切换朗读倍速"
-                    className="px-1.5 font-mono text-[10px] text-[var(--text-secondary)]"
-                  >
-                    {ttsRate}x
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => void handleExportAnnotatedPdf()}
-                  title="导出正文 + Apple Pencil 手写批注为可打印 PDF"
-                  className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold hover:border-indigo-500"
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  <span className="hidden md:inline">导出 PDF</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  const next = toggleFavoriteNote(activeNote.rel!);
+                  setFavorites(next);
+                }}
+                title={favorites.includes(activeNote.rel) ? '取消收藏置顶' : '收藏置顶到侧边栏'}
+                className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 font-semibold ${
+                  favorites.includes(activeNote.rel)
+                    ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                }`}
+              >
+                <Star className={`h-3.5 w-3.5 ${favorites.includes(activeNote.rel) ? 'fill-current' : ''}`} />
+              </button>
             )}
 
             <button
@@ -896,7 +977,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               }`}
             >
               <PenTool className="h-3.5 w-3.5" />
-              <span>{inkConfig.enabled ? 'Pencil 批注中' : 'Pencil 批注'}</span>
+              <span className="hidden sm:inline">{inkConfig.enabled ? 'Pencil 批注中' : 'Pencil'}</span>
             </button>
 
             {activeNote?.rel && (
@@ -933,14 +1014,75 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             )}
 
             {activeNote?.rel && (
-              <a
-                href={`obsidian://open?file=${encodeURIComponent(activeNote.rel)}`}
-                className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold hover:border-indigo-500"
-                title="在本地 Obsidian 中打开"
-              >
-                <ExternalLink className="h-3 w-3" />
-                <span className="hidden sm:inline">Obsidian</span>
-              </a>
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowToc(false);
+                    setShowMoreActions((v) => !v);
+                  }}
+                  className={`inline-flex items-center gap-1 rounded-xl px-2 py-1 font-semibold ${
+                    showMoreActions
+                      ? 'bg-indigo-600 text-white'
+                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
+                  }`}
+                  title="更多操作（抽认卡 / 朗读 / 导出 PDF / Obsidian）"
+                >
+                  <MoreVertical className="h-3.5 w-3.5" />
+                  <span className="hidden md:inline">更多</span>
+                </button>
+                {showMoreActions && (
+                  <div className="absolute right-0 top-full z-40 mt-1.5 w-52 space-y-1 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 text-xs shadow-xl">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreActions(false);
+                        setShowFlashcards(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left font-semibold hover:bg-[var(--bg-card)]"
+                    >
+                      <Layers className="h-3.5 w-3.5 text-emerald-600" />
+                      <span>全屏速测抽认卡</span>
+                    </button>
+                    <div className="flex items-center justify-between rounded-xl px-2.5 py-1.5 hover:bg-[var(--bg-card)]">
+                      <button
+                        type="button"
+                        onClick={toggleNoteTts}
+                        className="flex flex-1 items-center gap-2 text-left font-semibold"
+                      >
+                        <Volume2 className={`h-3.5 w-3.5 ${ttsSpeaking ? 'text-blue-600' : ''}`} />
+                        <span>{ttsSpeaking ? '停止语音朗读' : '语音朗读笔记'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTtsRate((r) => (r === 1 ? 1.25 : r === 1.25 ? 1.5 : 1))}
+                        className="rounded-md bg-[var(--bg-panel)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--text-secondary)]"
+                      >
+                        {ttsRate}x
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowMoreActions(false);
+                        void handleExportAnnotatedPdf();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left font-semibold hover:bg-[var(--bg-card)]"
+                    >
+                      <Printer className="h-3.5 w-3.5 text-indigo-600" />
+                      <span>导出含批注 PDF</span>
+                    </button>
+                    <a
+                      href={`obsidian://open?file=${encodeURIComponent(activeNote.rel)}`}
+                      onClick={() => setShowMoreActions(false)}
+                      className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 font-semibold hover:bg-[var(--bg-card)]"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5 text-violet-600" />
+                      <span>在 Obsidian 中打开</span>
+                    </a>
+                  </div>
+                )}
+              </div>
             )}
 
             {onCloseDrawer && (
@@ -955,13 +1097,25 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           </div>
         </div>
 
+        {/* Reading progress hairline */}
+        <div className="h-0.5 w-full bg-[var(--border-subtle)]/40">
+          <div
+            className="h-full bg-indigo-600 transition-all duration-150"
+            style={{ width: `${scrollProgress}%` }}
+          />
+        </div>
+
         {/* Document Body */}
         <div
           ref={docScrollRef}
           onScroll={(e) => {
+            const el = e.currentTarget;
             if (activeNote?.rel && !editing) {
-              saveNoteScrollPos(activeNote.rel, e.currentTarget.scrollTop);
+              saveNoteScrollPos(activeNote.rel, el.scrollTop);
             }
+            const maxScroll = Math.max(1, el.scrollHeight - el.clientHeight);
+            setScrollProgress(Math.min(100, Math.round((el.scrollTop / maxScroll) * 100)));
+            setShowScrollTop(el.scrollTop > 360);
           }}
           onMouseUp={() => {
             const sel = window.getSelection()?.toString().trim() || '';
@@ -1102,15 +1256,40 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                 ref={noteArticleRef}
                 className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs"
               >
-                {frontmatterEntries.length > 0 && (
-                  <div className="mb-4 flex flex-wrap gap-1.5 border-b border-[var(--border-subtle)] pb-3">
-                    {frontmatterEntries.slice(0, 12).map(([k, v]) => (
+                {(frontmatterMeta.textbook ||
+                  frontmatterMeta.frequency ||
+                  frontmatterMeta.tags.length > 0 ||
+                  frontmatterMeta.reps > 0) && (
+                  <div className="mb-4 flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-3 text-[11px]">
+                    {frontmatterMeta.textbook && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--bg-card)] px-2.5 py-0.5 font-semibold text-[var(--text-secondary)]">
+                        📖 {frontmatterMeta.textbook}
+                      </span>
+                    )}
+                    {frontmatterMeta.frequency && (
                       <span
-                        key={k}
-                        className="rounded-lg bg-[var(--bg-card)] px-2 py-0.5 text-[10px] text-[var(--text-secondary)]"
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 font-bold ${
+                          frontmatterMeta.frequency.includes('极高')
+                            ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                            : frontmatterMeta.frequency.includes('高')
+                            ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
+                            : 'bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                        }`}
                       >
-                        <span className="font-bold">{k}:</span>{' '}
-                        {Array.isArray(v) ? v.join(', ') : String(v)}
+                        🔥 {frontmatterMeta.frequency}
+                      </span>
+                    )}
+                    {frontmatterMeta.reps > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/12 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
+                        📊 已刷 {frontmatterMeta.reps} 次 · 熟练度 {frontmatterMeta.proficiency}%
+                      </span>
+                    )}
+                    {frontmatterMeta.tags.map((t) => (
+                      <span
+                        key={t}
+                        className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-2 py-0.5 text-[10px] font-medium text-[var(--text-secondary)]"
+                      >
+                        #{t}
                       </span>
                     ))}
                   </div>
@@ -1146,6 +1325,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                     maskMode={maskMode}
                     maskGeneration={maskGen}
                     forceRevealAll={forceRevealAll}
+                    fontSize={noteFontSize}
                     onNavigateLink={(target) => void openNote({ link: target })}
                     onZoomImage={(src, alt) => setZoomImg({ src, alt })}
                   />
@@ -1164,24 +1344,42 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                   {backlinks.linkedQuestions.length > 0 && (
                     <div className="mb-3">
                       <div className="mb-1.5 text-[11px] font-bold text-[var(--text-secondary)]">
-                        关联到本考点的题卡：
+                        关联到本考点的题卡{onJumpToQuestion ? '（点击直达刷题）' : ''}：
                       </div>
                       <div className="flex flex-wrap gap-1.5">
-                        {backlinks.linkedQuestions.slice(0, 18).map((lq) => (
-                          <span
-                            key={lq.rel}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
-                              lq.errors > 0
-                                ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
-                            }`}
-                          >
-                            <span>{lq.id}</span>
-                            <span className="opacity-75">
-                              ({lq.book} · {lq.reps === 0 ? '未刷' : `${lq.proficiency}%`})
+                        {backlinks.linkedQuestions.slice(0, 18).map((lq) =>
+                          onJumpToQuestion ? (
+                            <button
+                              key={lq.rel}
+                              type="button"
+                              onClick={() => onJumpToQuestion(lq)}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors hover:border-indigo-500 ${
+                                lq.errors > 0
+                                  ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                              }`}
+                            >
+                              <span>✍️ {lq.id}</span>
+                              <span className="opacity-75">
+                                ({lq.book} · {lq.reps === 0 ? '未刷' : `${lq.proficiency}%`})
+                              </span>
+                            </button>
+                          ) : (
+                            <span
+                              key={lq.rel}
+                              className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-semibold ${
+                                lq.errors > 0
+                                  ? 'border-rose-500/35 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                              }`}
+                            >
+                              <span>{lq.id}</span>
+                              <span className="opacity-75">
+                                ({lq.book} · {lq.reps === 0 ? '未刷' : `${lq.proficiency}%`})
+                              </span>
                             </span>
-                          </span>
-                        ))}
+                          )
+                        )}
                       </div>
                     </div>
                   )}
@@ -1198,11 +1396,53 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                             onClick={() => void openNote({ path: rn.rel })}
                             className="rounded-lg border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
                           >
-                            [[{rn.title}]]
+                            ↗ {rn.title}
                           </button>
                         ))}
                       </div>
                     </div>
+                  )}
+                </div>
+              )}
+
+              {/* Bottom Prev/Next sequential navigation bar */}
+              {(prevFile || nextFile) && (
+                <div
+                  data-testid="note-prev-next-bar"
+                  className="grid grid-cols-1 gap-2.5 pt-1 sm:grid-cols-2"
+                >
+                  {prevFile ? (
+                    <button
+                      type="button"
+                      onClick={() => void openNote({ path: prevFile.rel })}
+                      className="flex items-center gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 text-left transition-colors hover:border-indigo-500 active:scale-[0.99]"
+                    >
+                      <ChevronLeft className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-bold text-[var(--text-secondary)]">
+                          上一篇（Alt + ←）
+                        </div>
+                        <div className="truncate text-xs font-extrabold">{prevFile.name}</div>
+                      </div>
+                    </button>
+                  ) : (
+                    <div />
+                  )}
+
+                  {nextFile && (
+                    <button
+                      type="button"
+                      onClick={() => void openNote({ path: nextFile.rel })}
+                      className="flex items-center justify-end gap-2.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 text-right transition-colors hover:border-indigo-500 active:scale-[0.99]"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="text-[10px] font-bold text-[var(--text-secondary)]">
+                          下一篇（Alt + →）
+                        </div>
+                        <div className="truncate text-xs font-extrabold">{nextFile.name}</div>
+                      </div>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-300" />
+                    </button>
                   )}
                 </div>
               )}
@@ -1212,6 +1452,18 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               <Eye className="mx-auto mb-2 h-6 w-6 opacity-40" />
               从左侧目录选择笔记即可阅读、遮罩默写或手写批注
             </div>
+          )}
+
+          {showScrollTop && !editing && (
+            <button
+              type="button"
+              onClick={() => docScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
+              title="回到顶部"
+              className="fixed bottom-6 right-6 z-30 inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-3 py-2 text-xs font-bold shadow-lg backdrop-blur-xs hover:border-indigo-500"
+            >
+              <ArrowUp className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300" />
+              <span>顶部</span>
+            </button>
           )}
         </div>
       </section>

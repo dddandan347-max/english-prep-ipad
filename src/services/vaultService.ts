@@ -22,6 +22,28 @@ import { db } from '../db/database';
 
 let pcOfflineUntil = 0;
 
+const TREE_MEM_TTL_MS = 5 * 60 * 1000;
+const MAX_NOTE_MEM = 50;
+const treeMemCache = new Map<string, { ts: number; tree: VaultTreeNode[] }>();
+const noteMemCache = new Map<string, VaultNoteResponse>();
+const backlinksMemCache = new Map<string, NoteBacklinksResponse>();
+const notePrefetchInflight = new Set<string>();
+
+function setLru<T>(map: Map<string, T>, key: string, value: T, max = MAX_NOTE_MEM): void {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  if (map.size > max) {
+    const oldest = map.keys().next().value;
+    if (oldest !== undefined) map.delete(oldest);
+  }
+}
+
+export function clearVaultMemCaches(): void {
+  treeMemCache.clear();
+  noteMemCache.clear();
+  backlinksMemCache.clear();
+}
+
 export function resetVaultPcOfflineHint(): void {
   pcOfflineUntil = 0;
 }
@@ -145,28 +167,45 @@ export function vaultAssetUrl(nameOrRel: string): string {
 
 export async function fetchVaultTree(
   subject: VaultSubject | 'all',
-  pathPrefix?: string
+  pathPrefix?: string,
+  opts?: { forceRefresh?: boolean }
 ): Promise<VaultTreeNode[]> {
   const qs = new URLSearchParams({ subject });
   if (pathPrefix && pathPrefix.trim()) qs.set('pathPrefix', pathPrefix.trim());
+  const cacheKey = qs.toString();
+  const cached = !opts?.forceRefresh ? treeMemCache.get(cacheKey) : undefined;
+  if (cached && Date.now() - cached.ts < TREE_MEM_TTL_MS) {
+    return cached.tree;
+  }
   try {
-    const res = await fetchPcFast(`./api/vault/tree?${qs.toString()}`);
+    const res = await fetchPcFast(`./api/vault/tree?${cacheKey}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { ok: boolean; tree?: VaultTreeNode[]; error?: string };
     if (!data.ok) throw new Error(data.error || '目录树加载失败');
-    return data.tree || [];
+    const tree = data.tree || [];
+    treeMemCache.set(cacheKey, { ts: Date.now(), tree });
+    return tree;
   } catch (err) {
     if (await hasOfflineVaultMirror()) {
-      return buildOfflineNotesTree(subject, pathPrefix);
+      const offlineTree = await buildOfflineNotesTree(subject, pathPrefix);
+      treeMemCache.set(cacheKey, { ts: Date.now(), tree: offlineTree });
+      return offlineTree;
     }
     throw err;
   }
 }
 
-export async function fetchVaultNote(params: {
-  path?: string;
-  link?: string;
-}): Promise<VaultNoteResponse> {
+export async function fetchVaultNote(
+  params: {
+    path?: string;
+    link?: string;
+  },
+  opts?: { forceRefresh?: boolean }
+): Promise<VaultNoteResponse> {
+  if (!opts?.forceRefresh && params.path) {
+    const hit = noteMemCache.get(params.path);
+    if (hit) return hit;
+  }
   const qs = new URLSearchParams();
   if (params.path) qs.set('path', params.path);
   if (params.link) qs.set('link', params.link);
@@ -177,18 +216,34 @@ export async function fetchVaultNote(params: {
       if (res.status >= 500) throw new Error(data.error || `HTTP ${res.status}`);
       return data;
     }
+    if (data.rel) setLru(noteMemCache, data.rel, data);
     void upsertOfflineVaultNotePassive(data);
     return data;
   } catch (err) {
     if (await hasOfflineVaultMirror()) {
       const offline = await readOfflineVaultNote(params);
-      if (offline.ok) return offline;
+      if (offline.ok) {
+        if (offline.rel) setLru(noteMemCache, offline.rel, offline);
+        return offline;
+      }
     }
     throw err;
   }
 }
 
+export function prefetchVaultNote(rel: string): void {
+  if (!rel || noteMemCache.has(rel) || notePrefetchInflight.has(rel)) return;
+  notePrefetchInflight.add(rel);
+  void fetchVaultNote({ path: rel })
+    .catch(() => {})
+    .finally(() => {
+      notePrefetchInflight.delete(rel);
+    });
+}
+
 export async function saveVaultNote(notePath: string, rawContent: string): Promise<void> {
+  noteMemCache.delete(notePath);
+  backlinksMemCache.delete(notePath);
   try {
     const res = await fetchPcFast('./api/vault/note', {
       method: 'POST',
@@ -197,6 +252,7 @@ export async function saveVaultNote(notePath: string, rawContent: string): Promi
     });
     const data = (await res.json()) as { ok?: boolean; error?: string };
     if (!res.ok || !data.ok) throw new Error(data.error || '保存失败');
+    clearVaultMemCaches();
   } catch {
     await recordOfflineNoteSave(notePath, rawContent);
   }
@@ -279,6 +335,7 @@ export async function rateVaultQuestion(
     };
     if (!res.ok || !data.ok) throw new Error(data.error || '评分写入失败');
     if (data.updatedFields) {
+      clearVaultMemCaches();
       const existing = await db.vaultQuestions.get(rel).catch(() => undefined);
       if (existing) {
         const upd = data.updatedFields;
@@ -319,6 +376,7 @@ export async function rescanVaultIndex(): Promise<{
     error?: string;
   };
   if (!res.ok || !data.ok) throw new Error(data.error || '刷新索引失败');
+  clearVaultMemCaches();
   return {
     notes: data.notes || 0,
     mathQuestions: data.mathQuestions || 0,
@@ -601,14 +659,19 @@ export interface NoteBacklinksResponse {
 }
 
 export async function fetchNoteBacklinks(notePath: string): Promise<NoteBacklinksResponse> {
+  const hit = backlinksMemCache.get(notePath);
+  if (hit) return hit;
   try {
     const res = await fetchPcFast(`./api/vault/backlinks?path=${encodeURIComponent(notePath)}`);
     const data = (await res.json()) as NoteBacklinksResponse;
     if (!res.ok || !data.ok) throw new Error('反向链接加载失败');
+    setLru(backlinksMemCache, notePath, data);
     return data;
   } catch (err) {
     if (await hasOfflineVaultMirror()) {
-      return getOfflineNoteBacklinks(notePath);
+      const offline = await getOfflineNoteBacklinks(notePath);
+      setLru(backlinksMemCache, notePath, offline);
+      return offline;
     }
     throw err;
   }
@@ -642,6 +705,7 @@ export async function createVaultNoteApi(params: {
   });
   const data = (await res.json()) as { ok?: boolean; rel?: string; title?: string; error?: string };
   if (!res.ok || !data.ok || !data.rel) throw new Error(data.error || '新建笔记失败');
+  clearVaultMemCaches();
   return { ok: true, rel: data.rel, title: data.title || params.title };
 }
 
@@ -698,5 +762,6 @@ export async function createVaultQuestionCardApi(params: {
   });
   const data = (await res.json()) as { ok?: boolean; rel?: string; id?: string; error?: string };
   if (!res.ok || !data.ok || !data.rel) throw new Error(data.error || '创建题卡失败');
+  clearVaultMemCaches();
   return { ok: true, rel: data.rel, id: data.id || '' };
 }

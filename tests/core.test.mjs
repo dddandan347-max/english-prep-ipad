@@ -16,7 +16,14 @@ import {
   stepScratchpadZoom,
 } from '../src/services/scratchpadHelpers.ts';
 import { computeRouthTable } from '../src/services/formulaCheatsheets.ts';
-import { extractNoteFlashcards } from '../src/services/vaultNoteTools.ts';
+import {
+  extractNoteFlashcards,
+  loadLastStudyContext,
+  loadNoteFontSize,
+  parseDataviewFlashcards,
+  saveLastStudyContext,
+  saveNoteFontSize,
+} from '../src/services/vaultNoteTools.ts';
 import {
   computeArchiveDiff,
   computeVirtualWindow,
@@ -1148,4 +1155,98 @@ test('startup performance & SW cross-generation cache reuse invariants', () => {
     !dataIndexText.includes("from './papers/cet6'"),
     'src/data/index.ts must not statically import cet6'
   );
+});
+
+test('inline dataviewjs flashcards, study context persistence, and clean markdown guards', () => {
+  const realCardCode = [
+    'await dv.view("考研复习/_组件/考点速测", {',
+    '  cards: JSON.parse(String.raw`[{"q":"拉氏变换 $\\\\mathcal{L}[\\\\delta(t)]$ 等于多少？<br>写出收敛域","a":"等于 $1$，收敛域全平面"}]`)',
+    '})',
+  ].join('\n');
+  const cards = parseDataviewFlashcards(realCardCode);
+  assert.equal(cards.length, 1);
+  assert.ok(cards[0].q.includes('\n写出收敛域'), 'should convert <br> to newline');
+  assert.equal(cards[0].a, '等于 $1$，收敛域全平面');
+
+  assert.deepEqual(
+    parseDataviewFlashcards('await dv.view("考研复习/_组件/考点评分按钮", {})'),
+    []
+  );
+  assert.deepEqual(
+    parseDataviewFlashcards('await dv.view("考研复习/_组件/考点速测", { cards: JSON.parse(String.raw`{bad json`) })'),
+    []
+  );
+
+  const md = [
+    '# 测试笔记',
+    '<!-- internal comment -->',
+    '```dataviewjs',
+    realCardCode,
+    '```',
+  ].join('\n');
+  const extracted = extractNoteFlashcards(md);
+  assert.equal(extracted.length, 1);
+  assert.equal(extracted[0].tag, '速测卡');
+  assert.equal(extracted[0].answer, '等于 $1$，收敛域全平面');
+
+  const hadLocalStorage = Object.prototype.hasOwnProperty.call(globalThis, 'localStorage');
+  const prevDescriptor = hadLocalStorage
+    ? Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
+    : undefined;
+  try {
+    if (hadLocalStorage) {
+      delete globalThis.localStorage;
+    }
+    assert.equal(loadLastStudyContext(), null);
+    assert.equal(loadNoteFontSize(), 'md');
+
+    const store = new Map();
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k) => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => { store.set(k, String(v)); },
+        removeItem: (k) => { store.delete(k); },
+      },
+    });
+
+    saveLastStudyContext({
+      subject: 'control',
+      mode: 'notes',
+      notePath: '考研自控/02-数学模型/03 拉氏变换的定义与常用变换对.md',
+      noteTitle: '03 拉氏变换的定义与常用变换对',
+    });
+    const ctx = loadLastStudyContext();
+    assert.ok(ctx);
+    assert.equal(ctx.subject, 'control');
+    assert.equal(ctx.mode, 'notes');
+    assert.equal(ctx.notePath, '考研自控/02-数学模型/03 拉氏变换的定义与常用变换对.md');
+    assert.equal(ctx.noteTitle, '03 拉氏变换的定义与常用变换对');
+    assert.ok(typeof ctx.updatedAt === 'number' && ctx.updatedAt > 0);
+
+    saveNoteFontSize('lg');
+    assert.equal(loadNoteFontSize(), 'lg');
+  } finally {
+    if (hadLocalStorage && prevDescriptor) {
+      Object.defineProperty(globalThis, 'localStorage', prevDescriptor);
+    } else {
+      delete globalThis.localStorage;
+    }
+  }
+
+  const rendererText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'VaultMarkdownRenderer.tsx'),
+    'utf8'
+  );
+  assert.ok(rendererText.includes('const InlineFlashcardDeck'), 'VaultMarkdownRenderer should define InlineFlashcardDeck');
+  assert.ok(rendererText.includes('<InlineFlashcardDeck'), 'VaultMarkdownRenderer should render InlineFlashcardDeck');
+  assert.ok(rendererText.includes('<!--'), 'VaultMarkdownRenderer should strip HTML comment blocks');
+  assert.ok(!rendererText.includes('bg-stone-900'), 'VaultMarkdownRenderer should avoid solid dark bg-stone-900 boxes');
+
+  const hubText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'SubjectHubPage.tsx'),
+    'utf8'
+  );
+  assert.ok(hubText.includes('data-testid="hub-resume-bar"'), 'SubjectHubPage should expose hub-resume-bar');
+  assert.ok(!hubText.includes('bg-stone-900'), 'SubjectHubPage should avoid solid dark bg-stone-900 boxes');
 });

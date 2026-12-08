@@ -75,6 +75,7 @@ interface QuestionBankWorkspaceProps {
     book?: string;
     chapter?: string;
     status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+    q?: string;
     key: number;
   } | null;
 }
@@ -233,6 +234,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
       setBook(initialFilter.book || 'all');
       setChapter(initialFilter.chapter || 'all');
       setStatus(initialFilter.status || 'all');
+      if (initialFilter.q !== undefined) setSearchQ(initialFilter.q);
       return;
     }
     setStatus('all');
