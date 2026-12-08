@@ -17,6 +17,7 @@ import {
   createVaultQuestionCard,
   exportVaultOfflineBundle,
   exportVaultOfflineManifest,
+  getCachedVaultScannedAt,
   getNoteBacklinks,
   getVaultIndex,
   queryVaultQuestions,
@@ -62,6 +63,35 @@ const ttsInflight = new Map<string, Promise<Buffer>>();
 let cachedOfflineBundle: { scannedAt: number; jsonBuf: Buffer; gzipBuf: Buffer } | null = null;
 let cachedOfflineManifest: { scannedAt: number; jsonBuf: Buffer; gzipBuf: Buffer } | null = null;
 const gzipAsync = promisify(zlib.gzip);
+
+function sendJsonCompressed(
+  req: IncomingMessage,
+  res: ServerResponse,
+  payload: unknown,
+  statusCode = 200
+): void {
+  const jsonStr = typeof payload === 'string' ? payload : JSON.stringify(payload);
+  const rawBuf = Buffer.from(jsonStr, 'utf8');
+  res.statusCode = statusCode;
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  const acceptsGzip = /\bgzip\b/i.test(String(req.headers['accept-encoding'] || ''));
+  if (!acceptsGzip || rawBuf.length < 2048) {
+    res.setHeader('Content-Length', rawBuf.length);
+    res.end(rawBuf);
+    return;
+  }
+  void gzipAsync(rawBuf, { level: 4 })
+    .then((gz) => {
+      res.setHeader('Vary', 'Accept-Encoding');
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Length', gz.length);
+      res.end(gz);
+    })
+    .catch(() => {
+      res.setHeader('Content-Length', rawBuf.length);
+      res.end(rawBuf);
+    });
+}
 const audioDownloads = new Map<string, Promise<string>>();
 const transcriptJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; segments: Array<{ startSec: number; endSec: number; en: string; episode?: string }> }>>();
 const videoExtractJobs = new Map<string, Promise<{ ok: boolean; durationSec: number; rawText: string; segments: Array<{ startSec: number; endSec: number; text: string }> }>>();
@@ -503,7 +533,15 @@ function attachMediaMiddlewares(
     if (parsed.pathname === '/api/health') {
       res.statusCode = 200;
       res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ ok: true, tts: 'msedge-neural', audioProxy: true, sync: true }));
+      res.end(
+        JSON.stringify({
+          ok: true,
+          tts: 'msedge-neural',
+          audioProxy: true,
+          sync: true,
+          vaultScannedAt: getCachedVaultScannedAt(),
+        })
+      );
       return;
     }
 
@@ -632,9 +670,7 @@ function attachMediaMiddlewares(
             return;
           }
 
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json');
-          res.end(await fsp.readFile(syncPath, 'utf8'));
+          sendJsonCompressed(req, res, await fsp.readFile(syncPath, 'utf8'));
         })();
         return;
       }
@@ -1538,9 +1574,7 @@ function attachMediaMiddlewares(
       const pathPrefix = parsed.searchParams.get('pathPrefix') || undefined;
       void buildNotesTree(subject, pathPrefix)
         .then((tree) => {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ ok: true, tree }));
+          sendJsonCompressed(req, res, { ok: true, tree });
         })
         .catch((err) => {
           res.statusCode = 500;
@@ -1555,9 +1589,7 @@ function attachMediaMiddlewares(
       const noteLink = parsed.searchParams.get('link') || undefined;
       void readVaultNote({ path: notePath, link: noteLink })
         .then((result) => {
-          res.statusCode = result.ok ? 200 : 404;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify(result));
+          sendJsonCompressed(req, res, result, result.ok ? 200 : 404);
         })
         .catch((err) => {
           res.statusCode = 500;
@@ -1628,9 +1660,7 @@ function attachMediaMiddlewares(
       const limit = Number(parsed.searchParams.get('limit')) || 40;
       void searchVaultNotes(q, subject, limit)
         .then((hits) => {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify({ ok: true, hits }));
+          sendJsonCompressed(req, res, { ok: true, hits });
         })
         .catch((err) => {
           res.statusCode = 500;
@@ -1644,9 +1674,7 @@ function attachMediaMiddlewares(
       const subject = (parsed.searchParams.get('subject') || 'all') as 'math' | 'control' | 'all';
       void computeVaultSubjectStats(subject)
         .then((stats) => {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify(stats));
+          sendJsonCompressed(req, res, stats);
         })
         .catch((err) => {
           res.statusCode = 500;
@@ -1666,9 +1694,7 @@ function attachMediaMiddlewares(
       }
       void getNoteBacklinks(noteRel)
         .then((bl) => {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify(bl));
+          sendJsonCompressed(req, res, bl);
         })
         .catch((err) => {
           res.statusCode = 500;
@@ -1780,9 +1806,7 @@ function attachMediaMiddlewares(
       const offset = Number(parsed.searchParams.get('offset')) || 0;
       void queryVaultQuestions({ subject, book, chapter, qtype, status, mode, q, concept, excludeRel, limit, offset })
         .then((data) => {
-          res.statusCode = 200;
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.end(JSON.stringify(data));
+          sendJsonCompressed(req, res, data);
         })
         .catch((err) => {
           res.statusCode = 500;

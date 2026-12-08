@@ -90,6 +90,21 @@ export async function probeServer(timeoutMs = PROBE_TIMEOUT_MS): Promise<boolean
   }
 }
 
+async function probeServerInfo(timeoutMs = PROBE_TIMEOUT_MS): Promise<{ ok: boolean; vaultScannedAt?: number }> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { ok: false };
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const res = await fetch('./api/health', { signal: controller.signal, cache: 'no-store' });
+    clearTimeout(timer);
+    if (!res.ok) return { ok: false };
+    const data = (await res.json().catch(() => ({}))) as { vaultScannedAt?: number };
+    return { ok: true, vaultScannedAt: typeof data.vaultScannedAt === 'number' ? data.vaultScannedAt : 0 };
+  } catch {
+    return { ok: false };
+  }
+}
+
 /** 轻量指纹：各表条数 + 最近做题时间 + AI 精读增量总句数/时间戳。用来判断「有没有值得推的变化」。 */
 async function dataFingerprint(): Promise<string> {
   const [
@@ -422,6 +437,8 @@ export function startAutoSync(): () => void {
   if (started) return () => {};
   started = true;
 
+  let offlineRefreshTimer: number | null = null;
+
   const kick = (reason: 'startup' | 'visible' | 'online' | 'interval') => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     const throttled = Date.now() - lastAttemptAt < VISIBLE_THROTTLE_MS;
@@ -430,12 +447,21 @@ export function startAutoSync(): () => void {
       if (reason === 'startup' || reason === 'online') {
         try {
           const settings = await getAppSettings();
-          if (settings.autoSyncEnabled !== false && (await probeServer())) {
+          const info = settings.autoSyncEnabled !== false ? await probeServerInfo() : { ok: false };
+          if (settings.autoSyncEnabled !== false && info.ok) {
             resetVaultPcOfflineHint();
             await flushPendingVaultOps().catch(() => {});
             const offlineMeta = getOfflineVaultMeta();
-            if (offlineMeta && Date.now() - offlineMeta.syncedAt > 6 * 60 * 60 * 1000) {
-              void syncFullVaultTextBundle().catch(() => {});
+            const needsVaultRefresh =
+              offlineMeta &&
+              Date.now() - offlineMeta.syncedAt > 24 * 60 * 60 * 1000 &&
+              (!info.vaultScannedAt || info.vaultScannedAt > (offlineMeta.scannedAt || 0));
+            if (needsVaultRefresh && offlineRefreshTimer === null) {
+              // 延后 25 秒空闲时再后台同步全库 11MB 离线包，绝不在刚打开的前 10 秒抢网与阻塞 IndexedDB
+              offlineRefreshTimer = window.setTimeout(() => {
+                offlineRefreshTimer = null;
+                void syncFullVaultTextBundle().catch(() => {});
+              }, 25000);
             }
             const metaRes = await fetch('./api/sync?meta=1', { cache: 'no-store' });
             if (metaRes.ok) {
@@ -513,6 +539,10 @@ export function startAutoSync(): () => void {
       flushTimer = null;
     }
     window.clearTimeout(startupTimer);
+    if (offlineRefreshTimer !== null) {
+      window.clearTimeout(offlineRefreshTimer);
+      offlineRefreshTimer = null;
+    }
     window.clearInterval(ticker);
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('online', onOnline);

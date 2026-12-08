@@ -92,26 +92,26 @@ export async function syncFullVaultTextBundle(
     (q) => !pendingRateRels.has(q.rel)
   );
 
-  await db.transaction('rw', [db.vaultNotes, db.vaultQuestions], async () => {
-    const incomingNoteKeys = new Set(notesArr.map((n) => n.rel));
-    const existingNoteKeys = await db.vaultNotes.toCollection().primaryKeys();
-    const staleNoteKeys = existingNoteKeys.filter((k) => !incomingNoteKeys.has(k) && !pendingNoteRels.has(k));
-    if (staleNoteKeys.length > 0) await db.vaultNotes.bulkDelete(staleNoteKeys);
+  const CHUNK = 200;
+  const incomingNoteKeys = new Set(notesArr.map((n) => n.rel));
+  const existingNoteKeys = await db.vaultNotes.toCollection().primaryKeys();
+  const staleNoteKeys = existingNoteKeys.filter((k) => !incomingNoteKeys.has(k) && !pendingNoteRels.has(k));
+  if (staleNoteKeys.length > 0) await db.vaultNotes.bulkDelete(staleNoteKeys);
 
-    const CHUNK = 400;
-    for (let i = 0; i < incomingNotes.length; i += CHUNK) {
-      await db.vaultNotes.bulkPut(incomingNotes.slice(i, i + CHUNK));
-    }
+  for (let i = 0; i < incomingNotes.length; i += CHUNK) {
+    await db.vaultNotes.bulkPut(incomingNotes.slice(i, i + CHUNK));
+    await new Promise((r) => setTimeout(r, 0));
+  }
 
-    const incomingQKeys = new Set(questionsArr.map((q) => q.rel));
-    const existingQKeys = await db.vaultQuestions.toCollection().primaryKeys();
-    const staleQKeys = existingQKeys.filter((k) => !incomingQKeys.has(k) && !pendingRateRels.has(k));
-    if (staleQKeys.length > 0) await db.vaultQuestions.bulkDelete(staleQKeys);
+  const incomingQKeys = new Set(questionsArr.map((q) => q.rel));
+  const existingQKeys = await db.vaultQuestions.toCollection().primaryKeys();
+  const staleQKeys = existingQKeys.filter((k) => !incomingQKeys.has(k) && !pendingRateRels.has(k));
+  if (staleQKeys.length > 0) await db.vaultQuestions.bulkDelete(staleQKeys);
 
-    for (let i = 0; i < incomingQuestions.length; i += CHUNK) {
-      await db.vaultQuestions.bulkPut(incomingQuestions.slice(i, i + CHUNK));
-    }
-  });
+  for (let i = 0; i < incomingQuestions.length; i += CHUNK) {
+    await db.vaultQuestions.bulkPut(incomingQuestions.slice(i, i + CHUNK));
+    await new Promise((r) => setTimeout(r, 0));
+  }
 
   try {
     await navigator.storage?.persist?.();

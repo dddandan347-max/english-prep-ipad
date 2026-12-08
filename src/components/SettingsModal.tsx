@@ -64,9 +64,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
         const keys = await caches.keys();
         const current = keys.filter((k) => k.startsWith('engprep-offline-')).sort().pop();
         if (!current) return;
-        const cache = await caches.open(current);
-        const requests = await cache.keys();
-        setOfflinePack({ files: requests.length, version: current.replace('engprep-offline-', '') });
+        const shellCache = await caches.open(current);
+        const shellReqs = await shellCache.keys();
+        const assetsCache = keys.includes('engprep-assets-v1')
+          ? await caches.open('engprep-assets-v1')
+          : null;
+        const assetReqs = assetsCache ? await assetsCache.keys() : [];
+        const uniqueUrls = new Set([...shellReqs, ...assetReqs].map((r) => r.url));
+        setOfflinePack({ files: uniqueUrls.size, version: current.replace('engprep-offline-', '') });
       } catch {
         /* 缓存 API 不可用时忽略 */
       }
@@ -229,31 +234,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
 
       if (manifest && Array.isArray(manifest.files) && manifest.files.length > 0) {
         const cacheName = `engprep-offline-${manifest.version}`;
-        const cache = await caches.open(cacheName);
+        const [shellCache, assetsCache] = await Promise.all([
+          caches.open(cacheName),
+          caches.open('engprep-assets-v1'),
+        ]);
+        const [shellKeys, assetKeys] = await Promise.all([shellCache.keys(), assetsCache.keys()]);
+        const existingSet = new Set([...shellKeys, ...assetKeys].map((r) => r.url));
         const absFiles = manifest.files.map((f) => new URL(f, window.location.href).href);
-        const allKeys = await caches.keys();
-        const oldOfflineCaches = await Promise.all(
-          allKeys
-            .filter((k) => k !== cacheName && k.startsWith('engprep-offline-'))
-            .map((k) => caches.open(k))
-        );
-        const missing: string[] = [];
-        for (const url of absFiles) {
-          const hit = await cache.match(url, { ignoreVary: true });
-          if (hit) continue;
-          let reused = false;
-          if (url.includes('/assets/')) {
-            for (const oldCache of oldOfflineCaches) {
-              const oldHit = await oldCache.match(url, { ignoreVary: true });
-              if (oldHit && oldHit.ok) {
-                await cache.put(url, oldHit.clone());
-                reused = true;
-                break;
-              }
-            }
-          }
-          if (!reused) missing.push(url);
-        }
+        const missing = absFiles.filter((url) => !existingSet.has(url));
 
         let failed = 0;
         if (missing.length > 0) {
@@ -264,10 +252,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ settings, onSave, 
             await Promise.all(
               batch.map(async (url) => {
                 try {
-                  const mode = url.includes('/assets/') ? 'default' : 'no-cache';
+                  const immutable = url.includes('/assets/');
+                  const mode = immutable ? 'default' : 'no-cache';
                   const r = await fetch(new Request(url, { cache: mode }));
                   if (r.ok) {
-                    await cache.put(url, r);
+                    const target = immutable ? assetsCache : shellCache;
+                    await target.put(url, r);
                   } else {
                     failed += 1;
                   }

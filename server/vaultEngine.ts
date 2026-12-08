@@ -509,6 +509,10 @@ async function scanVaultInternal(): Promise<VaultIndexSnapshot> {
   return snapshot;
 }
 
+export function getCachedVaultScannedAt(): number {
+  return cachedIndex?.scannedAt ?? 0;
+}
+
 export async function getVaultIndex(forceRescan = false): Promise<VaultIndexSnapshot> {
   if (cachedIndex && !forceRescan) return cachedIndex;
   if (scanningPromise) return scanningPromise;

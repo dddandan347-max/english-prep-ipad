@@ -12,6 +12,7 @@ const BUILD_VERSION = 'dev';
 
 const CACHE_PREFIX = 'engprep-offline-';
 const CACHE_NAME = `${CACHE_PREFIX}${BUILD_VERSION}`;
+const ASSETS_CACHE = 'engprep-assets-v1';
 const VAULT_OFFLINE_CACHE = 'engprep-vault-offline-v1';
 const MANIFEST_URL = './precache-manifest.json';
 const OFFLINE_HTML =
@@ -36,13 +37,12 @@ function isImmutableAssetUrl(url) {
   return url.includes('/assets/');
 }
 
-async function openOldOfflineCaches() {
+async function getCachedUrlSet(cache) {
   try {
-    const keys = await caches.keys();
-    const oldKeys = keys.filter((k) => k !== CACHE_NAME && k.startsWith(CACHE_PREFIX));
-    return Promise.all(oldKeys.map((k) => caches.open(k)));
+    const reqs = await cache.keys();
+    return new Set(reqs.map((r) => r.url));
   } catch {
-    return [];
+    return new Set();
   }
 }
 
@@ -59,42 +59,36 @@ async function findInOldCaches(url, oldCaches) {
 }
 
 /**
- * 逐个检查并复用旧代内容hash资源，再分批下载剩余缺失项：
- * 1) /assets/ 下文件名自带 Vite 内容 hash，跨代直接从旧缓存零网络拷贝；
- * 2) install 期只拉取 coreFiles，大型数据块（真题/词库/视频课）激活后延后低并发补全。
+ * 分桶缓存策略（零跨代搬运）：
+ * 1) /assets/* 带内容 hash 的静态分包永久存放在 ASSETS_CACHE (engprep-assets-v1)，发版绝不删除也无需复制；
+ * 2) 无 hash 的入口壳（index.html / icons / manifest）存放在 CACHE_NAME (engprep-offline-版本)；
+ * 3) 用单次 cache.keys() 构建 Set（~1ms）替代 143 次串行 match IPC，大幅缩短 Safari 启动安装时间。
  */
 async function precacheList(urls, options = {}) {
-  const { concurrency = 6, reuseOld = true, fetchMissing = true } = options;
-  const cache = await caches.open(CACHE_NAME);
-  const oldCaches = reuseOld ? await openOldOfflineCaches() : [];
+  const { concurrency = 6 } = options;
+  const [shellCache, assetsCache] = await Promise.all([
+    caches.open(CACHE_NAME),
+    caches.open(ASSETS_CACHE),
+  ]);
+  const [shellSet, assetsSet] = await Promise.all([
+    getCachedUrlSet(shellCache),
+    getCachedUrlSet(assetsCache),
+  ]);
 
   let ok = 0;
-  let reusedFromOld = 0;
   const missing = [];
   for (const url of urls) {
-    const hit = await cache.match(url, { ignoreVary: true });
-    if (hit) {
+    const immutable = isImmutableAssetUrl(url);
+    const has = immutable ? assetsSet.has(url) || shellSet.has(url) : shellSet.has(url);
+    if (has) {
       ok += 1;
-      continue;
+    } else {
+      missing.push(url);
     }
-    if (reuseOld && isImmutableAssetUrl(url) && oldCaches.length > 0) {
-      const oldHit = await findInOldCaches(url, oldCaches);
-      if (oldHit) {
-        try {
-          await cache.put(url, oldHit.clone());
-          ok += 1;
-          reusedFromOld += 1;
-          continue;
-        } catch {
-          /* fall through to network */
-        }
-      }
-    }
-    missing.push(url);
   }
 
-  if (!fetchMissing || missing.length === 0) {
-    return { total: urls.length, ok, reusedFromOld, missing: missing.length, failed: 0 };
+  if (missing.length === 0) {
+    return { total: urls.length, ok, failed: 0 };
   }
 
   let failed = 0;
@@ -103,10 +97,12 @@ async function precacheList(urls, options = {}) {
     await Promise.all(
       batch.map(async (url) => {
         try {
-          const cacheMode = isImmutableAssetUrl(url) ? 'default' : 'no-cache';
+          const immutable = isImmutableAssetUrl(url);
+          const cacheMode = immutable ? 'default' : 'no-cache';
           const res = await fetch(new Request(url, { cache: cacheMode }));
           if (res && res.ok) {
-            await cache.put(url, res);
+            const targetCache = immutable ? assetsCache : shellCache;
+            await targetCache.put(url, res);
             ok += 1;
           } else {
             failed += 1;
@@ -117,53 +113,38 @@ async function precacheList(urls, options = {}) {
       })
     );
   }
-  return { total: urls.length, ok, reusedFromOld, failed };
+  return { total: urls.length, ok, failed };
 }
 
 async function precacheAll() {
   const manifest = await readManifest();
   const files = (manifest.files || []).map(toAbsolute);
-  const stat = await precacheList(files, { concurrency: 4, reuseOld: true, fetchMissing: true });
+  const stat = await precacheList(files, { concurrency: 4 });
   return { ...stat, version: manifest.version };
 }
 
 async function precacheCoreOnInstall() {
   const manifest = await readManifest();
-  const allFiles = (manifest.files || []).map(toAbsolute);
   const coreFiles = (manifest.coreFiles && manifest.coreFiles.length > 0
     ? manifest.coreFiles
     : manifest.files || []
   ).map(toAbsolute);
 
-  // 先把旧代缓存里不变的 /assets/* 全部无网络拷贝过来（含大题库 chunk）
-  const reuseStat = await precacheList(allFiles, {
-    concurrency: 6,
-    reuseOld: true,
-    fetchMissing: false,
-  });
-  // 只下载核心壳里还缺的文件（通常仅几十到几百 KB，毫秒~1秒内完成）
-  const coreStat = await precacheList(coreFiles, {
-    concurrency: 6,
-    reuseOld: true,
-    fetchMissing: true,
-  });
+  // 只检查并下载入口核心（通常仅 index.html + 变动的入口 JS，约 47KB，<200ms 完成）
+  const coreStat = await precacheList(coreFiles, { concurrency: 6 });
   return {
     version: manifest.version,
     core: coreStat,
-    reusedAcrossAll: reuseStat.reusedFromOld,
   };
 }
 
 async function precacheDeferredInBackground() {
-  await new Promise((r) => setTimeout(r, 3000));
+  // 延迟 10 秒再在后台低并发补全大型分包，完全避开首屏与用户交互期
+  await new Promise((r) => setTimeout(r, 10000));
   const manifest = await readManifest();
   const deferredFiles = (manifest.deferredFiles || manifest.files || []).map(toAbsolute);
   if (deferredFiles.length === 0) return;
-  const stat = await precacheList(deferredFiles, {
-    concurrency: 2,
-    reuseOld: false,
-    fetchMissing: true,
-  });
+  const stat = await precacheList(deferredFiles, { concurrency: 2 });
   console.info('[sw] deferred precache finished', stat);
 }
 
@@ -206,10 +187,11 @@ self.addEventListener('activate', (event) => {
       await Promise.all(
         keys
           .filter((k) => {
+            if (k === ASSETS_CACHE) return false;
             if (k === CACHE_NAME || k === VAULT_OFFLINE_CACHE) return false;
-            // 本代之前的离线包
+            // 本代之前的壳离线包
             if (k.startsWith(CACHE_PREFIX)) return true;
-            // 旧命名（engprep-v24 那一代）留下的壳缓存，顺手清掉腾出 ~10MB
+            // 旧命名（engprep-v24 那一代）留下的壳缓存，顺手清掉
             return /^engprep-v\d+$/.test(k);
           })
           .map((k) => caches.delete(k))
@@ -314,9 +296,8 @@ self.addEventListener('fetch', (event) => {
   // 动态接口：TTS、音频代理、转写、备份、同步，全部走网络，绝不缓存
   if (url.pathname.startsWith('/api/')) return;
 
-  // 页面导航：应用入口走「网络优先（3s 超时）-> 离线缓存兜底」；
-  // 这样联网时每次打开都第一时间拿到最新版本，断网/弱网依然毫秒级秒开离线包。
-  // 非入口路径走网络，避免访问 /whatever 被静默替换成首页。
+  // 页面导航：应用入口走「网络优先（800ms 快速超时）-> 离线缓存兜底 + 后台静默更新」；
+  // Tailscale 联网通常仅 20ms；若设备刚唤醒/弱网超过 800ms，立即秒开本地壳，同时后台刷最新 HTML 供下次使用。
   if (request.mode === 'navigate') {
     const isAppShell = url.pathname === '/' || url.pathname.endsWith('/index.html');
     if (!isAppShell) {
@@ -334,7 +315,7 @@ self.addEventListener('fetch', (event) => {
         }
 
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() => controller.abort(), 3000) : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 800) : null;
         try {
           const networkRes = await fetch(
             request,
@@ -347,18 +328,28 @@ self.addEventListener('fetch', (event) => {
             return networkRes;
           }
         } catch {
-          /* 超时或断网，回落到本地离线壳 */
+          /* 超时或断网，立即回落到本地离线壳，不再白屏等待 */
         } finally {
           if (timer !== null) clearTimeout(timer);
         }
 
         try {
           const activeCache = cache || (await caches.open(CACHE_NAME));
-          // ignoreVary 是必须的：vite preview / sirv 给所有响应加了 `Vary: Origin`，
-          // 而预缓存时是同源 fetch（不带 Origin），页面里 <script crossorigin> 却带 Origin，
-          // 不忽略 Vary 会全部误判为未命中 —— 表现就是断网后 HTML 能开、JS/CSS 全挂的白屏。
+          // ignoreVary 是必须的：确保带/不带 Origin 头都能稳定命中缓存
           const cached = await activeCache.match(shellUrl, { ignoreVary: true });
-          if (cached) return cached;
+          if (cached) {
+            // 后台不阻塞刷新最新壳
+            event.waitUntil(
+              fetch(request, { cache: 'no-cache' })
+                .then((res) => {
+                  if (res && res.ok && res.status === 200) {
+                    return activeCache.put(shellUrl, res.clone());
+                  }
+                })
+                .catch(() => {})
+            );
+            return cached;
+          }
         } catch {
           /* ignore */
         }
@@ -371,28 +362,26 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 静态资源（chunk / css / wasm / 图标 / transcripts）：离线优先。
-  // 命中即返回；未命中就走网络，并把拿到的 200 响应补写进离线包 ——
-  // 这样首次预缓存如果被中途打断（关电脑/切走），之后正常使用会自动补齐缺口。
+  // 静态资源（chunk / css / wasm / 图标 / transcripts）：离线优先，按永久资产桶 / 壳桶命中。
   event.respondWith(
     (async () => {
-      let cache = null;
+      const immutable = isImmutableAssetUrl(url.pathname);
+      let primaryCache = null;
       try {
-        cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match(request, { ignoreVary: true });
+        primaryCache = await caches.open(immutable ? ASSETS_CACHE : CACHE_NAME);
+        const cached = await primaryCache.match(request, { ignoreVary: true });
         if (cached) return cached;
+        const fallbackCache = await caches.open(immutable ? CACHE_NAME : ASSETS_CACHE);
+        const fallbackHit = await fallbackCache.match(request, { ignoreVary: true });
+        if (fallbackHit) return fallbackHit;
       } catch {
         /* 落到网络 */
       }
       try {
         const response = await fetch(request);
-        if (cache && response && response.ok && response.status === 200) {
+        if (primaryCache && response && response.ok && response.status === 200) {
           const copy = response.clone();
-          cache
-            .put(request, copy)
-            .catch(() => {
-              /* 配额满或不可缓存，忽略 */
-            });
+          primaryCache.put(request, copy).catch(() => {});
         }
         return response;
       } catch {

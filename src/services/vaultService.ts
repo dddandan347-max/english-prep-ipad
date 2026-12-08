@@ -566,7 +566,8 @@ export interface VaultSubjectStatsResponse {
 }
 
 export async function fetchVaultStats(
-  subject: 'math' | 'control' | 'all'
+  subject: 'math' | 'control' | 'all',
+  opts?: { skipOfflineCompute?: boolean }
 ): Promise<VaultSubjectStatsResponse> {
   try {
     const res = await fetchPcFast(`./api/vault/stats?subject=${encodeURIComponent(subject)}`);
@@ -574,7 +575,7 @@ export async function fetchVaultStats(
     if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
     return data;
   } catch (err) {
-    if (await hasOfflineVaultMirror()) {
+    if (!opts?.skipOfflineCompute && (await hasOfflineVaultMirror())) {
       return computeOfflineVaultStats(subject);
     }
     throw err;

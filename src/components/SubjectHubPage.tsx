@@ -68,7 +68,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
   const ctrlQuotaProg = loadTodayQuotaProgress('control');
 
   useEffect(() => {
-    void fetchVaultStats('all')
+    void fetchVaultStats('all', { skipOfflineCompute: true })
       .then((data) => {
         setVaultStats(data);
         try {

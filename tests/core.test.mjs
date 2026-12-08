@@ -1110,10 +1110,19 @@ test('questionTimerStore analytics & pace coach and controlSystemsMath Root Locu
 
 test('startup performance & SW cross-generation cache reuse invariants', () => {
   const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
-  assert.ok(swText.includes('findInOldCaches'), 'sw.js should reuse immutable hashed assets across generations');
+  assert.ok(swText.includes('engprep-assets-v1'), 'sw.js should persist immutable assets across releases');
+  assert.ok(swText.includes('getCachedUrlSet'), 'sw.js should batch cache keys check in O(1) IPC');
+  assert.ok(swText.includes('findInOldCaches'), 'sw.js should keep cross-generation helper');
   assert.ok(swText.includes('isImmutableAssetUrl'), 'sw.js should detect immutable /assets/ files');
   assert.ok(swText.includes('precacheCoreOnInstall'), 'sw.js should precache only core shell during install');
   assert.ok(swText.includes('precacheDeferredInBackground'), 'sw.js should defer heavy chunks after activation');
+
+  const autoSyncText = fs.readFileSync(path.join(process.cwd(), 'src', 'services', 'autoSyncService.ts'), 'utf8');
+  assert.ok(autoSyncText.includes('24 * 60 * 60 * 1000'), 'autoSync should not pull 11MB offline bundle every 6h');
+  assert.ok(autoSyncText.includes('25000'), 'autoSync should defer full offline bundle refresh well past first paint');
+
+  const hubText = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'SubjectHubPage.tsx'), 'utf8');
+  assert.ok(hubText.includes('skipOfflineCompute: true'), 'SubjectHubPage should avoid heavy main-thread offline stats recompute');
 
   const manifestPath = path.join(process.cwd(), 'dist', 'precache-manifest.json');
   const distHtmlPath = path.join(process.cwd(), 'dist', 'index.html');
