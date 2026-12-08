@@ -1250,3 +1250,86 @@ test('inline dataviewjs flashcards, study context persistence, and clean markdow
   assert.ok(hubText.includes('data-testid="hub-resume-bar"'), 'SubjectHubPage should expose hub-resume-bar');
   assert.ok(!hubText.includes('bg-stone-900'), 'SubjectHubPage should avoid solid dark bg-stone-900 boxes');
 });
+
+test('note FSRS-5 rating panel, YAML frontmatter patching, and offline note store sync', () => {
+  const sampleNoteMd = [
+    '---',
+    'tags: [考研自控, 816, 数学模型, 考点]',
+    'type: 笔记',
+    'textbook: 杨明§2.1',
+    'seq: 3',
+    '待评分: ',
+    '上次评分: 未做',
+    '上次复习: ',
+    '下次复习: ',
+    '间隔天: 0',
+    '熟练度: 0',
+    '复习次数: 0',
+    '错误次数: 0',
+    'ease: 2.5',
+    '---',
+    '',
+    '# 拉氏变换的定义与常用变换对',
+    '',
+    '> [!abstract] 一句话',
+    '> 正文内容保持原样不丢失。',
+  ].join('\n');
+
+  const { frontmatter } = splitFrontmatterClient(sampleNoteMd);
+  const scheduled = scheduleFsrsCard(
+    frontmatter,
+    '良好',
+    new Date('2026-12-08T12:00:00Z'),
+    DEFAULT_FSRS_CONFIG,
+    '03 拉氏变换的定义与常用变换对'
+  );
+  assert.equal(scheduled.上次评分, '良好');
+  assert.equal(scheduled.复习次数, 1);
+  assert.equal(scheduled.错误次数, 0);
+  assert.ok(scheduled.熟练度 > 0);
+  assert.ok(scheduled.间隔天 >= 1);
+  assert.match(scheduled.下次复习, /^\d{4}-\d{2}-\d{2}$/);
+
+  const patchedRaw = patchFrontmatterFields(sampleNoteMd, {
+    上次评分: scheduled.上次评分,
+    上次复习: scheduled.上次复习,
+    下次复习: scheduled.下次复习,
+    间隔天: scheduled.间隔天,
+    熟练度: scheduled.熟练度,
+    复习次数: scheduled.复习次数,
+    错误次数: scheduled.错误次数,
+    ease: scheduled.ease,
+  });
+
+  assert.ok(patchedRaw.includes('tags: [考研自控, 816, 数学模型, 考点]'), 'should preserve tags line');
+  assert.ok(patchedRaw.includes('textbook: 杨明§2.1'), 'should preserve textbook line');
+  assert.ok(patchedRaw.includes('seq: 3'), 'should preserve seq line');
+  assert.ok(patchedRaw.includes('待评分:'), 'should preserve 待评分 line');
+  assert.ok(!patchedRaw.includes('错因标签'), 'should not add empty 错因标签 key when omitted');
+  assert.ok(patchedRaw.includes('上次评分: 良好'), 'should write updated rating');
+  assert.ok(patchedRaw.includes('正文内容保持原样不丢失。'), 'should preserve markdown body');
+
+  const wsText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'VaultNotesWorkspace.tsx'),
+    'utf8'
+  );
+  assert.ok(wsText.includes('data-testid="note-fsrs-rating-card"'), 'VaultNotesWorkspace should render native rating card');
+  assert.ok(wsText.includes('FSRS_RATINGS') && wsText.includes('rateVaultQuestion'), 'VaultNotesWorkspace should wire FSRS ratings to vaultService');
+  const ratingCardSection = wsText.slice(wsText.indexOf('data-testid="note-fsrs-rating-card"'));
+  assert.ok(!ratingCardSection.slice(0, 3200).includes('bg-stone-900'), 'note rating card should not use solid bg-stone-900 dark boxes');
+
+  const offlineStoreText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'services', 'vaultOfflineStore.ts'),
+    'utf8'
+  );
+  assert.ok(offlineStoreText.includes('db.vaultNotes.put'), 'offline rating should update db.vaultNotes');
+
+  const vaultSvcText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'services', 'vaultService.ts'),
+    'utf8'
+  );
+  assert.ok(
+    vaultSvcText.includes('db.vaultNotes.get') && /db\.vaultNotes[\s\S]{0,120}\.put\(/.test(vaultSvcText),
+    'online rating should sync db.vaultNotes'
+  );
+});

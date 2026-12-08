@@ -1,4 +1,4 @@
-import type { FsrsRating } from './fsrsScheduler';
+import { patchFrontmatterFields, type FsrsRating } from './fsrsScheduler';
 import {
   buildOfflineNotesTree,
   computeOfflineVaultStats,
@@ -354,10 +354,22 @@ export async function rateVaultQuestion(
           })
           .catch(() => {});
       }
+      const existingNote = await db.vaultNotes.get(rel).catch(() => undefined);
+      if (existingNote) {
+        await db.vaultNotes
+          .put({
+            ...existingNote,
+            frontmatter: { ...existingNote.frontmatter, ...data.updatedFields },
+            raw: patchFrontmatterFields(existingNote.raw, data.updatedFields),
+            updatedAt: Date.now(),
+          })
+          .catch(() => {});
+      }
     }
     return { ok: true, updatedFields: data.updatedFields };
   } catch {
     const offline = await recordOfflineQuestionRate(rel, rating, errorTags);
+    clearVaultMemCaches();
     return { ok: true, offlineQueued: true, updatedFields: offline.updatedFields };
   }
 }

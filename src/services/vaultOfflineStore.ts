@@ -1,6 +1,7 @@
 import { db, type OfflineVaultNoteRecord } from '../db/database';
 import {
   DEFAULT_FSRS_CONFIG,
+  patchFrontmatterFields,
   scheduleFsrsCard,
   type FsrsRating,
 } from './fsrsScheduler';
@@ -275,17 +276,29 @@ export async function recordOfflineQuestionRate(
 ): Promise<{ ok: boolean; updatedFields: Record<string, string | number> }> {
   const cleanRel = rel.replace(/\\/g, '/').replace(/^\/+/, '');
   const current = await db.vaultQuestions.get(cleanRel);
+  const currentNote = current ? undefined : await db.vaultNotes.get(cleanRel);
+  const noteFm = currentNote?.frontmatter || {};
   const now = new Date();
   const scheduled = scheduleFsrsCard(
-    {
-      复习次数: current?.reps || 0,
-      错误次数: current?.errors || 0,
-      熟练度: current?.proficiency || 0,
-      ease: current?.ease || 2.5,
-      间隔天: current?.intervalDays || 0,
-      上次复习: current?.lastReview || '',
-      下次复习: current?.nextReview || '',
-    },
+    current
+      ? {
+          复习次数: current.reps || 0,
+          错误次数: current.errors || 0,
+          熟练度: current.proficiency || 0,
+          ease: current.ease || 2.5,
+          间隔天: current.intervalDays || 0,
+          上次复习: current.lastReview || '',
+          下次复习: current.nextReview || '',
+        }
+      : {
+          复习次数: Number(noteFm['复习次数'] ?? 0) || 0,
+          错误次数: Number(noteFm['错误次数'] ?? 0) || 0,
+          熟练度: Number(noteFm['熟练度'] ?? 0) || 0,
+          ease: Number(noteFm['ease'] ?? 2.5) || 2.5,
+          间隔天: Number(noteFm['间隔天'] ?? 0) || 0,
+          上次复习: typeof noteFm['上次复习'] === 'string' ? noteFm['上次复习'] : '',
+          下次复习: typeof noteFm['下次复习'] === 'string' ? noteFm['下次复习'] : '',
+        },
     rating,
     now,
     DEFAULT_FSRS_CONFIG,
@@ -319,6 +332,19 @@ export async function recordOfflineQuestionRate(
       errors: scheduled.错误次数,
       ease: scheduled.ease,
       errorTags: cleanTags,
+    });
+  } else if (currentNote) {
+    const rawPatch: Record<string, string | number> = { ...patch };
+    const nextFm: Record<string, unknown> = { ...noteFm, ...patch };
+    if (Array.isArray(errorTags) && cleanTags.length > 0) {
+      rawPatch.错因标签 = `[${cleanTags.join(', ')}]`;
+      nextFm.错因标签 = cleanTags;
+    }
+    await db.vaultNotes.put({
+      ...currentNote,
+      frontmatter: nextFm,
+      raw: patchFrontmatterFields(currentNote.raw, rawPatch),
+      updatedAt: Date.now(),
     });
   }
 

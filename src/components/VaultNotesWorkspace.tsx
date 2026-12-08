@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ArrowUp,
   Bot,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -40,6 +41,7 @@ import {
   fetchVaultNote,
   fetchVaultTree,
   prefetchVaultNote,
+  rateVaultQuestion,
   rescanVaultIndex,
   saveVaultNote,
   searchVault,
@@ -51,6 +53,11 @@ import {
   type VaultTreeNode,
 } from '@/services/vaultService';
 import { extractMarkdownHeadings } from '@/services/vaultMathProtect';
+import {
+  FSRS_RATINGS,
+  patchFrontmatterFields,
+  type FsrsRating,
+} from '@/services/fsrsScheduler';
 import { loadPencilOnlyPreference } from '@/services/scratchpadHelpers';
 import { loadPencilDoubleTapAction } from '@/services/userPreferences';
 import {
@@ -82,6 +89,23 @@ interface VaultNotesWorkspaceProps {
   onCloseDrawer?: () => void;
   onJumpToQuestion?: (q: { rel: string; id: string; book: string; chapter: string }) => void;
 }
+
+const NOTE_RATING_STYLE: Record<FsrsRating, { hint: string; cls: string }> = {
+  忘了: { hint: '重来', cls: 'bg-rose-600 hover:bg-rose-700 text-white' },
+  困难: { hint: '偏难', cls: 'bg-amber-600 hover:bg-amber-700 text-white' },
+  良好: { hint: '正常', cls: 'bg-blue-600 hover:bg-blue-700 text-white' },
+  简单: { hint: '轻松', cls: 'bg-emerald-600 hover:bg-emerald-700 text-white' },
+  完全理解: { hint: '毕业', cls: 'bg-violet-600 hover:bg-violet-700 text-white' },
+};
+
+const NOTE_ERROR_CHIPS = [
+  '计算粗心',
+  '公式记混',
+  '边界漏判',
+  '思路卡死',
+  '审题偏差',
+  '概念模糊',
+] as const;
 
 function findFirstPreferredNote(nodes: VaultTreeNode[]): string | null {
   for (const n of nodes) {
@@ -136,12 +160,16 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [zoomImg, setZoomImg] = useState<{ src: string; alt?: string } | null>(null);
   const docScrollRef = useRef<HTMLDivElement | null>(null);
   const noteArticleRef = useRef<HTMLDivElement | null>(null);
+  const ratingCardRef = useRef<HTMLDivElement | null>(null);
   const editTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [showToc, setShowToc] = useState(false);
   const [showMoreActions, setShowMoreActions] = useState(false);
   const [noteFontSize, setNoteFontSize] = useState<NoteFontSize>(() => loadNoteFontSize());
   const [scrollProgress, setScrollProgress] = useState(0);
   const [showScrollTop, setShowScrollTop] = useState(false);
+  const [ratingBusy, setRatingBusy] = useState(false);
+  const [selectedErrorTags, setSelectedErrorTags] = useState<string[]>([]);
+  const [lastRateNotice, setLastRateNotice] = useState<string | null>(null);
 
   // #11 Backlinks, #13 Flashcards, #15 Selection menu, #16 TTS, #17 Favorites/Recent, #20 Create modal
   const [backlinks, setBacklinks] = useState<NoteBacklinksResponse | null>(null);
@@ -180,10 +208,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   }));
   const [inkUndoStack, setInkUndoStack] = useState<InkHistoryAction[]>([]);
 
-  const showToast = (msg: string) => {
+  const showToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => setToast((cur) => (cur === msg ? null : cur)), 2800);
-  };
+  }, []);
 
   const openNote = useCallback(
     async (opts: { path?: string; link?: string }, pushHistory = true) => {
@@ -195,6 +223,8 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       }
       setTtsSpeaking(false);
       setSelectedSnippet('');
+      setSelectedErrorTags([]);
+      setLastRateNotice(null);
       setLoading(true);
       setErrorMsg(null);
       setEditing(false);
@@ -272,6 +302,47 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       }
     },
     [activeNote?.rel, subject, isNarrowViewport]
+  );
+
+  const handleRateNote = useCallback(
+    async (rating: FsrsRating) => {
+      if (!activeNote?.rel || ratingBusy) return;
+      setRatingBusy(true);
+      try {
+        const tagsToSave = selectedErrorTags.length > 0 ? selectedErrorTags : undefined;
+        const res = await rateVaultQuestion(activeNote.rel, rating, tagsToSave);
+        if (res.updatedFields) {
+          const upd = res.updatedFields;
+          setActiveNote((prev) => {
+            if (!prev || prev.rel !== activeNote.rel) return prev;
+            const nextFm: Record<string, unknown> = { ...(prev.frontmatter || {}), ...upd };
+            if (tagsToSave) nextFm['错因标签'] = tagsToSave;
+            const nextRaw = prev.raw ? patchFrontmatterFields(prev.raw, upd) : prev.raw;
+            if (!editing && nextRaw) setDraftRaw(nextRaw);
+            return {
+              ...prev,
+              frontmatter: nextFm,
+              raw: nextRaw,
+            };
+          });
+          const nextRev = String(upd['下次复习'] || '').trim();
+          const prof = Number(upd['熟练度'] ?? 0);
+          const intervalDays = Number(upd['间隔天'] ?? 0);
+          const prefix = res.offlineQueued ? '📡 离线记录' : '✅ 已写回 YAML';
+          const notice = `${prefix}：${rating} · 熟练度 ${prof}%${
+            nextRev ? ` · 下次 ${nextRev}（${intervalDays} 天）` : ' · 已毕业'
+          }`;
+          setLastRateNotice(notice);
+          showToast(notice);
+          setSelectedErrorTags([]);
+        }
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : '考点评分失败');
+      } finally {
+        setRatingBusy(false);
+      }
+    },
+    [activeNote?.rel, ratingBusy, selectedErrorTags, editing, showToast]
   );
 
   useEffect(() => {
@@ -598,7 +669,45 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
     return () => window.clearTimeout(t);
   }, [activeNote?.rel, nextFile, prevFile]);
 
-  // Keyboard shortcuts for Prev/Next note (Alt+ArrowLeft/Right or [ / ])
+  const frontmatterMeta = useMemo(() => {
+    const fm = activeNote?.frontmatter || {};
+    const textbook = typeof fm.textbook === 'string' ? fm.textbook.trim() : '';
+    const frequency = typeof fm.frequency === 'string' ? fm.frequency.trim() : '';
+    const tags = Array.isArray(fm.tags)
+      ? fm.tags.map(String).filter((t) => !t.startsWith('type/') && t !== '二级结论').slice(0, 4)
+      : [];
+    const reps = Number(fm['复习次数'] ?? 0) || 0;
+    const proficiency = Number(fm['熟练度'] ?? 0) || 0;
+    const lastRating = String(fm['上次评分'] || '未做').trim() || '未做';
+    const lastReview = String(fm['上次复习'] || '').trim();
+    const nextReview = String(fm['下次复习'] || '').trim();
+    const intervalDays = Number(fm['间隔天'] ?? 0) || 0;
+    const errors = Number(fm['错误次数'] ?? 0) || 0;
+    const hasFsrs = Boolean(
+      activeNote?.rel &&
+        ('上次评分' in fm ||
+          '熟练度' in fm ||
+          '复习次数' in fm ||
+          '下次复习' in fm ||
+          '待评分' in fm ||
+          (activeNote?.content || '').includes('考点评分按钮'))
+    );
+    return {
+      textbook,
+      frequency,
+      tags,
+      reps,
+      proficiency,
+      lastRating,
+      lastReview,
+      nextReview,
+      intervalDays,
+      errors,
+      hasFsrs,
+    };
+  }, [activeNote?.frontmatter, activeNote?.rel, activeNote?.content]);
+
+  // Keyboard shortcuts for Prev/Next note (Alt+ArrowLeft/Right or [ / ]) and FSRS 1-5 rating
   useEffect(() => {
     if (compact || editing) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -622,23 +731,23 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
           e.preventDefault();
           void openNote({ path: nextFile.rel });
         }
+      } else if (
+        frontmatterMeta.hasFsrs &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        ['1', '2', '3', '4', '5'].includes(e.key)
+      ) {
+        const rating = FSRS_RATINGS[Number(e.key) - 1];
+        if (rating) {
+          e.preventDefault();
+          void handleRateNote(rating);
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [compact, editing, prevFile, nextFile, openNote]);
-
-  const frontmatterMeta = useMemo(() => {
-    const fm = activeNote?.frontmatter || {};
-    const textbook = typeof fm.textbook === 'string' ? fm.textbook.trim() : '';
-    const frequency = typeof fm.frequency === 'string' ? fm.frequency.trim() : '';
-    const tags = Array.isArray(fm.tags)
-      ? fm.tags.map(String).filter((t) => !t.startsWith('type/') && t !== '二级结论').slice(0, 4)
-      : [];
-    const reps = Number(fm['复习次数'] ?? 0) || 0;
-    const proficiency = Number(fm['熟练度'] ?? 0) || 0;
-    return { textbook, frequency, tags, reps, proficiency };
-  }, [activeNote?.frontmatter]);
+  }, [compact, editing, prevFile, nextFile, openNote, frontmatterMeta.hasFsrs, handleRateNote]);
 
   return (
     <div className="flex h-full w-full flex-1 overflow-hidden bg-[var(--bg-app)]">
@@ -1259,6 +1368,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                 {(frontmatterMeta.textbook ||
                   frontmatterMeta.frequency ||
                   frontmatterMeta.tags.length > 0 ||
+                  frontmatterMeta.hasFsrs ||
                   frontmatterMeta.reps > 0) && (
                   <div className="mb-4 flex flex-wrap items-center gap-1.5 border-b border-[var(--border-subtle)] pb-3 text-[11px]">
                     {frontmatterMeta.textbook && (
@@ -1279,10 +1389,24 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                         🔥 {frontmatterMeta.frequency}
                       </span>
                     )}
-                    {frontmatterMeta.reps > 0 && (
-                      <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/12 px-2.5 py-0.5 font-bold text-emerald-700 dark:text-emerald-300">
-                        📊 已刷 {frontmatterMeta.reps} 次 · 熟练度 {frontmatterMeta.proficiency}%
-                      </span>
+                    {frontmatterMeta.hasFsrs && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          ratingCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                        }
+                        className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-0.5 font-bold transition-colors hover:opacity-90 ${
+                          frontmatterMeta.reps > 0
+                            ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                            : 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                        }`}
+                      >
+                        {frontmatterMeta.reps > 0
+                          ? `📊 已刷 ${frontmatterMeta.reps} 次 · 熟练度 ${frontmatterMeta.proficiency}% · 上次 ${frontmatterMeta.lastRating}${
+                              frontmatterMeta.nextReview ? ` · 下次 ${frontmatterMeta.nextReview}` : ''
+                            }`
+                          : '🎯 未评分 · 点击跳到底部评分'}
+                      </button>
                     )}
                     {frontmatterMeta.tags.map((t) => (
                       <span
@@ -1331,6 +1455,109 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
                   />
                 </InkAnchorOverlay>
               </div>
+
+              {/* Native FSRS-5 考点复习评分面板 */}
+              {frontmatterMeta.hasFsrs && (
+                <div
+                  ref={ratingCardRef}
+                  data-testid="note-fsrs-rating-card"
+                  className="space-y-3 rounded-2xl border border-indigo-500/30 bg-[var(--bg-panel)] p-4 shadow-2xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-1.5 font-extrabold">
+                      <CheckCircle2 className="h-4 w-4 text-indigo-600 dark:text-indigo-300" />
+                      <span>考点复习评分（FSRS-5 · 实时写回 Obsidian YAML）</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+                      <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5">
+                        上次：{frontmatterMeta.lastRating}
+                      </span>
+                      <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5">
+                        熟练度 {frontmatterMeta.proficiency}%
+                      </span>
+                      <span className="rounded-md bg-[var(--bg-card)] px-2 py-0.5">
+                        已刷 {frontmatterMeta.reps} 次
+                      </span>
+                      {frontmatterMeta.nextReview && (
+                        <span
+                          className={`rounded-md px-2 py-0.5 font-bold ${
+                            frontmatterMeta.nextReview <= new Date().toISOString().slice(0, 10)
+                              ? 'bg-amber-500/15 text-amber-800 dark:text-amber-300'
+                              : 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          }`}
+                        >
+                          下次：{frontmatterMeta.nextReview}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]/70">
+                    <div
+                      className="h-full rounded-full bg-indigo-600 transition-all duration-300"
+                      style={{ width: `${Math.min(100, Math.max(0, frontmatterMeta.proficiency))}%` }}
+                    />
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="font-bold text-[var(--text-secondary)]">可选错因标签：</span>
+                    {NOTE_ERROR_CHIPS.map((tag) => {
+                      const active = selectedErrorTags.includes(tag);
+                      return (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() =>
+                            setSelectedErrorTags((prev) =>
+                              prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                            )
+                          }
+                          className={`rounded-lg px-2 py-0.5 font-semibold transition-colors ${
+                            active
+                              ? 'bg-rose-600 text-white'
+                              : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-rose-400'
+                          }`}
+                        >
+                          {active ? `✓ ${tag}` : tag}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-5 gap-2">
+                    {FSRS_RATINGS.map((r, idx) => (
+                      <button
+                        key={r}
+                        type="button"
+                        disabled={ratingBusy}
+                        onClick={() => void handleRateNote(r)}
+                        className={`flex flex-col items-center rounded-xl py-2 text-xs font-bold shadow-2xs transition-transform active:scale-95 disabled:opacity-50 ${NOTE_RATING_STYLE[r].cls}`}
+                      >
+                        <span>{r}</span>
+                        <span className="text-[10px] font-normal opacity-85">
+                          {NOTE_RATING_STYLE[r].hint}
+                          {!compact && <span className="ml-1 hidden md:inline">({idx + 1})</span>}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  {lastRateNotice && (
+                    <div className="fade-in-soft flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
+                      <span>{lastRateNotice}</span>
+                      {nextFile && !compact && (
+                        <button
+                          type="button"
+                          onClick={() => void openNote({ path: nextFile.rel })}
+                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                        >
+                          下一篇 →
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* #11 Obsidian Backlinks & Linked Question Cards */}
               {backlinks && (backlinks.linkedQuestions.length > 0 || backlinks.referencingNotes.length > 0) && (
