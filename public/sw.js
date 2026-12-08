@@ -149,6 +149,10 @@ async function precacheDeferredInBackground() {
 }
 
 self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+    return;
+  }
   if (!event.data || event.data.type !== 'PRECACHE_REPAIR') return;
   event.waitUntil(
     (async () => {

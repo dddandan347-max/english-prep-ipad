@@ -1333,3 +1333,22 @@ test('note FSRS-5 rating panel, YAML frontmatter patching, and offline note stor
     'online rating should sync db.vaultNotes'
   );
 });
+
+test('quick refresh button & offline-safe SW update handling', () => {
+  const swText = fs.readFileSync(path.join(process.cwd(), 'public', 'sw.js'), 'utf8');
+  assert.ok(swText.includes('SKIP_WAITING') && swText.includes('self.skipWaiting()'), 'sw.js should handle SKIP_WAITING message');
+
+  const appText = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf8');
+  assert.ok(appText.includes('data-testid="quick-refresh-btn"'), 'App.tsx should render quick-refresh-btn');
+  assert.ok(appText.includes('reg.update()'), 'handleQuickRefreshApp should trigger reg.update()');
+  assert.ok(appText.includes("type: 'SKIP_WAITING'"), 'handleQuickRefreshApp should promote waiting SW via SKIP_WAITING');
+  assert.ok(
+    appText.includes("fetch('./index.html'") && appText.includes("cache: 'no-store'"),
+    'handleQuickRefreshApp should probe ./index.html before clearing shell cache'
+  );
+  assert.ok(
+    appText.includes("k.startsWith('engprep-offline-')"),
+    'handleQuickRefreshApp should clear only engprep-offline- shell caches while preserving offline assets and vault cache'
+  );
+  assert.ok(appText.includes('window.location.reload()'), 'handleQuickRefreshApp should reload page');
+});

@@ -10,6 +10,7 @@ import {
   BarChart3,
   FilePlus2,
   RefreshCw,
+  RotateCw,
   Settings,
   Clock,
   Play,
@@ -191,6 +192,7 @@ export const App: React.FC = () => {
   const [customChannels, setCustomChannels] = useState<CustomSubjectChannel[]>(() => loadCustomChannels());
   const [activeCustomChannelId, setActiveCustomChannelId] = useState<string | null>(null);
   const [syncingNow, setSyncingNow] = useState(false);
+  const [refreshingApp, setRefreshingApp] = useState(false);
   const [qbankFilterJump, setQbankFilterJump] = useState<{
     book?: string;
     chapter?: string;
@@ -518,6 +520,53 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleQuickRefreshApp = async () => {
+    if (refreshingApp) return;
+    setRefreshingApp(true);
+    try {
+      if ('serviceWorker' in navigator) {
+        try {
+          const reg = await navigator.serviceWorker.getRegistration();
+          if (reg) {
+            await Promise.race([
+              reg.update().catch(() => {}),
+              new Promise((resolve) => window.setTimeout(resolve, 1500)),
+            ]);
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+            }
+          }
+        } catch {
+          // ignore SW update check errors
+        }
+      }
+      if (navigator.onLine !== false && 'caches' in window) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? window.setTimeout(() => controller.abort(), 1500) : null;
+        try {
+          const probe = await fetch('./index.html', {
+            cache: 'no-store',
+            signal: controller ? controller.signal : undefined,
+          });
+          if (probe.ok && probe.status === 200) {
+            const keys = await caches.keys();
+            await Promise.all(
+              keys
+                .filter((k) => k.startsWith('engprep-offline-'))
+                .map((k) => caches.delete(k).catch(() => false))
+            );
+          }
+        } catch {
+          // Offline or timeout: preserve existing shell cache safely before reload
+        } finally {
+          if (timer !== null) window.clearTimeout(timer);
+        }
+      }
+    } finally {
+      window.location.reload();
+    }
+  };
+
   const activeCustomChannel = useMemo(
     () => (activeCustomChannelId ? customChannels.find((c) => c.id === activeCustomChannelId) || null : null),
     [activeCustomChannelId, customChannels]
@@ -641,6 +690,14 @@ export const App: React.FC = () => {
         run: () => void handleTriggerBidirectionalSync(),
       },
       {
+        id: 'quick-refresh',
+        title: '> 快捷刷新页面 / 拉取最新版本',
+        subtitle: '免划掉后台直接重载页面并检测 PWA 最新版本',
+        icon: '⚡',
+        keywords: ['刷新', '更新', '重载', 'refresh', 'reload', 'update'],
+        run: () => void handleQuickRefreshApp(),
+      },
+      {
         id: 'open-vault-offline',
         title: '> 打开全库离线缓存中心',
         subtitle: '同步全库笔记/题库镜像、分书目断点缓存题图、查看离线待补传队列',
@@ -704,7 +761,7 @@ export const App: React.FC = () => {
           <span>🚀 发现新版本，点击刷新体验最新优化</span>
           <button
             type="button"
-            onClick={() => window.location.reload()}
+            onClick={() => void handleQuickRefreshApp()}
             className="rounded-lg bg-white px-2.5 py-1 text-blue-700"
           >
             立即更新
@@ -838,6 +895,18 @@ export const App: React.FC = () => {
             </div>
 
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="quick-refresh-btn"
+                disabled={refreshingApp}
+                onClick={() => void handleQuickRefreshApp()}
+                title="快捷刷新页面并检查最新版本（免划掉后台）"
+                className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-500/18 active:scale-95 disabled:opacity-60 dark:text-indigo-300"
+              >
+                <RotateCw className={`h-3.5 w-3.5 ${refreshingApp ? 'animate-spin' : ''}`} />
+                <span>{refreshingApp ? '刷新中' : '刷新'}</span>
+              </button>
+
               <button
                 type="button"
                 onClick={() => setShowQuickSearch(true)}
