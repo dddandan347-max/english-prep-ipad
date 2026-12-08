@@ -2,7 +2,12 @@ import React, { useRef, useState, useCallback, useEffect, memo } from 'react';
 import getStroke from 'perfect-freehand';
 import { db } from '@/db/database';
 import type { InkLayerRole, InkPoint, InkStroke, InkToolType } from '@/types/ink';
-import { snapStrokeToGeometricShape } from '@/services/scratchpadHelpers';
+import {
+  distToSegmentSq,
+  findScribbleErasedStrokeIds,
+  isStrokeVisibleInConfig,
+  snapStrokeToGeometricShape,
+} from '@/services/scratchpadHelpers';
 
 export interface ActiveInkConfig {
   enabled: boolean;
@@ -50,121 +55,6 @@ interface InkAnchorOverlayProps {
   style?: React.CSSProperties;
   className?: string;
   children: React.ReactNode;
-}
-
-function distToSegmentSq(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
-  const abx = bx - ax;
-  const aby = by - ay;
-  const lenSq = abx * abx + aby * aby;
-  if (lenSq <= 0.0001) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
-  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
-  const cx = ax + t * abx;
-  const cy = ay + t * aby;
-  return (px - cx) * (px - cx) + (py - cy) * (py - cy);
-}
-
-/**
- * Apple Notes / GoodNotes style "Scribble-to-Erase":
- * Detects rapid back-and-forth zig-zag scribbles on top of existing strokes.
- * Never triggers on blank space or smooth single-pass underlines/circles.
- */
-function findScribbleErasedStrokeIds(
-  pts: InkPoint[],
-  existingStrokes: InkStroke[],
-  currentLayer: InkLayerRole,
-  width: number,
-  height: number
-): string[] {
-  if (pts.length < 8 || width <= 0 || height <= 0) return [];
-
-  const pxPts = pts.map((p) => ({ x: p.x * width, y: p.y * height }));
-  const sampled: { x: number; y: number }[] = [pxPts[0]];
-  let pathLen = 0;
-  let minX = pxPts[0].x;
-  let maxX = pxPts[0].x;
-  let minY = pxPts[0].y;
-  let maxY = pxPts[0].y;
-
-  for (let i = 1; i < pxPts.length; i++) {
-    const p = pxPts[i];
-    if (p.x < minX) minX = p.x;
-    if (p.x > maxX) maxX = p.x;
-    if (p.y < minY) minY = p.y;
-    if (p.y > maxY) maxY = p.y;
-    const prev = sampled[sampled.length - 1];
-    const d = Math.hypot(p.x - prev.x, p.y - prev.y);
-    if (d >= 7) {
-      sampled.push(p);
-      pathLen += d;
-    }
-  }
-
-  if (sampled.length < 5 || pathLen < 75) return [];
-
-  const bboxDiag = Math.hypot(maxX - minX, maxY - minY);
-  if (pathLen / Math.max(bboxDiag, 20) < 2.1) return [];
-
-  let reversals = 0;
-  let prevUx = 0;
-  let prevUy = 0;
-  let hasPrevVec = false;
-  for (let i = 1; i < sampled.length; i++) {
-    const dx = sampled[i].x - sampled[i - 1].x;
-    const dy = sampled[i].y - sampled[i - 1].y;
-    const len = Math.hypot(dx, dy);
-    if (len < 6) continue;
-    const ux = dx / len;
-    const uy = dy / len;
-    if (hasPrevVec && ux * prevUx + uy * prevUy < -0.35) {
-      reversals++;
-    }
-    prevUx = ux;
-    prevUy = uy;
-    hasPrevVec = true;
-  }
-
-  if (reversals < 3) return [];
-
-  // Only trigger if the scribble overlaps existing strokes on currentLayer
-  const hitThresholdSq = 18 * 18;
-  const hitIds: string[] = [];
-
-  for (const s of existingStrokes) {
-    if (s.layer !== currentLayer || s.points.length === 0) continue;
-    let hit = false;
-
-    if (s.isStraightLine && s.points.length >= 2) {
-      const a = s.points[0];
-      const b = s.points[s.points.length - 1];
-      const ax = a.x * width;
-      const ay = a.y * height;
-      const bx = b.x * width;
-      const by = a.y * height;
-      for (const sp of sampled) {
-        if (distToSegmentSq(sp.x, sp.y, ax, ay, bx, by) <= hitThresholdSq) {
-          hit = true;
-          break;
-        }
-      }
-    } else {
-      for (let j = 0; j < s.points.length && !hit; j++) {
-        const sx = s.points[j].x * width;
-        const sy = s.points[j].y * height;
-        for (const sp of sampled) {
-          const dx = sx - sp.x;
-          const dy = sy - sp.y;
-          if (dx * dx + dy * dy <= hitThresholdSq) {
-            hit = true;
-            break;
-          }
-        }
-      }
-    }
-
-    if (hit) hitIds.push(s.id);
-  }
-
-  return hitIds;
 }
 
 function getSvgPathFromStroke(points: number[][]): string {
@@ -421,13 +311,28 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
   const eraseAtNormalizedPoint = useCallback(
     async (nx: number, ny: number) => {
       const hitStrokes: InkStroke[] = [];
+      const px = nx * boxSize.w;
+      const py = ny * boxSize.h;
+      const hitRadiusSq = 20 * 20;
       for (const s of strokes) {
-        if (s.layer !== currentLayer) continue;
+        if (!isStrokeVisibleInConfig(s, inkConfig.showExamLayer, inkConfig.showReviewLayer)) continue;
         if (lastErasedIdsRef.current.has(s.id)) continue;
+        if (s.isStraightLine && s.points.length >= 2) {
+          const a = s.points[0];
+          const b = s.points[s.points.length - 1];
+          if (
+            distToSegmentSq(px, py, a.x * boxSize.w, a.y * boxSize.h, b.x * boxSize.w, b.y * boxSize.h) <
+            hitRadiusSq
+          ) {
+            hitStrokes.push(s);
+            lastErasedIdsRef.current.add(s.id);
+            continue;
+          }
+        }
         for (const pt of s.points) {
-          const dx = (pt.x - nx) * boxSize.w;
-          const dy = (pt.y - ny) * boxSize.h;
-          if (Math.hypot(dx, dy) < 20) {
+          const dx = pt.x * boxSize.w - px;
+          const dy = pt.y * boxSize.h - py;
+          if (dx * dx + dy * dy < hitRadiusSq) {
             hitStrokes.push(s);
             lastErasedIdsRef.current.add(s.id);
             break;
@@ -439,7 +344,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         await db.inkStrokes.bulkDelete(hitStrokes.map((s) => s.id));
       }
     },
-    [strokes, currentLayer, boxSize.w, boxSize.h]
+    [strokes, inkConfig.showExamLayer, inkConfig.showReviewLayer, boxSize.w, boxSize.h]
   );
 
   const lassoBBox = React.useMemo(() => {
@@ -695,7 +600,7 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
       if (inkConfig.tool === 'lasso') {
         const picked = new Set<string>();
         for (const s of strokes) {
-          if (s.layer !== currentLayer) continue;
+          if (!isStrokeVisibleInConfig(s, inkConfig.showExamLayer, inkConfig.showReviewLayer)) continue;
           if (s.points.some((p) => pointInPolygon(p.x, p.y, pts))) {
             picked.add(s.id);
           }
@@ -709,7 +614,8 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
         const erasedIds = findScribbleErasedStrokeIds(
           pts,
           strokes,
-          currentLayer,
+          inkConfig.showExamLayer,
+          inkConfig.showReviewLayer,
           boxSize.w,
           boxSize.h
         );
@@ -800,11 +706,9 @@ export const InkAnchorOverlay: React.FC<InkAnchorOverlayProps> = ({
 
   const visibleStrokes = React.useMemo(
     () =>
-      strokes.filter((s) => {
-        if (s.layer === 'exam' && !inkConfig.showExamLayer) return false;
-        if (s.layer === 'review' && !inkConfig.showReviewLayer) return false;
-        return true;
-      }),
+      strokes.filter((s) =>
+        isStrokeVisibleInConfig(s, inkConfig.showExamLayer, inkConfig.showReviewLayer)
+      ),
     [strokes, inkConfig.showExamLayer, inkConfig.showReviewLayer]
   );
 

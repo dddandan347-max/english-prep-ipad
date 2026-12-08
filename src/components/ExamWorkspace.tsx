@@ -574,12 +574,11 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
       await applyInkAction(last, true);
       return;
     }
-    const activeLayer = isReviewMode ? 'review' : 'exam';
-    const layerStrokes = (sectionStrokes || [])
-      .filter((s) => s.layer === activeLayer)
+    const visibleLayerStrokes = (sectionStrokes || [])
+      .filter((s) => (s.layer === 'exam' ? inkConfig.showExamLayer : inkConfig.showReviewLayer))
       .sort((a, b) => b.createdAt - a.createdAt);
-    if (layerStrokes.length > 0) {
-      const removed = layerStrokes[0];
+    if (visibleLayerStrokes.length > 0) {
+      const removed = visibleLayerStrokes[0];
       await db.inkStrokes.delete(removed.id);
       setInkRedoStack((prev) => [...prev.slice(-29), { kind: 'add', strokes: [removed] }]);
     }
@@ -1550,6 +1549,29 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
                   <span className={inkConfig.allowTouchOrMouseDraw ? 'font-bold text-purple-600' : 'text-[var(--text-secondary)]'}>
                     {inkConfig.allowTouchOrMouseDraw ? '允许' : '仅笔'}
                   </span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="clear-section-ink-btn"
+                  onClick={async () => {
+                    const targets = (sectionStrokes || []).filter((s) =>
+                      s.layer === 'exam' ? inkConfig.showExamLayer : inkConfig.showReviewLayer
+                    );
+                    setShowInkMenu(false);
+                    if (targets.length === 0) {
+                      showToast('当前可见图层暂无可清空的手写笔迹');
+                      return;
+                    }
+                    await db.inkStrokes.bulkDelete(targets.map((s) => s.id));
+                    pushInkHistory({ kind: 'delete', strokes: targets });
+                    showToast(`🧹 已清空本节 ${targets.length} 笔手写笔记（可点撤销恢复）`);
+                  }}
+                  className="flex w-full items-center justify-between rounded-lg border-t border-[var(--border-subtle)]/70 px-2.5 py-2 text-rose-600 hover:bg-rose-500/10 dark:text-rose-400"
+                >
+                  <span className="inline-flex items-center gap-1.5 font-semibold">
+                    <Trash2 className="h-3.5 w-3.5" /> 清空本节手写笔迹
+                  </span>
+                  <span className="text-[10px] opacity-80">可撤销</span>
                 </button>
               </div>
             )}
@@ -3149,28 +3171,50 @@ export const ExamWorkspace: React.FC<ExamWorkspaceProps> = ({
               placeholder="在此输入或用 Apple Pencil 随手写转成文字保存（将同步显示在复习版笔记本中）"
               className="w-full rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-2.5 text-xs focus:outline-none"
             />
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setEditingMarginTarget(null)}
-                className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold"
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const key = editingMarginTarget.key;
-                  void persistAttemptPatch({
-                    marginNotes: { ...currentAttempt.marginNotes, [key]: editingMarginText.trim() },
-                  });
-                  setEditingMarginTarget(null);
-                  showToast('📝 草稿笔记已保存');
-                }}
-                className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white"
-              >
-                保存笔记
-              </button>
+            <div className="flex items-center justify-between gap-2">
+              {currentAttempt.marginNotes?.[editingMarginTarget.key] ? (
+                <button
+                  type="button"
+                  data-testid="delete-margin-note-btn"
+                  onClick={() => {
+                    const key = editingMarginTarget.key;
+                    const nextNotes = { ...(currentAttempt.marginNotes || {}) };
+                    delete nextNotes[key];
+                    void persistAttemptPatch({ marginNotes: nextNotes });
+                    setEditingMarginTarget(null);
+                    showToast('🗑️ 笔记已删除');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-500/18 dark:text-rose-300"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>删除笔记</span>
+                </button>
+              ) : (
+                <div />
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingMarginTarget(null)}
+                  className="rounded-xl border border-[var(--border-subtle)] px-3 py-1.5 text-xs font-semibold"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const key = editingMarginTarget.key;
+                    void persistAttemptPatch({
+                      marginNotes: { ...currentAttempt.marginNotes, [key]: editingMarginText.trim() },
+                    });
+                    setEditingMarginTarget(null);
+                    showToast('📝 草稿笔记已保存');
+                  }}
+                  className="rounded-xl bg-blue-600 px-3.5 py-1.5 text-xs font-bold text-white"
+                >
+                  保存笔记
+                </button>
+              </div>
             </div>
           </div>
         </div>

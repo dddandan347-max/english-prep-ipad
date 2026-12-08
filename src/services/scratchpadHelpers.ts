@@ -1,3 +1,5 @@
+import type { InkPoint, InkStroke } from '../types/ink';
+
 export const SCRATCHPAD_MIN_ZOOM = 0.5;
 export const SCRATCHPAD_MAX_ZOOM = 3.0;
 export const SCRATCHPAD_ZOOM_STEP = 0.25;
@@ -316,6 +318,143 @@ export function loadTodayQuotaProgress(subject: 'math' | 'control' | 'all'): Dai
     // ignore
   }
   return { date: today, newDone: 0, reviewDone: 0 };
+}
+
+export function distToSegmentSq(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number
+): number {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby;
+  if (lenSq <= 0.0001) return (px - ax) * (px - ax) + (py - ay) * (py - ay);
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / lenSq));
+  const cx = ax + t * abx;
+  const cy = ay + t * aby;
+  return (px - cx) * (px - cx) + (py - cy) * (py - cy);
+}
+
+/**
+ * Returns whether a stroke belongs to a currently visible layer so users can
+ * inspect, scribble-erase, lasso, or erase strokes across both exam & review layers.
+ */
+export function isStrokeVisibleInConfig(
+  stroke: Pick<InkStroke, 'layer'>,
+  showExamLayer: boolean,
+  showReviewLayer: boolean
+): boolean {
+  if (stroke.layer === 'exam' && !showExamLayer) return false;
+  if (stroke.layer === 'review' && !showReviewLayer) return false;
+  return true;
+}
+
+/**
+ * Apple Notes / GoodNotes style "Scribble-to-Erase":
+ * Detects rapid back-and-forth zig-zag scribbles on top of existing strokes.
+ * Never triggers on blank space or smooth single-pass underlines/circles.
+ */
+export function findScribbleErasedStrokeIds(
+  pts: InkPoint[],
+  existingStrokes: InkStroke[],
+  showExamLayer: boolean,
+  showReviewLayer: boolean,
+  width: number,
+  height: number
+): string[] {
+  if (pts.length < 8 || width <= 0 || height <= 0) return [];
+
+  const pxPts = pts.map((p) => ({ x: p.x * width, y: p.y * height }));
+  const sampled: { x: number; y: number }[] = [pxPts[0]];
+  let pathLen = 0;
+  let minX = pxPts[0].x;
+  let maxX = pxPts[0].x;
+  let minY = pxPts[0].y;
+  let maxY = pxPts[0].y;
+
+  for (let i = 1; i < pxPts.length; i++) {
+    const p = pxPts[i];
+    if (p.x < minX) minX = p.x;
+    if (p.x > maxX) maxX = p.x;
+    if (p.y < minY) minY = p.y;
+    if (p.y > maxY) maxY = p.y;
+    const prev = sampled[sampled.length - 1];
+    const d = Math.hypot(p.x - prev.x, p.y - prev.y);
+    if (d >= 7) {
+      sampled.push(p);
+      pathLen += d;
+    }
+  }
+
+  if (sampled.length < 5 || pathLen < 75) return [];
+
+  const bboxDiag = Math.hypot(maxX - minX, maxY - minY);
+  if (pathLen / Math.max(bboxDiag, 20) < 2.1) return [];
+
+  let reversals = 0;
+  let prevUx = 0;
+  let prevUy = 0;
+  let hasPrevVec = false;
+  for (let i = 1; i < sampled.length; i++) {
+    const dx = sampled[i].x - sampled[i - 1].x;
+    const dy = sampled[i].y - sampled[i - 1].y;
+    const len = Math.hypot(dx, dy);
+    if (len < 6) continue;
+    const ux = dx / len;
+    const uy = dy / len;
+    if (hasPrevVec && ux * prevUx + uy * prevUy < -0.35) {
+      reversals++;
+    }
+    prevUx = ux;
+    prevUy = uy;
+    hasPrevVec = true;
+  }
+
+  if (reversals < 3) return [];
+
+  // Trigger if the scribble overlaps any visible stroke (exam or review layer)
+  const hitThresholdSq = 18 * 18;
+  const hitIds: string[] = [];
+
+  for (const s of existingStrokes) {
+    if (!isStrokeVisibleInConfig(s, showExamLayer, showReviewLayer) || s.points.length === 0) continue;
+    let hit = false;
+
+    if (s.isStraightLine && s.points.length >= 2) {
+      const a = s.points[0];
+      const b = s.points[s.points.length - 1];
+      const ax = a.x * width;
+      const ay = a.y * height;
+      const bx = b.x * width;
+      const by = b.y * height;
+      for (const sp of sampled) {
+        if (distToSegmentSq(sp.x, sp.y, ax, ay, bx, by) <= hitThresholdSq) {
+          hit = true;
+          break;
+        }
+      }
+    } else {
+      for (let j = 0; j < s.points.length && !hit; j++) {
+        const sx = s.points[j].x * width;
+        const sy = s.points[j].y * height;
+        for (const sp of sampled) {
+          const dx = sx - sp.x;
+          const dy = sy - sp.y;
+          if (dx * dx + dy * dy <= hitThresholdSq) {
+            hit = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (hit) hitIds.push(s.id);
+  }
+
+  return hitIds;
 }
 
 export function recordDailyPracticeTick(

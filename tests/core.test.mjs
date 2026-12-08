@@ -11,7 +11,9 @@ import {
   clampScratchpadZoom,
   computePinchAnchorScroll,
   detectMaxScratchpadPage,
+  findScribbleErasedStrokeIds,
   getScratchpadAnchorId,
+  isStrokeVisibleInConfig,
   snapStrokeToGeometricShape,
   stepScratchpadZoom,
 } from '../src/services/scratchpadHelpers.ts';
@@ -1476,4 +1478,76 @@ test('CET-6 data integrity: zero passage/question swaps, zero leaked questions/a
       }
     }
   }
+});
+
+test('review mode allows erasing exam-layer ink, undoing across layers, and deleting margin notes', () => {
+  assert.equal(isStrokeVisibleInConfig({ layer: 'exam' }, true, true), true);
+  assert.equal(isStrokeVisibleInConfig({ layer: 'exam' }, false, true), false);
+  assert.equal(isStrokeVisibleInConfig({ layer: 'review' }, true, true), true);
+  assert.equal(isStrokeVisibleInConfig({ layer: 'review' }, true, false), false);
+
+  const examStroke = {
+    id: 'exam-stroke-1',
+    paperId: 'p1',
+    sectionId: 's1',
+    anchorId: 'passage-sheet',
+    round: 1,
+    layer: 'exam',
+    tool: 'pen',
+    color: '#2563eb',
+    size: 3,
+    isStraightLine: true,
+    points: [
+      { x: 0.2, y: 0.3, pressure: 0.5 },
+      { x: 0.5, y: 0.3, pressure: 0.5 },
+    ],
+    createdAt: 1000,
+  };
+  const scribblePts = [
+    { x: 0.22, y: 0.29, pressure: 0.5 },
+    { x: 0.34, y: 0.31, pressure: 0.5 },
+    { x: 0.24, y: 0.29, pressure: 0.5 },
+    { x: 0.36, y: 0.31, pressure: 0.5 },
+    { x: 0.25, y: 0.29, pressure: 0.5 },
+    { x: 0.37, y: 0.31, pressure: 0.5 },
+    { x: 0.26, y: 0.29, pressure: 0.5 },
+    { x: 0.38, y: 0.31, pressure: 0.5 },
+    { x: 0.27, y: 0.29, pressure: 0.5 },
+  ];
+  assert.deepEqual(
+    findScribbleErasedStrokeIds(scribblePts, [examStroke], true, true, 1000, 1000),
+    ['exam-stroke-1'],
+    'should scribble-erase exam-layer strokes when exam layer is visible in review mode'
+  );
+  assert.deepEqual(
+    findScribbleErasedStrokeIds(scribblePts, [examStroke], false, true, 1000, 1000),
+    [],
+    'should respect showExamLayer=false when hidden'
+  );
+
+  const overlayText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'InkAnchorOverlay.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    !overlayText.includes('if (s.layer !== currentLayer) continue;'),
+    'InkAnchorOverlay should not restrict erasing/lasso to currentLayer only'
+  );
+
+  const examWsText = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'ExamWorkspace.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    examWsText.includes('data-testid="clear-section-ink-btn"'),
+    'ExamWorkspace should expose clear-section-ink-btn'
+  );
+  assert.ok(
+    examWsText.includes('data-testid="delete-margin-note-btn"'),
+    'ExamWorkspace should expose delete-margin-note-btn'
+  );
+  assert.ok(
+    !examWsText.includes('.filter((s) => s.layer === activeLayer)'),
+    'ExamWorkspace fallback undo should not restrict undo to activeLayer only'
+  );
 });
