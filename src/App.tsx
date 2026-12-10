@@ -863,6 +863,7 @@ export const App: React.FC = () => {
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
           {/* Calm Editorial Paper-Tactile Header */}
+          {workspaceView !== 'subject' && (
           <header className="safe-area-top flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-4 py-2.5 backdrop-blur-md sm:px-5">
             <div className="flex flex-wrap items-center gap-2.5">
               <button
@@ -1005,6 +1006,7 @@ export const App: React.FC = () => {
               </button>
             </div>
           </header>
+          )}
 
           {workspaceView === 'hub' ? (
             <SubjectHubPage
@@ -1113,12 +1115,12 @@ export const App: React.FC = () => {
             </>
           ) : (
             <>
-              {/* Single-Subject Focused Top Bar (no other subjects cluttering UI) */}
+              {/* Single Unified Slim Top Bar inside Subject Workspaces */}
               <div
                 data-testid="single-subject-bar"
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 sm:px-5"
+                className="safe-area-top flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-3 py-1.5 backdrop-blur-md"
               >
-                <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs font-bold">
                   <button
                     type="button"
                     data-testid="back-to-hub-btn"
@@ -1126,81 +1128,164 @@ export const App: React.FC = () => {
                       setActiveCustomChannelId(null);
                       setWorkspaceView('hub');
                     }}
-                    className="ui-press inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 font-bold hover:border-indigo-500/60"
+                    className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-bold hover:border-indigo-500/60"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>选科目</span>
                   </button>
-                  <span className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--accent-soft)] px-3 font-extrabold text-[var(--text-primary)]">
+                  <span className="inline-flex h-7 items-center gap-1 rounded-lg bg-[var(--accent-soft)] px-2.5 font-extrabold text-[var(--text-primary)]">
                     {activeCustomChannel
                       ? `${activeCustomChannel.icon} ${activeCustomChannel.label}`
                       : activeSubject === 'english'
-                      ? '🔤 考研英语'
+                      ? '🔤 英语'
                       : activeSubject === 'math'
-                      ? '📐 考研数学'
+                      ? '📐 数学'
                       : activeSubject === 'control'
-                      ? '⚙️ 816 自控'
+                      ? '⚙️ 816'
                       : activeSubject === 'politics'
-                      ? '🏛️ 考研政治'
-                      : '💻 全库 / 复试'}
+                      ? '🏛️ 政治'
+                      : '💻 全库'}
                   </span>
                   {activeCustomChannel && (
-                    <span className="rounded-lg bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)]">
-                      目录：{activeCustomChannel.pathPrefix}
+                    <span className="hidden rounded-md bg-[var(--bg-card)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] md:inline">
+                      {activeCustomChannel.pathPrefix}
                     </span>
                   )}
-                </div>
 
-                {!activeCustomChannel && (
-                  <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-0.5 text-xs font-bold">
-                    <button
-                      type="button"
-                      onClick={() => setSubjectMode('notes')}
-                      className={`ui-press rounded-lg px-3 py-1 ${
-                        subjectMode === 'notes'
-                          ? 'bg-emerald-600 text-white shadow-2xs'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      📖 {activeSubject === 'vault' ? '全库文档树' : activeSubject === 'politics' ? '考点笔记' : '笔记'}
-                    </button>
-                    {activeSubject !== 'vault' && (
+                  {!activeCustomChannel && (
+                    <div className="ml-0.5 flex flex-wrap items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-0.5 text-xs font-bold">
                       <button
                         type="button"
-                        onClick={() => setSubjectMode('practice')}
-                        className={`ui-press rounded-lg px-3 py-1 ${
-                          subjectMode === 'practice'
-                            ? 'bg-blue-600 text-white shadow-2xs'
+                        onClick={() => setSubjectMode('notes')}
+                        className={`ui-press rounded-md px-2.5 py-0.5 ${
+                          subjectMode === 'notes'
+                            ? 'bg-emerald-600 text-white shadow-2xs'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                         }`}
                       >
-                        ✍️ {activeSubject === 'politics' ? '选择题刷题' : '做题模式'}
+                        📖 {activeSubject === 'vault' ? '全库文档树' : activeSubject === 'politics' ? '考点笔记' : '笔记'}
                       </button>
-                    )}
+                      {activeSubject !== 'vault' && (
+                        <button
+                          type="button"
+                          onClick={() => setSubjectMode('practice')}
+                          className={`ui-press rounded-md px-2.5 py-0.5 ${
+                            subjectMode === 'practice'
+                              ? 'bg-blue-600 text-white shadow-2xs'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          ✍️ {activeSubject === 'politics' ? '选择题刷题' : '做题模式'}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSubjectMode('review')}
+                        className={`ui-press rounded-md px-2.5 py-0.5 ${
+                          subjectMode === 'review'
+                            ? 'bg-amber-600 text-white shadow-2xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        🔁 {activeSubject === 'vault' ? '全科到期复习' : activeSubject === 'politics' ? '错题与FSRS复习' : '复习模式'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubjectMode('stats')}
+                        className={`ui-press rounded-md px-2.5 py-0.5 ${
+                          subjectMode === 'stats'
+                            ? 'bg-indigo-600 text-white shadow-2xs'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        📊 统计
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact Right Global Utilities inside Unified Study Bar */}
+                <div className="flex flex-wrap items-center gap-1">
+                  <div className="hidden items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-0.5 text-[10px] font-semibold sm:inline-flex">
                     <button
                       type="button"
-                      onClick={() => setSubjectMode('review')}
-                      className={`ui-press rounded-lg px-3 py-1 ${
-                        subjectMode === 'review'
-                          ? 'bg-amber-600 text-white shadow-2xs'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
+                      disabled={syncingNow}
+                      onClick={() => void handleTriggerBidirectionalSync()}
+                      title={
+                        serverOnline === true
+                          ? '服务在线 · 点击立即执行双向增量同步'
+                          : '点击尝试双向增量同步'
+                      }
+                      className="ui-press inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[var(--text-primary)] hover:bg-[var(--bg-panel)] disabled:opacity-50"
                     >
-                      🔁 {activeSubject === 'vault' ? '全科到期复习' : activeSubject === 'politics' ? '错题与FSRS复习' : '复习模式'}
+                      <span
+                        aria-hidden="true"
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          serverOnline === true ? 'bg-emerald-500' : serverOnline === false ? 'bg-amber-500' : 'bg-stone-400'
+                        }`}
+                      />
+                      <RefreshCw className={`h-2.5 w-2.5 ${syncingNow ? 'animate-spin text-indigo-500' : ''}`} />
                     </button>
                     <button
                       type="button"
-                      onClick={() => setSubjectMode('stats')}
-                      className={`ui-press rounded-lg px-3 py-1 ${
-                        subjectMode === 'stats'
-                          ? 'bg-indigo-600 text-white shadow-2xs'
+                      data-testid="vault-offline-header-btn"
+                      onClick={() => setShowVaultOffline(true)}
+                      title="全库离线缓存中心"
+                      className={`ui-press inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 ${
+                        forceVaultOffline
+                          ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200'
+                          : offlineVaultMeta
+                          ? 'text-emerald-700 dark:text-emerald-300'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
-                      📊 统计
+                      <CloudOff className="h-2.5 w-2.5" />
+                      {pendingVaultOps > 0 && (
+                        <span className="num-tabular rounded-full bg-amber-600 px-1 text-[9px] text-white">
+                          {pendingVaultOps}
+                        </span>
+                      )}
                     </button>
                   </div>
-                )}
+
+                  <button
+                    type="button"
+                    data-testid="quick-refresh-btn"
+                    disabled={refreshingApp}
+                    onClick={() => void handleQuickRefreshApp()}
+                    title="快捷刷新页面并检查最新版本"
+                    className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-xs font-semibold hover:border-indigo-500/50 disabled:opacity-60"
+                  >
+                    <RotateCw className={`h-3 w-3 text-indigo-600 dark:text-indigo-300 ${refreshingApp ? 'animate-spin' : ''}`} />
+                    <span className="hidden lg:inline">{refreshingApp ? '刷新中' : '刷新'}</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickSearch(true)}
+                    title="全局快速跳转 (Ctrl/Cmd + K)"
+                    className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-xs font-semibold hover:border-indigo-500/50"
+                  >
+                    <Search className="h-3 w-3 text-[var(--text-secondary)]" />
+                    <span className="hidden lg:inline">速搜</span>
+                  </button>
+
+                  <ThemeSwitcherButton
+                    value={settings.paperTheme}
+                    resolved={resolvedTheme}
+                    onChange={(paperTheme) => void handleSaveSettings({ paperTheme })}
+                  />
+
+                  <button
+                    type="button"
+                    onClick={() => setShowSettings(true)}
+                    title="设置与 AI Key"
+                    className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-xs font-semibold hover:border-indigo-500/50"
+                  >
+                    <Settings className="h-3 w-3 text-[var(--text-secondary)]" />
+                    {!settings.deepseekApiKey && <span className="text-[10px]">Key</span>}
+                  </button>
+                </div>
               </div>
 
           {!activeCustomChannel && activeSubject === 'english' && (

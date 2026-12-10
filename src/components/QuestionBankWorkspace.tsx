@@ -14,12 +14,14 @@ import {
   FileCheck2,
   ListChecks,
   MessageSquare,
+  PanelLeftOpen,
   Play,
   RefreshCw,
   Repeat,
   Save,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Target,
@@ -103,12 +105,8 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   initialFilter,
 }) => {
   const [practiceStyle, setPracticeStyle] = useState<'single' | 'mock'>('single');
-  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
-    () => typeof window !== 'undefined' && window.innerWidth < 960
-  );
-  const [showList, setShowList] = useState<boolean>(
-    () => typeof window === 'undefined' || window.innerWidth >= 960
-  );
+  const [showList, setShowList] = useState<boolean>(false);
+  const [showFilters, setShowFilters] = useState<boolean>(false);
 
   // #46 Virtual queue scroll state, #47 background image preload, #44 offline chapter cache, #43/#49 signals
   const listScrollRef = useRef<HTMLElement | null>(null);
@@ -320,12 +318,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   const currentQ =
     practiceStyle === 'mock' && mockStarted ? mockPaper[mockIdx] || null : activeList[activeIdx] || null;
 
-  // #42 Responsive iPad Split View viewport tracking
+  // #42 Viewport resize handling (keeps slide-over drawer clean)
   useEffect(() => {
     const onResize = () => {
-      const narrow = window.innerWidth < 960;
-      setIsNarrowViewport(narrow);
-      if (narrow) setShowList(false);
+      if (window.innerWidth < 960) setShowList(false);
     };
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
@@ -891,221 +887,261 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
-      {/* Top Filter & Mode Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {mode === 'practice' && (
-            <div className="inline-flex rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
+      {/* Top Slim Filter & Queue Trigger Strip */}
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!(practiceStyle === 'mock' && mockStarted) && (
               <button
                 type="button"
-                onClick={() => {
-                  setPracticeStyle('single');
-                  setMockStarted(false);
-                }}
-                className={`rounded-lg px-2.5 py-1 font-bold ${
-                  practiceStyle === 'single' ? 'bg-indigo-600 text-white' : 'hover:bg-[var(--bg-panel)]'
+                data-testid="qbank-list-toggle"
+                onClick={() => setShowList((v) => !v)}
+                className={`ui-press inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-bold ${
+                  showList
+                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500/60'
                 }`}
               >
-                🎯 单题沉浸刷
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+                <span className="num-tabular">
+                  题单 {activeList.length > 0 ? `${activeIdx + 1}/${activeList.length}` : '0'}
+                </span>
               </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setPracticeStyle('mock');
-                  setMockStarted(false);
-                }}
-                className={`rounded-lg px-2.5 py-1 font-bold ${
-                  practiceStyle === 'mock' ? 'bg-indigo-600 text-white' : 'hover:bg-[var(--bg-panel)]'
-                }`}
-              >
-                📝 智能组卷模考
-              </button>
-            </div>
-          )}
+            )}
 
-          {mode === 'review' && data?.counts && (
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="rounded-lg bg-rose-500/15 px-2 py-1 font-bold text-rose-700 dark:text-rose-300">
-                今日到期 {data.counts.due}
-              </span>
-              <span className="rounded-lg bg-amber-500/15 px-2 py-1 font-bold text-amber-700 dark:text-amber-300">
-                错题 {data.counts.wrong}
-              </span>
-              <span className="rounded-lg bg-blue-500/15 px-2 py-1 font-semibold text-blue-700 dark:text-blue-300">
-                已开刷 {data.counts.started} / {data.counts.total}（不混入未刷题）
-              </span>
-            </div>
-          )}
-
-          <select
-            value={book}
-            onChange={(e) => {
-              setBook(e.target.value);
-              setActiveIdx(0);
-            }}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold"
-          >
-            <option value="all">全部书目</option>
-            {(data?.books || []).map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={chapter}
-            onChange={(e) => {
-              setChapter(e.target.value);
-              setActiveIdx(0);
-            }}
-            className="max-w-[165px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold"
-          >
-            <option value="all">全部章节</option>
-            {(data?.chapters || []).map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={qtype}
-            onChange={(e) => {
-              setQtype(e.target.value);
-              setActiveIdx(0);
-            }}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold"
-          >
-            <option value="all">全部题型</option>
-            {(data?.qtypes || []).map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={status}
-            onChange={(e) => {
-              setStatus(e.target.value as typeof status);
-              setActiveIdx(0);
-            }}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold"
-          >
-            <option value="all">{mode === 'review' ? '全部已开刷' : '全部状态'}</option>
-            {mode === 'practice' && <option value="todo">未做新题</option>}
-            <option value="ai">已有AI讲解{data?.counts?.ai ? ` (${data.counts.ai})` : ''}</option>
-            <option value="due">今日到期</option>
-            <option value="wrong">高频错题</option>
-            {mode === 'practice' && <option value="done">已刷过</option>}
-          </select>
-        </div>
-
-        <div className="flex items-center gap-1.5">
-          <div className="flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
-            <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
-            <input
-              type="text"
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              placeholder="搜题号/考点…"
-              className="w-28 bg-transparent text-xs outline-none"
-            />
-          </div>
-          <button
-            type="button"
-            disabled={offlinePackBusy || activeList.length === 0}
-            onClick={() => void handleDownloadOfflinePack()}
-            title="预下载当前章节/筛选列表的题目图片与关联笔记到本地，断网/高铁上可离线刷题"
-            className="inline-flex items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-45 dark:text-emerald-300"
-          >
-            <Download className="h-3.5 w-3.5" />
-            <span>
-              {offlinePackProgress
-                ? `缓存 ${offlinePackProgress.done}/${offlinePackProgress.total}`
-                : chapter !== 'all'
-                ? '离线缓存本章'
-                : '离线缓存本组'}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShowList((v) => !v)}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1 font-semibold"
-          >
-            {showList ? '收起题单' : '展开题单'}
-          </button>
-          <button
-            type="button"
-            onClick={() => void loadQuestions()}
-            className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5"
-            title="刷新题库"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          </button>
-
-          {/* #5 Daily New/Review Quota Badge */}
-          <div className="relative">
             <button
               type="button"
-              onClick={() => setEditingQuota((v) => !v)}
-              title="点击设置每日新刷与复习配额"
-              className={`inline-flex items-center gap-1 rounded-xl border px-2 py-1 text-[11px] font-bold ${
-                quotaProg.newDone >= quotaCfg.newTarget && quotaProg.reviewDone >= quotaCfg.reviewTarget
-                  ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+              data-testid="qbank-filters-toggle"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`ui-press inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold ${
+                showFilters
+                  ? 'border-indigo-500 bg-indigo-600 text-white'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500/60'
               }`}
             >
-              <Target className="h-3 w-3 text-indigo-600 dark:text-indigo-300" />
-              <span>
-                新 {quotaProg.newDone}/{quotaCfg.newTarget} · 复 {quotaProg.reviewDone}/{quotaCfg.reviewTarget}
-              </span>
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>筛选 ▾</span>
             </button>
-            {editingQuota && (
-              <div className="absolute right-0 top-full z-40 mt-1.5 w-52 space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 text-xs shadow-xl">
-                <div className="font-extrabold">今日刷题配额目标</div>
-                <label className="flex items-center justify-between gap-2">
-                  <span>新题目标</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={200}
-                    value={quotaCfg.newTarget}
-                    onChange={(e) => {
-                      const next = { ...quotaCfg, newTarget: Math.max(1, Number(e.target.value) || 1) };
-                      setQuotaCfg(next);
-                      saveDailyQuota(subject, next);
-                    }}
-                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
-                  />
-                </label>
-                <label className="flex items-center justify-between gap-2">
-                  <span>复习目标</span>
-                  <input
-                    type="number"
-                    min={1}
-                    max={300}
-                    value={quotaCfg.reviewTarget}
-                    onChange={(e) => {
-                      const next = { ...quotaCfg, reviewTarget: Math.max(1, Number(e.target.value) || 1) };
-                      setQuotaCfg(next);
-                      saveDailyQuota(subject, next);
-                    }}
-                    className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
-                  />
-                </label>
+
+            {mode === 'practice' && (
+              <div className="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
                 <button
                   type="button"
-                  onClick={() => setEditingQuota(false)}
-                  className="w-full rounded-lg bg-indigo-600 py-1 font-bold text-white"
+                  onClick={() => {
+                    setPracticeStyle('single');
+                    setMockStarted(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-bold ${
+                    practiceStyle === 'single' ? 'bg-indigo-600 text-white' : 'hover:bg-[var(--bg-panel)]'
+                  }`}
                 >
-                  完成
+                  🎯 单题
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPracticeStyle('mock');
+                    setMockStarted(false);
+                  }}
+                  className={`rounded-md px-2 py-0.5 font-bold ${
+                    practiceStyle === 'mock' ? 'bg-indigo-600 text-white' : 'hover:bg-[var(--bg-panel)]'
+                  }`}
+                >
+                  📝 模考
                 </button>
               </div>
             )}
+
+            {mode === 'review' && data?.counts && (
+              <div className="num-tabular flex flex-wrap items-center gap-1 text-[11px]">
+                <span className="rounded-md bg-rose-500/15 px-2 py-0.5 font-bold text-rose-700 dark:text-rose-300">
+                  到期 {data.counts.due}
+                </span>
+                <span className="rounded-md bg-amber-500/15 px-2 py-0.5 font-bold text-amber-700 dark:text-amber-300">
+                  错题 {data.counts.wrong}
+                </span>
+                <span className="hidden rounded-md bg-blue-500/15 px-2 py-0.5 font-semibold text-blue-700 dark:text-blue-300 sm:inline">
+                  已开刷 {data.counts.started}/{data.counts.total}
+                </span>
+              </div>
+            )}
+
+            {(book !== 'all' || chapter !== 'all' || qtype !== 'all' || status !== (mode === 'review' ? 'due' : 'all') || searchQ) && (
+              <span className="hidden max-w-[260px] truncate rounded-md bg-[var(--bg-card)] px-2 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] md:inline">
+                {[book !== 'all' ? book : '', chapter !== 'all' ? chapter : '', qtype !== 'all' ? qtype : '', status !== 'all' ? status : '', searchQ ? `「${searchQ}」` : ''].filter(Boolean).join(' · ')}
+              </span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void loadQuestions()}
+              className="ui-press rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5"
+              title="刷新题库"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            </button>
+
+            {/* #5 Daily New/Review Quota Badge */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setEditingQuota((v) => !v)}
+                title="点击设置每日新刷与复习配额"
+                className={`ui-press num-tabular inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-bold ${
+                  quotaProg.newDone >= quotaCfg.newTarget && quotaProg.reviewDone >= quotaCfg.reviewTarget
+                    ? 'border-emerald-500/45 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-card)]'
+                }`}
+              >
+                <Target className="h-3 w-3 text-indigo-600 dark:text-indigo-300" />
+                <span>
+                  新 {quotaProg.newDone}/{quotaCfg.newTarget} · 复 {quotaProg.reviewDone}/{quotaCfg.reviewTarget}
+                </span>
+              </button>
+              {editingQuota && (
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-52 space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 text-xs shadow-xl">
+                  <div className="font-extrabold">今日刷题配额目标</div>
+                  <label className="flex items-center justify-between gap-2">
+                    <span>新题目标</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={200}
+                      value={quotaCfg.newTarget}
+                      onChange={(e) => {
+                        const next = { ...quotaCfg, newTarget: Math.max(1, Number(e.target.value) || 1) };
+                        setQuotaCfg(next);
+                        saveDailyQuota(subject, next);
+                      }}
+                      className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-2">
+                    <span>复习目标</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={300}
+                      value={quotaCfg.reviewTarget}
+                      onChange={(e) => {
+                        const next = { ...quotaCfg, reviewTarget: Math.max(1, Number(e.target.value) || 1) };
+                        setQuotaCfg(next);
+                        saveDailyQuota(subject, next);
+                      }}
+                      className="w-16 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-right font-mono"
+                    />
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setEditingQuota(false)}
+                    className="w-full rounded-lg bg-indigo-600 py-1 font-bold text-white"
+                  >
+                    完成
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
+
+        {/* Collapsible Filter Controls Row */}
+        {showFilters && (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--border-subtle)] pt-2">
+            <select
+              value={book}
+              onChange={(e) => {
+                setBook(e.target.value);
+                setActiveIdx(0);
+              }}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 font-semibold"
+            >
+              <option value="all">全部书目</option>
+              {(data?.books || []).map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={chapter}
+              onChange={(e) => {
+                setChapter(e.target.value);
+                setActiveIdx(0);
+              }}
+              className="max-w-[180px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 font-semibold"
+            >
+              <option value="all">全部章节</option>
+              {(data?.chapters || []).map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={qtype}
+              onChange={(e) => {
+                setQtype(e.target.value);
+                setActiveIdx(0);
+              }}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 font-semibold"
+            >
+              <option value="all">全部题型</option>
+              {(data?.qtypes || []).map((t) => (
+                <option key={t} value={t}>
+                  {t}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value as typeof status);
+                setActiveIdx(0);
+              }}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 font-semibold"
+            >
+              <option value="all">{mode === 'review' ? '全部已开刷' : '全部状态'}</option>
+              {mode === 'practice' && <option value="todo">未做新题</option>}
+              <option value="ai">已有AI讲解{data?.counts?.ai ? ` (${data.counts.ai})` : ''}</option>
+              <option value="due">今日到期</option>
+              <option value="wrong">高频错题</option>
+              {mode === 'practice' && <option value="done">已刷过</option>}
+            </select>
+
+            <div className="flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1">
+              <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
+              <input
+                type="text"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                placeholder="搜题号/考点…"
+                className="w-32 bg-transparent text-xs outline-none"
+              />
+            </div>
+
+            <button
+              type="button"
+              disabled={offlinePackBusy || activeList.length === 0}
+              onClick={() => void handleDownloadOfflinePack()}
+              title="预下载当前章节/筛选列表的题目图片与关联笔记到本地，断网/高铁上可离线刷题"
+              className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-700 hover:bg-emerald-500/20 disabled:opacity-45 dark:text-emerald-300"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>
+                {offlinePackProgress
+                  ? `缓存 ${offlinePackProgress.done}/${offlinePackProgress.total}`
+                  : chapter !== 'all'
+                  ? '离线缓存本章'
+                  : '离线缓存本组'}
+              </span>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* #7 Same-Concept 3-Question Drill Banner */}
@@ -1202,23 +1238,35 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
         </div>
       ) : (
         <div className="flex flex-1 overflow-hidden">
-          {/* Left Queue List (#46 virtualized + #42 slide-over drawer on narrow iPad Split View) */}
-          {showList && isNarrowViewport && !(practiceStyle === 'mock' && mockStarted) && (
-            <div
-              className="fixed inset-0 z-30 bg-stone-950/35 backdrop-blur-[1px]"
-              onClick={() => setShowList(false)}
-            />
-          )}
+          {/* Left Queue Slide-Over Drawer (0px permanent footprint; click item or backdrop to dismiss) */}
           {showList && !(practiceStyle === 'mock' && mockStarted) && (
-            <aside
-              ref={listScrollRef}
-              onScroll={(e) => setListScrollTop(e.currentTarget.scrollTop)}
-              className={
-                isNarrowViewport
-                  ? 'ipad-scroll fixed inset-y-0 left-0 z-40 w-72 max-w-[84vw] shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2 shadow-2xl'
-                  : 'ipad-scroll w-64 shrink-0 border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2'
-              }
-            >
+            <>
+              <div
+                className="fixed inset-0 z-30 bg-stone-950/35 backdrop-blur-[1px]"
+                onClick={() => setShowList(false)}
+              />
+              <aside
+                data-testid="qbank-list-drawer"
+                className="fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl"
+              >
+                <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2 text-xs font-extrabold">
+                  <span className="num-tabular">
+                    题单目录（共 {activeList.length} 题{data && data.total > activeList.length ? ` / 总 ${data.total}` : ''}）
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowList(false)}
+                    className="rounded-lg p-1 hover:bg-[var(--bg-card)]"
+                    aria-label="收起题单"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+                <nav
+                  ref={listScrollRef}
+                  onScroll={(e) => setListScrollTop(e.currentTarget.scrollTop)}
+                  className="ipad-scroll flex-1 p-2"
+                >
               {activeList.length === 0 ? (
                 <div className="p-4 text-center text-xs text-[var(--text-secondary)]">
                   {loading ? '加载题库中…' : mode === 'review' ? '今日暂无到期或已开刷的题' : '没有符合条件的题目'}
@@ -1247,7 +1295,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                                 setActiveIdx(idx);
                                 setShowAnswer(false);
                                 setShowPrevInk(false);
-                                if (isNarrowViewport) setShowList(false);
+                                setShowList(false);
                               }}
                               className={`mb-1 flex h-[56px] w-full flex-col justify-center gap-0.5 rounded-xl px-2.5 py-1.5 text-left text-xs transition-colors ${
                                 isActive ? 'bg-indigo-600 text-white shadow-2xs' : 'hover:bg-[var(--bg-card)]'
@@ -1309,11 +1357,13 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   )}
                 </>
               )}
-            </aside>
+                </nav>
+              </aside>
+            </>
           )}
 
-          {/* Center Question + Scratchpad */}
-          <main className="ipad-scroll flex-1 space-y-3 p-4">
+          {/* Full-Width Center Question + Scratchpad */}
+          <main className="ipad-scroll flex-1 space-y-2.5 px-2.5 py-2 sm:px-3">
             {practiceStyle === 'mock' && mockStarted && (() => {
               const totalBudgetSec = mockTotalMinutes * 60;
               const elapsedTotal = Math.max(0, totalBudgetSec - mockSecondsLeft);
@@ -1414,9 +1464,9 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                 请选择筛选条件或刷新题库
               </div>
             ) : (
-              <div className="mx-auto max-w-5xl space-y-3">
+              <div className="w-full space-y-2.5">
                 {/* Question Header Card */}
-                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 shadow-2xs">
+                <div className="ui-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 sm:p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px]">

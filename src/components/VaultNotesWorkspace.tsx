@@ -146,9 +146,8 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(
     () => typeof window !== 'undefined' && window.innerWidth < 960
   );
-  const [showSidebar, setShowSidebar] = useState<boolean>(
-    () => !compact && (typeof window === 'undefined' || window.innerWidth >= 960)
-  );
+  const [showSidebar, setShowSidebar] = useState<boolean>(false);
+  const [pinSidebar, setPinSidebar] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchHits, setSearchHits] = useState<VaultSearchHit[] | null>(null);
 
@@ -265,7 +264,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         setActiveNote(res);
         setDraftRaw(res.raw || '');
         if (res.rel && res.title) {
-          if (isNarrowViewport) setShowSidebar(false);
+          if (!pinSidebar || isNarrowViewport) setShowSidebar(false);
           setRecentNotes(pushRecentNote(res.rel, res.title));
           if (!compact) {
             const ctxSubject =
@@ -313,7 +312,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
         setLoading(false);
       }
     },
-    [activeNote?.rel, subject, isNarrowViewport]
+    [activeNote?.rel, subject, isNarrowViewport, pinSidebar]
   );
 
   const handleRateNote = useCallback(
@@ -770,8 +769,8 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 
   return (
     <div className="flex h-full w-full flex-1 overflow-hidden bg-[var(--bg-app)]">
-      {/* Left Directory / Search Sidebar (#42 responsive slide-over on narrow viewports) */}
-      {showSidebar && isNarrowViewport && (
+      {/* Left Directory / Search Sidebar (slide-over by default for 100% full-width reading) */}
+      {showSidebar && (!pinSidebar || isNarrowViewport) && (
         <div
           className="fixed inset-0 z-30 bg-stone-950/35 backdrop-blur-[1px]"
           onClick={() => setShowSidebar(false)}
@@ -779,12 +778,39 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
       )}
       {showSidebar && (
         <aside
+          data-testid="vault-sidebar-drawer"
           className={
-            isNarrowViewport
-              ? 'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[84vw] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl'
-              : 'flex w-72 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]'
+            !pinSidebar || isNarrowViewport
+              ? 'fixed inset-y-0 left-0 z-40 flex w-72 max-w-[85vw] shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)] shadow-2xl'
+              : 'flex w-68 shrink-0 flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-panel)]'
           }
         >
+          <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-3 py-2 text-xs font-extrabold">
+            <span>📁 笔记目录</span>
+            <div className="flex items-center gap-1">
+              {!isNarrowViewport && (
+                <button
+                  type="button"
+                  onClick={() => setPinSidebar((v) => !v)}
+                  className={`rounded-lg border px-2 py-0.5 text-[11px] font-bold ${
+                    pinSidebar
+                      ? 'border-indigo-500 bg-indigo-600 text-white'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-secondary)]'
+                  }`}
+                >
+                  {pinSidebar ? '取消固定' : '固定边栏'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowSidebar(false)}
+                className="rounded-lg p-1 hover:bg-[var(--bg-card)]"
+                aria-label="收起目录"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
           <div className="flex items-center gap-1.5 border-b border-[var(--border-subtle)] p-2.5">
             <div className="flex flex-1 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1.5">
               <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
@@ -910,17 +936,23 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
 
       {/* Right Document Pane */}
       <section className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Note Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 text-xs">
+        {/* Slim Note Toolbar */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5 text-xs">
           <div className="flex min-w-0 items-center gap-2">
             {!compact && (
               <button
                 type="button"
+                data-testid="vault-sidebar-toggle"
                 onClick={() => setShowSidebar((v) => !v)}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-1.5"
-                title={showSidebar ? '隐藏目录' : '展开目录'}
+                className={`ui-press inline-flex items-center gap-1 rounded-lg border px-2 py-1 font-bold ${
+                  showSidebar
+                    ? 'border-indigo-500 bg-indigo-600 text-white'
+                    : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500/60'
+                }`}
+                title={showSidebar ? '隐藏目录' : '展开笔记目录'}
               >
                 {showSidebar ? <PanelLeftClose className="h-3.5 w-3.5" /> : <PanelLeftOpen className="h-3.5 w-3.5" />}
+                <span>目录</span>
               </button>
             )}
             {history.length > 0 && (
@@ -1253,7 +1285,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
             const sel = window.getSelection()?.toString().trim() || '';
             setSelectedSnippet(sel.length >= 4 ? sel.slice(0, 400) : '');
           }}
-          className="ipad-scroll relative flex-1 p-4 sm:p-6"
+          className="ipad-scroll relative flex-1 px-2.5 py-2 sm:px-4 sm:py-3"
         >
           {/* #15 Selection Floating Action Bar */}
           {selectedSnippet && !editing && (
@@ -1299,7 +1331,7 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               {errorMsg}
             </div>
           ) : editing ? (
-            <div className="mx-auto flex max-w-6xl flex-col gap-3">
+            <div className="flex w-full flex-col gap-3">
               {/* #14 Quick LaTeX Toolbar + Split Preview Toggle */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-2 text-xs">
                 <div className="flex flex-wrap items-center gap-1">
@@ -1379,10 +1411,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               </div>
             </div>
           ) : activeNote?.content !== undefined ? (
-            <div className="mx-auto max-w-[78ch] space-y-4">
+            <div className="w-full space-y-3">
               <div
                 ref={noteArticleRef}
-                className="ui-card text-pretty rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-7"
+                className="ui-card text-pretty rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-4 sm:p-6"
               >
                 {(frontmatterMeta.textbook ||
                   frontmatterMeta.frequency ||

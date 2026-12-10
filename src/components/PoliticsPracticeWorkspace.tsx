@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Search,
   Send,
+  SlidersHorizontal,
   Sparkles,
   Square,
   Timer,
@@ -144,6 +145,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
   const [searchQuery, setSearchQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [showPalette, setShowPalette] = useState(false);
+  const [showFilters, setShowFilters] = useState(false);
 
   // Sync default filter when switching between practice & review tabs
   useEffect(() => {
@@ -608,8 +610,8 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
   // ==================== STATS VIEW ====================
   if (mode === 'stats' && !mockActive) {
     return (
-      <main data-testid="politics-stats-view" className="ipad-scroll flex-1 px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-5xl space-y-5">
+      <main data-testid="politics-stats-view" className="ipad-scroll flex-1 px-3 py-3 sm:px-4">
+        <div className="w-full space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-base font-extrabold">
@@ -882,8 +884,8 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
           </div>
         </div>
 
-        <div className="ipad-scroll flex-1 px-4 py-5 sm:px-6">
-          <div className="mx-auto max-w-4xl space-y-4">
+        <div className="ipad-scroll flex-1 px-3 py-3 sm:px-4">
+          <div className="w-full space-y-3">
             {/* Mock Score Report */}
             {mockSubmitted && mockSummary && (
               <div
@@ -1081,48 +1083,52 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
   // ==================== PRACTICE / REVIEW VIEW ====================
   return (
     <div data-testid="politics-practice-workspace" className="relative flex flex-1 flex-col overflow-hidden bg-[var(--bg-app)]">
-      {/* Top Filter & Tools Bar */}
-      <div className="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2.5 sm:px-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Module filter pills */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+      {/* Top Slim Collapsible Filter & Tools Bar */}
+      <div className="border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-3 py-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              onClick={() => {
-                setModuleFilter('all');
-                setChapterFilter('all');
-                setActiveIndex(0);
-              }}
-              className={`rounded-xl px-2.5 py-1 transition-colors ${
-                moduleFilter === 'all'
-                  ? 'bg-rose-600 text-white'
-                  : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-rose-500'
+              data-testid="politics-filters-toggle"
+              onClick={() => setShowFilters((v) => !v)}
+              className={`ui-press inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 font-bold ${
+                showFilters
+                  ? 'border-indigo-500 bg-indigo-600 text-white'
+                  : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500/60'
               }`}
             >
-              全部 ({allQuestions.length})
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>筛选与搜索 ▾</span>
             </button>
-            {POLITICS_MODULES.map((m) => {
-              const cnt = allQuestions.filter((q) => q.module === m).length;
-              if (cnt === 0 && m === '时政') return null;
-              return (
+
+            <span className="num-tabular rounded-lg bg-[var(--bg-card)] px-2 py-1 text-[11px] font-bold text-[var(--text-secondary)]">
+              {moduleFilter === 'all' ? '全模块' : moduleFilter} · {filteredQuestions.length} 题
+            </span>
+
+            <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px] font-semibold">
+              {(
+                [
+                  ['all', '全部'],
+                  ['review_queue', `待复习 ${reviewQueueCount}`],
+                  ['wrong', `错题 ${overallStats.wrong}`],
+                ] as const
+              ).map(([st, lbl]) => (
                 <button
-                  key={m}
+                  key={st}
                   type="button"
+                  data-testid={`politics-status-${st}`}
                   onClick={() => {
-                    setModuleFilter(m);
-                    setChapterFilter('all');
+                    setStatusFilter(st);
                     setActiveIndex(0);
                   }}
-                  className={`rounded-xl px-2.5 py-1 transition-colors ${
-                    moduleFilter === m
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-rose-500'
+                  className={`rounded-md px-2 py-0.5 ${
+                    statusFilter === st ? 'bg-amber-600 font-bold text-white' : 'text-[var(--text-secondary)]'
                   }`}
                 >
-                  {m} ({cnt})
+                  {lbl}
                 </button>
-              );
-            })}
+              ))}
+            </div>
           </div>
 
           {/* Right action buttons */}
@@ -1131,7 +1137,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
               type="button"
               data-testid="politics-mock-btn"
               onClick={startMockExam}
-              className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1 font-extrabold text-white shadow-2xs hover:bg-rose-700 active:scale-95"
+              className="ui-press inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 font-extrabold text-white shadow-2xs hover:bg-rose-700"
             >
               <Timer className="h-3.5 w-3.5" />
               <span>50分模拟考</span>
@@ -1140,135 +1146,177 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
               type="button"
               data-testid="politics-import-btn"
               onClick={() => setShowImportModal(true)}
-              className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1 font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+              className="ui-press inline-flex items-center gap-1 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-2.5 py-1 font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
             >
               <FileUp className="h-3.5 w-3.5" />
-              <span>导入题库{(customQuestions?.length || 0) > 0 ? ` (${customQuestions?.length})` : ''}</span>
+              <span>导入{(customQuestions?.length || 0) > 0 ? ` (${customQuestions?.length})` : ''}</span>
             </button>
           </div>
         </div>
 
-        {/* Second filter row: Kind + Status + Chapter + Search */}
-        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
-          <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
-            {(
-              [
-                ['all', '全题型'],
-                ['single', '单选 1分'],
-                ['multi', '多选 2分'],
-              ] as const
-            ).map(([k, lbl]) => (
+        {showFilters && (
+          <div className="mt-2 space-y-2 border-t border-[var(--border-subtle)] pt-2">
+            {/* Module filter pills */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold">
               <button
-                key={k}
                 type="button"
                 onClick={() => {
-                  setKindFilter(k);
+                  setModuleFilter('all');
+                  setChapterFilter('all');
                   setActiveIndex(0);
                 }}
-                className={`rounded-md px-2 py-0.5 ${
-                  kindFilter === k ? 'bg-indigo-600 font-bold text-white' : 'text-[var(--text-secondary)]'
+                className={`rounded-lg px-2.5 py-1 transition-colors ${
+                  moduleFilter === 'all'
+                    ? 'bg-rose-600 text-white'
+                    : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-rose-500'
                 }`}
               >
-                {lbl}
+                全部 ({allQuestions.length})
               </button>
-            ))}
-          </div>
+              {POLITICS_MODULES.map((m) => {
+                const cnt = allQuestions.filter((q) => q.module === m).length;
+                if (cnt === 0 && m === '时政') return null;
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      setModuleFilter(m);
+                      setChapterFilter('all');
+                      setActiveIndex(0);
+                    }}
+                    className={`rounded-lg px-2.5 py-1 transition-colors ${
+                      moduleFilter === m
+                        ? 'bg-rose-600 text-white'
+                        : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-rose-500'
+                    }`}
+                  >
+                    {m} ({cnt})
+                  </button>
+                );
+              })}
+            </div>
 
-          <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
-            {(
-              [
-                ['all', '全部来源'],
-                ['real', '🏆 核心考案真题'],
-                ['core', '📚 核心母题'],
-              ] as const
-            ).map(([src, lbl]) => (
-              <button
-                key={src}
-                type="button"
-                data-testid={`politics-src-${src}`}
-                onClick={() => {
-                  setSourceFilter(src);
-                  setActiveIndex(0);
-                }}
-                className={`rounded-md px-2 py-0.5 ${
-                  sourceFilter === src ? 'bg-rose-600 font-bold text-white' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+            {/* Second filter row: Kind + Source + Status + Chapter + Search */}
+            <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold">
+              <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
+                {(
+                  [
+                    ['all', '全题型'],
+                    ['single', '单选 1分'],
+                    ['multi', '多选 2分'],
+                  ] as const
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => {
+                      setKindFilter(k);
+                      setActiveIndex(0);
+                    }}
+                    className={`rounded-md px-2 py-0.5 ${
+                      kindFilter === k ? 'bg-indigo-600 font-bold text-white' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
 
-          <div className="flex flex-wrap items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
-            {(
-              [
-                ['all', '全部'],
-                ['todo', '未刷'],
-                ['review_queue', `待复习 ${reviewQueueCount}`],
-                ['due', `到期 ${overallStats.due}`],
-                ['wrong', `错题 ${overallStats.wrong}`],
-                ['mastered', `已掌握 ${overallStats.mastered}`],
-              ] as const
-            ).map(([st, lbl]) => (
-              <button
-                key={st}
-                type="button"
-                data-testid={`politics-status-${st}`}
-                onClick={() => {
-                  setStatusFilter(st);
-                  setActiveIndex(0);
-                }}
-                className={`rounded-md px-2 py-0.5 ${
-                  statusFilter === st ? 'bg-amber-600 font-bold text-white' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {lbl}
-              </button>
-            ))}
-          </div>
+              <div className="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
+                {(
+                  [
+                    ['all', '全部来源'],
+                    ['real', '🏆 核心考案真题'],
+                    ['core', '📚 核心母题'],
+                  ] as const
+                ).map(([src, lbl]) => (
+                  <button
+                    key={src}
+                    type="button"
+                    data-testid={`politics-src-${src}`}
+                    onClick={() => {
+                      setSourceFilter(src);
+                      setActiveIndex(0);
+                    }}
+                    className={`rounded-md px-2 py-0.5 ${
+                      sourceFilter === src ? 'bg-rose-600 font-bold text-white' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
 
-          {availableChapters.length > 0 && (
-            <select
-              value={chapterFilter}
-              onChange={(e) => {
-                setChapterFilter(e.target.value);
-                setActiveIndex(0);
-              }}
-              className="max-w-[200px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] outline-none"
-            >
-              <option value="all">全部章节</option>
-              {availableChapters.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          )}
+              <div className="flex flex-wrap items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5">
+                {(
+                  [
+                    ['todo', '未刷'],
+                    ['due', `到期 ${overallStats.due}`],
+                    ['mastered', `已掌握 ${overallStats.mastered}`],
+                  ] as const
+                ).map(([st, lbl]) => (
+                  <button
+                    key={st}
+                    type="button"
+                    data-testid={`politics-status-${st}`}
+                    onClick={() => {
+                      setStatusFilter(st);
+                      setActiveIndex(0);
+                    }}
+                    className={`rounded-md px-2 py-0.5 ${
+                      statusFilter === st ? 'bg-amber-600 font-bold text-white' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
 
-          <div className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1">
-            <Search className="h-3 w-3 text-[var(--text-secondary)]" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => {
-                setSearchQuery(e.target.value);
-                setActiveIndex(0);
-              }}
-              placeholder="搜题干、帽子词、选项或解析…"
-              className="w-full bg-transparent text-[11px] outline-none"
-            />
-            {searchQuery && (
-              <button type="button" onClick={() => setSearchQuery('')}>
-                <X className="h-3 w-3" />
-              </button>
-            )}
+              {availableChapters.length > 0 && (
+                <select
+                  value={chapterFilter}
+                  onChange={(e) => {
+                    setChapterFilter(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                  className="max-w-[200px] rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] outline-none"
+                >
+                  <option value="all">全部章节</option>
+                  {availableChapters.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              )}
+
+              <div className="flex min-w-[140px] flex-1 items-center gap-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 py-1">
+                <Search className="h-3 w-3 text-[var(--text-secondary)]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setActiveIndex(0);
+                  }}
+                  placeholder="搜题干、帽子词、选项或解析…"
+                  className="w-full bg-transparent text-[11px] outline-none"
+                />
+                {searchQuery && (
+                  <button type="button" onClick={() => setSearchQuery('')}>
+                    <X className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
-      {/* Main Card Area */}
-      <div className="ipad-scroll flex-1 px-4 py-5 sm:px-6">
-        <div className="mx-auto max-w-3xl space-y-4">
+      {/* Main Card Area (100% Full Width) */}
+      <div className="ipad-scroll flex-1 px-2.5 py-2 sm:px-4">
+        <div className="w-full space-y-3">
           {!currentQuestion ? (
             <div className="rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-8 text-center text-xs">
               <Sparkles className="mx-auto h-8 w-8 text-emerald-500" />
