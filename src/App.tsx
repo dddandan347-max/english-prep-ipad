@@ -862,73 +862,96 @@ export const App: React.FC = () => {
         </Suspense>
       ) : (
         <div className="flex h-full w-full flex-col safe-area-bottom">
-          {/* Calm Minimal Bookshelf Header */}
-          <header className="safe-area-top flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/92 px-5 py-3 backdrop-blur-md">
-            <div className="flex items-center gap-3">
-              <img
-                src="./icon-192.png"
-                alt="短短英语"
-                className="h-9 w-9 rounded-xl object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/15"
-              />
-              <div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-base font-extrabold tracking-tight">短短考研</h1>
+          {/* Calm Editorial Paper-Tactile Header */}
+          <header className="safe-area-top flex flex-wrap items-center justify-between gap-2.5 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)]/95 px-4 py-2.5 backdrop-blur-md sm:px-5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveCustomChannelId(null);
+                  setWorkspaceView('hub');
+                }}
+                title="回到选科工作台首页"
+                className="ui-press group flex items-center gap-2.5 rounded-xl pr-1.5 text-left"
+              >
+                <img
+                  src="./icon-192.png"
+                  alt="短短考研"
+                  className="h-8 w-8 rounded-xl object-cover shadow-xs ring-1 ring-black/10 dark:ring-white/15"
+                />
+                <span className="text-[15px] font-extrabold tracking-tight group-hover:text-[var(--accent)]">
+                  短短考研
+                </span>
+              </button>
+
+              {/* Unified Cohesive Sync & Offline Cluster */}
+              <div className="inline-flex items-center rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)]/80 p-0.5 text-[11px] font-semibold">
+                <span
+                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${
+                    serverOnline === true
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : serverOnline === false
+                      ? 'text-amber-800 dark:text-amber-300'
+                      : 'text-[var(--text-secondary)]'
+                  }`}
+                >
                   <span
-                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                      serverOnline === true
-                        ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                        : serverOnline === false
-                        ? 'bg-amber-500/12 text-amber-800 dark:text-amber-300'
-                        : 'bg-stone-500/12 text-[var(--text-secondary)]'
+                    aria-hidden="true"
+                    className={`h-1.5 w-1.5 rounded-full ${
+                      serverOnline === true ? 'bg-emerald-500' : serverOnline === false ? 'bg-amber-500' : 'bg-stone-400'
                     }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        serverOnline === true ? 'bg-emerald-500' : serverOnline === false ? 'bg-amber-500' : 'bg-stone-400'
-                      }`}
-                    />
-                    {serverOnline === true ? '在线同步' : serverOnline === false ? '离线缓存' : '连接中'}
+                  />
+                  <span>{serverOnline === true ? '在线' : serverOnline === false ? '离线' : '连接中'}</span>
+                </span>
+
+                <span aria-hidden="true" className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  disabled={syncingNow}
+                  onClick={() => void handleTriggerBidirectionalSync()}
+                  title="点击立即执行 PC ↔ iPad 双向增量同步"
+                  className="ui-press inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[var(--text-primary)] hover:bg-[var(--bg-panel)] disabled:opacity-50"
+                >
+                  <RefreshCw className={`h-3 w-3 ${syncingNow ? 'animate-spin text-indigo-500' : 'text-[var(--text-secondary)]'}`} />
+                  <span>{syncingNow ? '同步中' : '同步'}</span>
+                </button>
+
+                <span aria-hidden="true" className="mx-0.5 h-3 w-px bg-[var(--border-subtle)]" />
+
+                <button
+                  type="button"
+                  data-testid="vault-offline-header-btn"
+                  onClick={() => setShowVaultOffline(true)}
+                  title="打开全库离线缓存中心：同步全库笔记/题库与图片包，保证不开电脑也能刷题"
+                  className={`ui-press inline-flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors ${
+                    forceVaultOffline
+                      ? 'bg-amber-500/15 font-bold text-amber-800 dark:text-amber-200'
+                      : offlineVaultMeta
+                      ? 'font-bold text-emerald-700 dark:text-emerald-300 hover:bg-[var(--bg-panel)]'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-panel)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <CloudOff className="h-3 w-3" />
+                  <span>
+                    {forceVaultOffline ? '纯离线' : offlineVaultMeta ? '已离线' : '离线包'}
                   </span>
-                  <button
-                    type="button"
-                    disabled={syncingNow}
-                    onClick={() => void handleTriggerBidirectionalSync()}
-                    title="点击立即执行 PC ↔ iPad 双向增量同步"
-                    className="inline-flex items-center gap-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-0.5 text-[10px] font-semibold hover:border-indigo-500 disabled:opacity-50"
-                  >
-                    <RefreshCw className={`h-2.5 w-2.5 ${syncingNow ? 'animate-spin text-indigo-500' : ''}`} />
-                    <span>{syncingNow ? '同步中' : '双向同步'}</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-testid="vault-offline-header-btn"
-                    onClick={() => setShowVaultOffline(true)}
-                    title="打开全库离线缓存中心：同步全库笔记/题库与图片包，保证不开电脑也能刷题"
-                    className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
-                      forceVaultOffline
-                        ? 'border-amber-500/45 bg-amber-500/15 text-amber-800 hover:bg-amber-500/25 dark:text-amber-200'
-                        : offlineVaultMeta
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
-                    }`}
-                  >
-                    <CloudOff className="h-2.5 w-2.5" />
-                    <span>
-                      {forceVaultOffline ? '纯离线模式' : offlineVaultMeta ? '全库已离线' : '全库离线'}
-                    </span>
-                    {pendingVaultOps > 0 && (
-                      <span className="rounded-full bg-amber-600 px-1 text-[9px] font-bold text-white">
-                        {pendingVaultOps}待传
-                      </span>
-                    )}
-                  </button>
-                  {studyBannerStats.daysLeft !== null && (
-                    <span className="text-[11px] font-medium text-[var(--text-secondary)]">
-                      距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 · 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
+                  {pendingVaultOps > 0 && (
+                    <span className="num-tabular rounded-full bg-amber-600 px-1 text-[9px] font-bold text-white">
+                      {pendingVaultOps}
                     </span>
                   )}
-                </div>
+                </button>
               </div>
+
+              {workspaceView !== 'hub' && studyBannerStats.daysLeft !== null && (
+                <span className="num-tabular hidden items-center gap-1 text-[11px] font-medium text-[var(--text-secondary)] lg:inline-flex">
+                  <Clock className="h-3 w-3 opacity-70" />
+                  <span>
+                    距{settings.targetExamName || '考研'} {studyBannerStats.daysLeft} 天 · 今日 {studyBannerStats.todayMin}/{studyBannerStats.goalMin}m
+                  </span>
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -938,19 +961,19 @@ export const App: React.FC = () => {
                 disabled={refreshingApp}
                 onClick={() => void handleQuickRefreshApp()}
                 title="快捷刷新页面并检查最新版本（免划掉后台）"
-                className="inline-flex items-center gap-1 rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-2.5 py-1.5 text-xs font-bold text-indigo-700 transition-colors hover:bg-indigo-500/18 active:scale-95 disabled:opacity-60 dark:text-indigo-300"
+                className="ui-press inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold text-[var(--text-primary)] hover:border-indigo-500/50 disabled:opacity-60"
               >
-                <RotateCw className={`h-3.5 w-3.5 ${refreshingApp ? 'animate-spin' : ''}`} />
-                <span>{refreshingApp ? '刷新中' : '刷新'}</span>
+                <RotateCw className={`h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300 ${refreshingApp ? 'animate-spin' : ''}`} />
+                <span className="hidden sm:inline">{refreshingApp ? '刷新中' : '刷新'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => setShowQuickSearch(true)}
                 title="全局快速跳转 (Ctrl/Cmd + K)"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--bg-card)] px-2.5 py-1.5 text-xs font-semibold hover:bg-stone-500/12 active:scale-95"
+                className="ui-press inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2.5 text-xs font-semibold hover:border-indigo-500/50"
               >
-                <Search className="h-3.5 w-3.5 text-stone-600 dark:text-stone-300" />
+                <Search className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 <span className="hidden sm:inline">速搜</span>
                 <kbd className="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1 font-mono text-[10px] text-[var(--text-secondary)] md:inline">
                   ⌘K
@@ -960,7 +983,7 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowKbBridge(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600/12 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-600/20 active:scale-95 dark:text-emerald-300"
+                className="ui-press inline-flex h-8 items-center gap-1.5 rounded-xl border border-emerald-500/30 bg-emerald-600/10 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-600/18 dark:text-emerald-300"
               >
                 <BookOpen className="h-3.5 w-3.5" />
                 <span>知识库</span>
@@ -975,9 +998,9 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => setShowSettings(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-stone-800 px-3 py-1.5 text-xs font-semibold text-white active:scale-95 dark:bg-white dark:text-stone-900"
+                className="ui-press inline-flex h-8 items-center gap-1.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 text-xs font-semibold text-[var(--text-primary)] hover:border-indigo-500/60"
               >
-                <Settings className="h-3.5 w-3.5" />
+                <Settings className="h-3.5 w-3.5 text-[var(--text-secondary)]" />
                 <span>设置{!settings.deepseekApiKey ? ' · Key' : ''}</span>
               </button>
             </div>
@@ -1093,7 +1116,7 @@ export const App: React.FC = () => {
               {/* Single-Subject Focused Top Bar (no other subjects cluttering UI) */}
               <div
                 data-testid="single-subject-bar"
-                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-5 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-panel)] px-4 py-2 sm:px-5"
               >
                 <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
                   <button
@@ -1103,12 +1126,12 @@ export const App: React.FC = () => {
                       setActiveCustomChannelId(null);
                       setWorkspaceView('hub');
                     }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 py-1.5 font-bold hover:border-indigo-500 active:scale-95"
+                    className="ui-press inline-flex h-8 items-center gap-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] px-3 font-bold hover:border-indigo-500/60"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>选科目</span>
                   </button>
-                  <span className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600/12 px-3 py-1.5 font-extrabold text-indigo-700 dark:text-indigo-300">
+                  <span className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-[var(--accent-soft)] px-3 font-extrabold text-[var(--text-primary)]">
                     {activeCustomChannel
                       ? `${activeCustomChannel.icon} ${activeCustomChannel.label}`
                       : activeSubject === 'english'
@@ -1129,11 +1152,11 @@ export const App: React.FC = () => {
                 </div>
 
                 {!activeCustomChannel && (
-                  <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-xs font-bold">
+                  <div className="flex flex-wrap items-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 p-0.5 text-xs font-bold">
                     <button
                       type="button"
                       onClick={() => setSubjectMode('notes')}
-                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                      className={`ui-press rounded-lg px-3 py-1 ${
                         subjectMode === 'notes'
                           ? 'bg-emerald-600 text-white shadow-2xs'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1145,7 +1168,7 @@ export const App: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setSubjectMode('practice')}
-                        className={`rounded-lg px-2.5 py-1 transition-colors ${
+                        className={`ui-press rounded-lg px-3 py-1 ${
                           subjectMode === 'practice'
                             ? 'bg-blue-600 text-white shadow-2xs'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1157,7 +1180,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSubjectMode('review')}
-                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                      className={`ui-press rounded-lg px-3 py-1 ${
                         subjectMode === 'review'
                           ? 'bg-amber-600 text-white shadow-2xs'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -1168,7 +1191,7 @@ export const App: React.FC = () => {
                     <button
                       type="button"
                       onClick={() => setSubjectMode('stats')}
-                      className={`rounded-lg px-2.5 py-1 transition-colors ${
+                      className={`ui-press rounded-lg px-3 py-1 ${
                         subjectMode === 'stats'
                           ? 'bg-indigo-600 text-white shadow-2xs'
                           : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'

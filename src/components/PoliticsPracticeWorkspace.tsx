@@ -1312,7 +1312,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
           ) : (
             <div
               data-testid="politics-question-card"
-              className="space-y-4 rounded-3xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs"
+              className="ui-card space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-6"
             >
               {/* Meta Header */}
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -1353,7 +1353,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
                     data-testid="politics-palette-toggle"
                     title="展开/收起题号速跳面板"
                     onClick={() => setShowPalette((v) => !v)}
-                    className={`rounded-lg border px-2 py-0.5 font-mono text-[11px] font-bold transition-colors ${
+                    className={`ui-press num-tabular rounded-lg border px-2.5 py-0.5 font-mono text-[11px] font-bold ${
                       showPalette
                         ? 'border-indigo-500 bg-indigo-600 text-white'
                         : 'border-[var(--border-subtle)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-indigo-500'
@@ -1442,7 +1442,7 @@ export const PoliticsPracticeWorkspace: React.FC<PoliticsPracticeWorkspaceProps>
                       data-testid={`politics-opt-${letter}`}
                       disabled={Boolean(gradeResult)}
                       onClick={() => handleToggleOption(letter)}
-                      className={`flex w-full items-start gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-all ${cls}`}
+                      className={`ui-press flex w-full items-start gap-3 rounded-2xl border px-4 py-3 text-left text-sm transition-colors ${cls}`}
                     >
                       <span
                         className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border font-mono text-xs font-extrabold ${badgeCls}`}

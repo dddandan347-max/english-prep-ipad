@@ -1379,10 +1379,10 @@ export const VaultNotesWorkspace: React.FC<VaultNotesWorkspaceProps> = ({
               </div>
             </div>
           ) : activeNote?.content !== undefined ? (
-            <div className="mx-auto max-w-4xl space-y-4">
+            <div className="mx-auto max-w-[78ch] space-y-4">
               <div
                 ref={noteArticleRef}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 shadow-2xs"
+                className="ui-card text-pretty rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-5 sm:p-7"
               >
                 {(frontmatterMeta.textbook ||
                   frontmatterMeta.frequency ||
