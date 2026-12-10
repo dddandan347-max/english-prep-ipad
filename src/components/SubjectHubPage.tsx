@@ -40,7 +40,12 @@ interface SubjectHubPageProps {
   onEnterSubject: (
     subject: HubSubjectKey,
     mode?: HubModeKey,
-    filter?: { status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai'; q?: string; key: number }
+    filter?: {
+      status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+      q?: string;
+      reviewTarget?: 'questions' | 'concepts';
+      key: number;
+    }
   ) => void;
   onEnterCustomChannel: (channelId: string) => void;
   onOpenAllStats: () => void;
@@ -111,7 +116,12 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
 
   const mathDue = vaultStats?.subjectBreakdown.math.due ?? 0;
   const ctrlDue = vaultStats?.subjectBreakdown.control.due ?? 0;
-  const totalDueCount = mathDue + ctrlDue + polDue + englishDueItems.length;
+  const mathConceptDue = vaultStats?.subjectBreakdown.math.notesDue ?? 0;
+  const ctrlConceptDue = vaultStats?.subjectBreakdown.control.notesDue ?? 0;
+  const polConceptDue = vaultStats?.subjectBreakdown.politics?.notesDue ?? 0;
+  const otherConceptDue = vaultStats?.subjectBreakdown.other.notesDue ?? 0;
+  const totalConceptDue = mathConceptDue + ctrlConceptDue + polConceptDue + otherConceptDue;
+  const totalDueCount = mathDue + ctrlDue + polDue + englishDueItems.length + totalConceptDue;
   const goalRatio = Math.min(100, Math.round((todayMinutes / Math.max(1, dailyGoalMinutes)) * 100));
   const mathTarget = Math.max(1, mathQuotaCfg.newTarget + mathQuotaCfg.reviewTarget);
   const mathDone = mathQuotaProg.newDone + mathQuotaProg.reviewDone;
@@ -123,16 +133,32 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
       onEnterSubject('math', 'practice', { status: 'due', key: Date.now() });
       return;
     }
+    if (mathConceptDue > 0) {
+      onEnterSubject('math', 'review', { reviewTarget: 'concepts', key: Date.now() });
+      return;
+    }
     if (ctrlDue > 0) {
       onEnterSubject('control', 'practice', { status: 'due', key: Date.now() });
+      return;
+    }
+    if (ctrlConceptDue > 0) {
+      onEnterSubject('control', 'review', { reviewTarget: 'concepts', key: Date.now() });
       return;
     }
     if (polDue > 0) {
       onEnterSubject('politics', 'review');
       return;
     }
+    if (polConceptDue > 0) {
+      onEnterSubject('politics', 'review', { reviewTarget: 'concepts', key: Date.now() });
+      return;
+    }
     if (englishDueItems.length > 0) {
       onEnterSubject('english', 'review');
+      return;
+    }
+    if (totalConceptDue > 0) {
+      onEnterSubject('vault', 'review', { reviewTarget: 'concepts', key: Date.now() });
       return;
     }
     onEnterSubject('math', 'practice');
@@ -172,7 +198,9 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
 
               <h1 className="text-balance num-tabular text-lg font-extrabold tracking-tight sm:text-xl">
                 {totalDueCount > 0
-                  ? `今日全科共有 ${totalDueCount} 项待复习任务，点击直接串联推进`
+                  ? totalConceptDue > 0
+                    ? `今日全科共有 ${totalDueCount} 项待复习任务（含 ${totalConceptDue} 篇到期考点），点击直接串联推进`
+                    : `今日全科共有 ${totalDueCount} 项待复习任务，点击直接串联推进`
                   : '今日各科到期复习已清空，选一个学科推进新章节'}
               </h1>
             </div>
@@ -207,8 +235,8 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                     <Sigma className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300" />
                     <span>考研数学配额</span>
                   </span>
-                  <span className={`num-tabular ${mathDue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600'}`}>
-                    到期 {mathDue}
+                  <span className={`num-tabular ${mathDue + mathConceptDue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600'}`}>
+                    到期 {mathDue} 题{mathConceptDue > 0 ? ` · ${mathConceptDue} 考点` : ''}
                   </span>
                 </div>
                 <div className="num-tabular mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -243,8 +271,8 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                     <Cpu className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-300" />
                     <span>816 自控配额</span>
                   </span>
-                  <span className={`num-tabular ${ctrlDue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600'}`}>
-                    到期 {ctrlDue}
+                  <span className={`num-tabular ${ctrlDue + ctrlConceptDue > 0 ? 'text-rose-600 dark:text-rose-300' : 'text-emerald-600'}`}>
+                    到期 {ctrlDue} 题{ctrlConceptDue > 0 ? ` · ${ctrlConceptDue} 考点` : ''}
                   </span>
                 </div>
                 <div className="num-tabular mt-1 text-[11px] text-[var(--text-secondary)]">
@@ -516,7 +544,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                   {(
                     [
                       ['practice', '做题模式'],
-                      ['review', '到期复习'],
+                      ['review', '刷题复习'],
                       ['notes', '数学笔记'],
                       ['stats', '数学统计'],
                     ] as const
@@ -530,6 +558,16 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       {lbl}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    data-testid="hub-math-concept-review-btn"
+                    onClick={() =>
+                      onEnterSubject('math', 'review', { reviewTarget: 'concepts', key: Date.now() })
+                    }
+                    className="ui-press min-h-[32px] rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-3 py-1 text-indigo-700 hover:bg-indigo-600 hover:text-white dark:text-indigo-200"
+                  >
+                    考点复习{mathConceptDue > 0 ? ` (${mathConceptDue})` : ''}
+                  </button>
                 </div>
               </div>
             </div>
@@ -585,7 +623,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                   {(
                     [
                       ['practice', '做题模式'],
-                      ['review', '到期复习'],
+                      ['review', '刷题复习'],
                       ['notes', '816 笔记'],
                       ['stats', '816 统计'],
                     ] as const
@@ -599,6 +637,16 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       {lbl}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    data-testid="hub-control-concept-review-btn"
+                    onClick={() =>
+                      onEnterSubject('control', 'review', { reviewTarget: 'concepts', key: Date.now() })
+                    }
+                    className="ui-press min-h-[32px] rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-emerald-700 hover:bg-emerald-600 hover:text-white dark:text-emerald-200"
+                  >
+                    考点复习{ctrlConceptDue > 0 ? ` (${ctrlConceptDue})` : ''}
+                  </button>
                 </div>
               </div>
             </div>
@@ -661,6 +709,16 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       {lbl}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    data-testid="hub-politics-concept-review-btn"
+                    onClick={() =>
+                      onEnterSubject('politics', 'review', { reviewTarget: 'concepts', key: Date.now() })
+                    }
+                    className="ui-press min-h-[32px] rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 py-1 text-rose-700 hover:bg-rose-600 hover:text-white dark:text-rose-200"
+                  >
+                    考点记忆复习{polConceptDue > 0 ? ` (${polConceptDue})` : ''}
+                  </button>
                 </div>
               </div>
             </div>
@@ -698,7 +756,7 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                   {(
                     [
                       ['notes', '全库文档树'],
-                      ['review', '全科到期复习'],
+                      ['review', '全科刷题复习'],
                       ['stats', '全库总统计'],
                     ] as const
                   ).map(([m, lbl]) => (
@@ -711,6 +769,16 @@ export const SubjectHubPage: React.FC<SubjectHubPageProps> = ({
                       {lbl}
                     </button>
                   ))}
+                  <button
+                    type="button"
+                    data-testid="hub-vault-concept-review-btn"
+                    onClick={() =>
+                      onEnterSubject('vault', 'review', { reviewTarget: 'concepts', key: Date.now() })
+                    }
+                    className="ui-press min-h-[32px] rounded-xl border border-violet-500/35 bg-violet-500/10 px-3 py-1 text-violet-700 hover:bg-violet-600 hover:text-white dark:text-violet-200"
+                  >
+                    全科考点复习{totalConceptDue > 0 ? ` (${totalConceptDue})` : ''}
+                  </button>
                 </div>
               </div>
             </div>

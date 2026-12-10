@@ -96,6 +96,11 @@ const PoliticsPracticeWorkspace = lazy(() =>
     default: m.PoliticsPracticeWorkspace,
   }))
 );
+const ConceptReviewWorkspace = lazy(() =>
+  import('./components/ConceptReviewWorkspace').then((m) => ({
+    default: m.ConceptReviewWorkspace,
+  }))
+);
 const SubjectStatsPanel = lazy(() =>
   import('./components/SubjectStatsPanel').then((m) => ({ default: m.SubjectStatsPanel }))
 );
@@ -199,6 +204,7 @@ export const App: React.FC = () => {
     return 'english';
   });
   const [subjectMode, setSubjectMode] = useState<SubjectMode>('practice');
+  const [reviewTarget, setReviewTarget] = useState<'questions' | 'concepts'>('questions');
   const [vaultOpenTarget, setVaultOpenTarget] = useState<{ path?: string; link?: string } | null>(null);
   const [customChannels, setCustomChannels] = useState<CustomSubjectChannel[]>(() => loadCustomChannels());
   const [activeCustomChannelId, setActiveCustomChannelId] = useState<string | null>(null);
@@ -607,6 +613,34 @@ export const App: React.FC = () => {
           setActiveSubject('math');
           setQbankFilterJump({ status: 'due', key: Date.now() });
           setSubjectMode('practice');
+          setWorkspaceView('subject');
+        },
+      },
+      {
+        id: 'review-concepts-math',
+        title: '> 数学考点 FSRS 复习队列',
+        subtitle: '进入考研数学 · 复习模式 · 考点笔记记忆轮转',
+        icon: '📖',
+        keywords: ['数学', '考点', '复习', 'fsrs', 'concept', 'math'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('math');
+          setReviewTarget('concepts');
+          setSubjectMode('review');
+          setWorkspaceView('subject');
+        },
+      },
+      {
+        id: 'review-concepts-all',
+        title: '> 全科考点 FSRS 复习队列',
+        subtitle: '含数学、816 自控、政治核心考案、离散数学',
+        icon: '🧠',
+        keywords: ['全库', '全科', '考点', '复习', '离散数学', '政治', 'concept'],
+        run: () => {
+          setActiveCustomChannelId(null);
+          setActiveSubject('vault');
+          setReviewTarget('concepts');
+          setSubjectMode('review');
           setWorkspaceView('subject');
         },
       },
@@ -1026,6 +1060,11 @@ export const App: React.FC = () => {
                 } catch {
                   // ignore
                 }
+                if (filter?.reviewTarget) {
+                  setReviewTarget(filter.reviewTarget);
+                } else if (mode === 'review') {
+                  setReviewTarget('questions');
+                }
                 setSubjectMode(mode || (subj === 'vault' ? 'notes' : 'practice'));
                 setQbankFilterJump(filter || null);
                 setWorkspaceView('subject');
@@ -1091,6 +1130,11 @@ export const App: React.FC = () => {
                     onSwitchSubjectAndMode={(subj, mode, filter) => {
                       setActiveCustomChannelId(null);
                       setActiveSubject(subj);
+                      if (filter?.reviewTarget) {
+                        setReviewTarget(filter.reviewTarget);
+                      } else if (mode === 'review') {
+                        setReviewTarget('questions');
+                      }
                       setQbankFilterJump(filter ? { ...filter, key: Date.now() } : null);
                       setSubjectMode(mode);
                       setWorkspaceView('subject');
@@ -1202,6 +1246,43 @@ export const App: React.FC = () => {
                       </button>
                     </div>
                   )}
+
+                  {!activeCustomChannel &&
+                    subjectMode === 'review' &&
+                    (activeSubject === 'math' ||
+                      activeSubject === 'control' ||
+                      activeSubject === 'politics' ||
+                      activeSubject === 'vault') && (
+                      <div
+                        data-testid="review-target-switcher"
+                        className="ml-0.5 flex items-center rounded-lg border border-amber-500/35 bg-amber-500/8 p-0.5 text-[11px] font-bold"
+                      >
+                        <button
+                          type="button"
+                          data-testid="review-target-questions"
+                          onClick={() => setReviewTarget('questions')}
+                          className={`ui-press rounded-md px-2 py-0.5 ${
+                            reviewTarget === 'questions'
+                              ? 'bg-amber-600 text-white shadow-2xs'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          ✍️ 刷题
+                        </button>
+                        <button
+                          type="button"
+                          data-testid="review-target-concepts"
+                          onClick={() => setReviewTarget('concepts')}
+                          className={`ui-press rounded-md px-2 py-0.5 ${
+                            reviewTarget === 'concepts'
+                              ? 'bg-indigo-600 text-white shadow-2xs'
+                              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          📖 考点
+                        </button>
+                      </div>
+                    )}
                 </div>
 
                 {/* Compact Right Global Utilities inside Unified Study Bar */}
@@ -1401,6 +1482,15 @@ export const App: React.FC = () => {
                     initialNotePath={vaultOpenTarget?.path}
                     initialLink={vaultOpenTarget?.link}
                   />
+                ) : subjectMode === 'review' && reviewTarget === 'concepts' ? (
+                  <ConceptReviewWorkspace
+                    subject="politics"
+                    onOpenInNotes={(rel) => {
+                      setVaultOpenTarget({ path: rel });
+                      setSubjectMode('notes');
+                    }}
+                    onSwitchToQuestions={() => setReviewTarget('questions')}
+                  />
                 ) : (
                   <PoliticsPracticeWorkspace
                     mode={subjectMode === 'stats' ? 'stats' : subjectMode === 'review' ? 'review' : 'practice'}
@@ -1434,6 +1524,11 @@ export const App: React.FC = () => {
                       localStorage.setItem('engprep_active_subject', subj);
                     } catch {
                       // ignore
+                    }
+                    if (filter?.reviewTarget) {
+                      setReviewTarget(filter.reviewTarget);
+                    } else if (mode === 'review') {
+                      setReviewTarget('questions');
                     }
                     if (filter) {
                       setQbankFilterJump({ ...filter, key: Date.now() });
@@ -1484,6 +1579,34 @@ export const App: React.FC = () => {
                       setQbankFilterJump({ q: lq.id, status: 'all', key: Date.now() });
                       setSubjectMode('practice');
                     }}
+                  />
+                ) : subjectMode === 'review' && reviewTarget === 'concepts' ? (
+                  <ConceptReviewWorkspace
+                    subject={activeSubject === 'vault' ? 'all' : activeSubject}
+                    onOpenInNotes={(rel, noteSubj) => {
+                      if (
+                        activeSubject === 'vault' &&
+                        (noteSubj === 'math' || noteSubj === 'control' || noteSubj === 'politics' || noteSubj === 'english')
+                      ) {
+                        setActiveSubject(noteSubj);
+                      }
+                      setVaultOpenTarget({ path: rel });
+                      setSubjectMode('notes');
+                    }}
+                    onJumpToQuestion={(lq) => {
+                      const targetSubj: SubjectChannel =
+                        lq.rel.startsWith('考研自控/')
+                          ? 'control'
+                          : lq.rel.startsWith('考研数学/')
+                          ? 'math'
+                          : activeSubject === 'vault'
+                          ? 'math'
+                          : activeSubject;
+                      setActiveSubject(targetSubj);
+                      setQbankFilterJump({ q: lq.id, status: 'all', key: Date.now() });
+                      setSubjectMode('practice');
+                    }}
+                    onSwitchToQuestions={() => setReviewTarget('questions')}
                   />
                 ) : (
                   <QuestionBankWorkspace

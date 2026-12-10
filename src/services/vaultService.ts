@@ -6,6 +6,7 @@ import {
   hasOfflineVaultMirror,
   isForceVaultOfflineMode,
   queryOfflineVaultQuestions,
+  queryOfflineVaultReviewNotes,
   readOfflineVaultNote,
   recordOfflineNoteSave,
   recordOfflineQuestionRate,
@@ -141,6 +142,50 @@ export interface VaultQuestionItem {
   aiVariants: string;
   userStuck: string;
   hasAiExplain: boolean;
+}
+
+export type VaultConceptReviewStatus = 'queue' | 'due' | 'wrong' | 'started' | 'unstarted' | 'all';
+
+export interface VaultReviewNoteItem {
+  rel: string;
+  title: string;
+  subject: VaultSubject;
+  sp: number;
+  tags: string[];
+  chapter: string;
+  textbook: string;
+  frequency: string;
+  lastRating: string;
+  lastReview: string;
+  nextReview: string;
+  intervalDays: number;
+  proficiency: number;
+  reps: number;
+  errors: number;
+  ease: number;
+  errorTags: string[];
+  isDue: boolean;
+  isOverdue: boolean;
+  overdueDays: number;
+  isWrong: boolean;
+}
+
+export interface VaultReviewNotesResponse {
+  ok: boolean;
+  total: number;
+  items: VaultReviewNoteItem[];
+  chapters: string[];
+  counts: {
+    total: number;
+    started: number;
+    due: number;
+    overdue: number;
+    wrong: number;
+    queue: number;
+    mastered: number;
+    unstarted: number;
+  };
+  error?: string;
 }
 
 export interface VaultQuestionsResponse {
@@ -279,6 +324,34 @@ export async function searchVault(
   }
 }
 
+export async function fetchVaultReviewNotes(params: {
+  subject: VaultSubject | 'all';
+  status?: VaultConceptReviewStatus;
+  chapter?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<VaultReviewNotesResponse> {
+  const qs = new URLSearchParams();
+  qs.set('subject', params.subject);
+  if (params.status) qs.set('status', params.status);
+  if (params.chapter) qs.set('chapter', params.chapter);
+  if (params.q) qs.set('q', params.q);
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.offset) qs.set('offset', String(params.offset));
+  try {
+    const res = await fetchPcFast(`./api/vault/review-notes?${qs.toString()}`);
+    const data = (await res.json()) as VaultReviewNotesResponse;
+    if (!res.ok || !data.ok) throw new Error(data.error || `HTTP ${res.status}`);
+    return data;
+  } catch (err) {
+    if (await hasOfflineVaultMirror()) {
+      return queryOfflineVaultReviewNotes(params);
+    }
+    throw err;
+  }
+}
+
 export async function fetchVaultQuestions(params: {
   subject: 'math' | 'control' | 'all';
   book?: string;
@@ -356,10 +429,14 @@ export async function rateVaultQuestion(
       }
       const existingNote = await db.vaultNotes.get(rel).catch(() => undefined);
       if (existingNote) {
+        const nextFm: Record<string, unknown> = { ...existingNote.frontmatter, ...data.updatedFields };
+        if (Array.isArray(errorTags)) {
+          nextFm['错因标签'] = errorTags.map((t) => String(t).trim()).filter(Boolean);
+        }
         await db.vaultNotes
           .put({
             ...existingNote,
-            frontmatter: { ...existingNote.frontmatter, ...data.updatedFields },
+            frontmatter: nextFm,
             raw: patchFrontmatterFields(existingNote.raw, data.updatedFields),
             updatedAt: Date.now(),
           })
@@ -619,6 +696,10 @@ export interface VaultSubjectStatsResponse {
       wrong: number;
       ai: number;
       avgProficiency: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
     };
     control: {
       notes: number;
@@ -629,10 +710,42 @@ export interface VaultSubjectStatsResponse {
       wrong: number;
       ai: number;
       avgProficiency: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
     };
-    english: { notes: number };
-    politics?: { notes: number };
-    other: { notes: number };
+    english: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+    politics?: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+    other: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+  };
+  conceptSummary?: {
+    total: number;
+    started: number;
+    dueToday: number;
+    overdue: number;
+    wrong: number;
+    queue: number;
+    mastered: number;
+    avgProficiency: number;
   };
   error?: string;
 }

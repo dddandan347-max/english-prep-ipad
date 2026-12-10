@@ -32,6 +32,7 @@ export type StatsFilterTarget = {
   book?: string;
   chapter?: string;
   status?: 'all' | 'todo' | 'done' | 'due' | 'wrong' | 'ai';
+  reviewTarget?: 'questions' | 'concepts';
 };
 
 interface SubjectStatsPanelProps {
@@ -554,10 +555,13 @@ export const SubjectStatsPanel: React.FC<SubjectStatsPanelProps> = ({
                   <span>全科今日待复习</span>
                 </div>
                 <div className="mt-1.5 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
-                  {vaultStats.summary.dueToday + politicsStats.due}
+                  {vaultStats.summary.dueToday +
+                    politicsStats.due +
+                    (vaultStats.conceptSummary?.dueToday ?? 0)}
                 </div>
                 <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
-                  含逾期 {vaultStats.summary.overdue} 题 · 政治 {politicsStats.due} 题 →
+                  题卡 {vaultStats.summary.dueToday + politicsStats.due} · 考点{' '}
+                  {vaultStats.conceptSummary?.dueToday ?? 0} 篇 →
                 </div>
               </button>
 
@@ -855,12 +859,18 @@ const VaultStatsDetailSection: React.FC<{
 
           <button
             type="button"
-            onClick={() => onSwitchMode('notes')}
+            onClick={() => onSwitchMode('review', { reviewTarget: 'concepts' })}
             className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3.5 text-left shadow-2xs transition-colors hover:border-emerald-500"
           >
-            <div className="text-[11px] font-bold text-[var(--text-secondary)]">配套考点笔记</div>
-            <div className="mt-1.5 text-2xl font-extrabold">{summary.notesCount}</div>
-            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">点击阅读笔记树 →</div>
+            <div className="text-[11px] font-bold text-[var(--text-secondary)]">配套考点 FSRS 复习</div>
+            <div className="mt-1.5 text-2xl font-extrabold">
+              {stats.conceptSummary ? stats.conceptSummary.dueToday : summary.notesCount}
+            </div>
+            <div className="mt-0.5 text-[11px] text-[var(--text-secondary)]">
+              {stats.conceptSummary
+                ? `已学 ${stats.conceptSummary.started}/${stats.conceptSummary.total} 篇 · 点此复习 →`
+                : '共 ' + summary.notesCount + ' 篇 · 点此复习 →'}
+            </div>
           </button>
         </div>
       )}

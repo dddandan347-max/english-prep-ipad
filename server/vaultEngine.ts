@@ -18,6 +18,19 @@ export interface VaultNoteMeta {
   subject: VaultSubject;
   sp: number; // sort priority (总览=-1, source_para/seq, else 999999)
   tags: string[];
+  hasFsrs: boolean;
+  chapter: string;
+  textbook: string;
+  frequency: string;
+  lastRating: string;
+  lastReview: string;
+  nextReview: string;
+  intervalDays: number;
+  proficiency: number;
+  reps: number;
+  errors: number;
+  ease: number;
+  errorTags: string[];
 }
 
 export interface VaultTreeNode {
@@ -184,6 +197,70 @@ function parseScalar(raw: string): unknown {
   if (raw !== unquoted) return unquoted;
   if (/^-?\d+(\.\d+)?$/.test(unquoted)) return Number(unquoted);
   return unquoted;
+}
+
+function isExcludedReviewNote(relPosix: string): boolean {
+  const parts = relPosix.split('/');
+  for (const seg of parts) {
+    if (seg.startsWith('_备份') || seg.startsWith('_归档') || seg.startsWith('_模板')) {
+      return true;
+    }
+  }
+  const base = parts[parts.length - 1] || '';
+  return base.startsWith('_模板');
+}
+
+function normalizeNoteChapter(relPosix: string, fm: Record<string, unknown>): string {
+  const raw = String(fm['章节'] || fm.chapter || '').trim();
+  if (raw) return raw;
+  const parts = relPosix.split('/');
+  if (parts.length >= 3) return parts[1] || parts[0] || '其他';
+  return parts[0] || '其他';
+}
+
+function buildVaultNoteMeta(
+  relPosix: string,
+  title: string,
+  subject: VaultSubject,
+  fm: Record<string, unknown>
+): VaultNoteMeta {
+  const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
+  const rawErrTags = fm['错因标签'];
+  const errorTags = Array.isArray(rawErrTags)
+    ? rawErrTags.map(String).filter(Boolean)
+    : typeof rawErrTags === 'string' && rawErrTags.trim()
+    ? rawErrTags.split(/[,，]/).map((s) => s.trim()).filter(Boolean)
+    : [];
+  const hasFsrsKeys =
+    '上次评分' in fm ||
+    '上次复习' in fm ||
+    '下次复习' in fm ||
+    '间隔天' in fm ||
+    '熟练度' in fm ||
+    '复习次数' in fm ||
+    '错误次数' in fm ||
+    '待评分' in fm;
+
+  return {
+    rel: relPosix,
+    title,
+    subject,
+    sp: computeSortPriority(title, fm),
+    tags,
+    hasFsrs: hasFsrsKeys && !isExcludedReviewNote(relPosix),
+    chapter: normalizeNoteChapter(relPosix, fm),
+    textbook: String(fm.textbook || fm['书目'] || '').trim(),
+    frequency: String(fm.frequency || fm['考频'] || '').trim(),
+    lastRating: String(fm['上次评分'] || '未做').trim() || '未做',
+    lastReview: String(fm['上次复习'] || '').trim(),
+    nextReview: String(fm['下次复习'] || '').trim(),
+    intervalDays: Number(fm['间隔天'] ?? 0) || 0,
+    proficiency: Number(fm['熟练度'] ?? 0) || 0,
+    reps: Number(fm['复习次数'] ?? 0) || 0,
+    errors: Number(fm['错误次数'] ?? 0) || 0,
+    ease: Number(fm.ease ?? 2.5) || 2.5,
+    errorTags,
+  };
 }
 
 function computeSortPriority(title: string, fm: Record<string, unknown>): number {
@@ -420,7 +497,14 @@ async function scanVaultInternal(): Promise<VaultIndexSnapshot> {
     for (const ent of entries) {
       const name = ent.name;
       if (ent.isDirectory()) {
-        if (SKIP_DIRS.has(name) || name.startsWith('_tmp') || name.startsWith('_备份')) continue;
+        if (
+          SKIP_DIRS.has(name) ||
+          name.startsWith('_tmp') ||
+          name.startsWith('_备份') ||
+          name.startsWith('_归档')
+        ) {
+          continue;
+        }
         const childRel = relDirPosix ? `${relDirPosix}/${name}` : name;
         await walk(path.join(absDir, name), childRel);
         continue;
@@ -455,22 +539,15 @@ async function scanVaultInternal(): Promise<VaultIndexSnapshot> {
       let head = '';
       try {
         const fh = await fsp.open(path.join(absDir, name), 'r');
-        const buf = Buffer.alloc(1200);
-        const { bytesRead } = await fh.read(buf, 0, 1200, 0);
+        const buf = Buffer.alloc(2048);
+        const { bytesRead } = await fh.read(buf, 0, 2048, 0);
         await fh.close();
         head = buf.toString('utf8', 0, bytesRead);
       } catch {
         head = '';
       }
       const { fm } = parseFrontmatter(head);
-      const tags = Array.isArray(fm.tags) ? fm.tags.map(String) : [];
-      notesByRel.set(relPosix, {
-        rel: relPosix,
-        title: baseNoExt,
-        subject,
-        sp: computeSortPriority(baseNoExt, fm),
-        tags,
-      });
+      notesByRel.set(relPosix, buildVaultNoteMeta(relPosix, baseNoExt, subject, fm));
       if (!notePathByBasename.has(baseNoExt.toLowerCase())) {
         notePathByBasename.set(baseNoExt.toLowerCase(), relPosix);
       }
@@ -768,6 +845,17 @@ export async function atomicWriteVaultFile(relPosix: string, newContent: string)
       cachedIndex.questionsByRel.set(relPosix, updatedQ);
       const idx = cachedIndex.questionsList.findIndex((q) => q.rel === relPosix);
       if (idx >= 0) cachedIndex.questionsList[idx] = updatedQ;
+    } else if (relPosix.endsWith('.md')) {
+      const baseNoExt = path.posix.basename(relPosix, '.md');
+      const isQCard = relPosix.includes('/题库/') && baseNoExt.startsWith('题-');
+      if (!isQCard) {
+        const subject = classifySubject(relPosix);
+        const { fm } = parseFrontmatter(newContent);
+        cachedIndex.notesByRel.set(relPosix, buildVaultNoteMeta(relPosix, baseNoExt, subject, fm));
+        if (!cachedIndex.notePathByBasename.has(baseNoExt.toLowerCase())) {
+          cachedIndex.notePathByBasename.set(baseNoExt.toLowerCase(), relPosix);
+        }
+      }
     }
   }
 }
@@ -964,6 +1052,175 @@ function loadFsrsCfgFromVault(): FsrsConfig {
   return DEFAULT_FSRS_CONFIG;
 }
 
+export type VaultConceptReviewStatus = 'queue' | 'due' | 'wrong' | 'started' | 'unstarted' | 'all';
+
+export interface VaultReviewNoteItem {
+  rel: string;
+  title: string;
+  subject: VaultSubject;
+  sp: number;
+  tags: string[];
+  chapter: string;
+  textbook: string;
+  frequency: string;
+  lastRating: string;
+  lastReview: string;
+  nextReview: string;
+  intervalDays: number;
+  proficiency: number;
+  reps: number;
+  errors: number;
+  ease: number;
+  errorTags: string[];
+  isDue: boolean;
+  isOverdue: boolean;
+  overdueDays: number;
+  isWrong: boolean;
+}
+
+export interface VaultReviewNotesResponse {
+  ok: boolean;
+  total: number;
+  items: VaultReviewNoteItem[];
+  chapters: string[];
+  counts: {
+    total: number;
+    started: number;
+    due: number;
+    overdue: number;
+    wrong: number;
+    queue: number;
+    mastered: number;
+    unstarted: number;
+  };
+}
+
+function diffIsoDays(fromIso: string, toIso: string): number {
+  if (!fromIso || !toIso) return 0;
+  const a = Date.parse(`${fromIso}T00:00:00Z`);
+  const b = Date.parse(`${toIso}T00:00:00Z`);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return 0;
+  return Math.max(0, Math.round((b - a) / 86400000));
+}
+
+export async function queryVaultReviewNotes(params: {
+  subject?: VaultSubject | 'all';
+  status?: VaultConceptReviewStatus;
+  chapter?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<VaultReviewNotesResponse> {
+  const idx = await getVaultIndex();
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const subjectFilter = params.subject || 'all';
+  const status = params.status || 'queue';
+
+  const baseList: VaultReviewNoteItem[] = [];
+  const chapterSet = new Set<string>();
+  let started = 0;
+  let due = 0;
+  let overdue = 0;
+  let wrong = 0;
+  let queue = 0;
+  let mastered = 0;
+  let unstarted = 0;
+
+  for (const meta of idx.notesByRel.values()) {
+    if (!meta.hasFsrs) continue;
+    if (subjectFilter !== 'all' && meta.subject !== subjectFilter) continue;
+
+    const isStarted = meta.reps >= 1;
+    const isDue = isStarted && Boolean(meta.nextReview) && meta.nextReview <= todayIso;
+    const isOverdue = isStarted && Boolean(meta.nextReview) && meta.nextReview < todayIso;
+    const overdueDays = isOverdue ? diffIsoDays(meta.nextReview, todayIso) : 0;
+    const isWrong = meta.errors > 0 || meta.lastRating === '忘了';
+    const inQueue = isDue || isWrong;
+
+    chapterSet.add(meta.chapter);
+    if (isStarted) started++;
+    else unstarted++;
+    if (isDue) due++;
+    if (isOverdue) overdue++;
+    if (isWrong) wrong++;
+    if (inQueue) queue++;
+    if (isStarted && meta.proficiency >= 100) mastered++;
+
+    baseList.push({
+      rel: meta.rel,
+      title: meta.title,
+      subject: meta.subject,
+      sp: meta.sp,
+      tags: meta.tags,
+      chapter: meta.chapter,
+      textbook: meta.textbook,
+      frequency: meta.frequency,
+      lastRating: meta.lastRating,
+      lastReview: meta.lastReview,
+      nextReview: meta.nextReview,
+      intervalDays: meta.intervalDays,
+      proficiency: meta.proficiency,
+      reps: meta.reps,
+      errors: meta.errors,
+      ease: meta.ease,
+      errorTags: meta.errorTags,
+      isDue,
+      isOverdue,
+      overdueDays,
+      isWrong,
+    });
+  }
+
+  const qLower = (params.q || '').trim().toLowerCase();
+  const filtered = baseList.filter((item) => {
+    if (status === 'queue' && !item.isDue && !item.isWrong) return false;
+    if (status === 'due' && !item.isDue) return false;
+    if (status === 'wrong' && !item.isWrong) return false;
+    if (status === 'started' && item.reps < 1) return false;
+    if (status === 'unstarted' && item.reps >= 1) return false;
+    if (params.chapter && params.chapter !== 'all' && item.chapter !== params.chapter) return false;
+    if (qLower) {
+      const hay = `${item.title} ${item.rel} ${item.chapter} ${item.textbook} ${item.tags.join(' ')}`.toLowerCase();
+      if (!hay.includes(qLower)) return false;
+    }
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if ((a.isDue ? 0 : 1) !== (b.isDue ? 0 : 1)) return (a.isDue ? 0 : 1) - (b.isDue ? 0 : 1);
+    if (a.isDue && b.isDue && a.nextReview !== b.nextReview) {
+      return a.nextReview.localeCompare(b.nextReview);
+    }
+    if ((a.isWrong ? 0 : 1) !== (b.isWrong ? 0 : 1)) return (a.isWrong ? 0 : 1) - (b.isWrong ? 0 : 1);
+    if (a.errors !== b.errors) return b.errors - a.errors;
+    if (a.reps >= 1 && b.reps >= 1 && a.proficiency !== b.proficiency) {
+      return a.proficiency - b.proficiency;
+    }
+    if (a.sp !== b.sp) return a.sp - b.sp;
+    return a.title.localeCompare(b.title, 'zh-CN', { numeric: true });
+  });
+
+  const offset = Math.max(0, Number(params.offset) || 0);
+  const limit = Math.min(500, Math.max(1, Number(params.limit) || 200));
+
+  return {
+    ok: true,
+    total: filtered.length,
+    items: filtered.slice(offset, offset + limit),
+    chapters: Array.from(chapterSet).sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })),
+    counts: {
+      total: baseList.length,
+      started,
+      due,
+      overdue,
+      wrong,
+      queue,
+      mastered,
+      unstarted,
+    },
+  };
+}
+
 export async function rateVaultQuestion(
   relPosix: string,
   rating: string,
@@ -1095,6 +1352,10 @@ export interface VaultSubjectStatsResponse {
       wrong: number;
       ai: number;
       avgProficiency: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
     };
     control: {
       notes: number;
@@ -1105,10 +1366,42 @@ export interface VaultSubjectStatsResponse {
       wrong: number;
       ai: number;
       avgProficiency: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
     };
-    english: { notes: number };
-    politics: { notes: number };
-    other: { notes: number };
+    english: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+    politics: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+    other: {
+      notes: number;
+      notesFsrs?: number;
+      notesStarted?: number;
+      notesDue?: number;
+      notesWrong?: number;
+    };
+  };
+  conceptSummary?: {
+    total: number;
+    started: number;
+    dueToday: number;
+    overdue: number;
+    wrong: number;
+    queue: number;
+    mastered: number;
+    avgProficiency: number;
   };
 }
 
@@ -1125,10 +1418,57 @@ export async function computeVaultSubjectStats(
   const todayIso = now.toISOString().slice(0, 10);
 
   const notesBySubject = { math: 0, control: 0, english: 0, politics: 0, other: 0, total: 0 };
+  const conceptBySubj: Record<
+    VaultSubject,
+    { notesFsrs: number; notesStarted: number; notesDue: number; notesWrong: number; notesOverdue: number; notesMastered: number; profSum: number }
+  > = {
+    math: { notesFsrs: 0, notesStarted: 0, notesDue: 0, notesWrong: 0, notesOverdue: 0, notesMastered: 0, profSum: 0 },
+    control: { notesFsrs: 0, notesStarted: 0, notesDue: 0, notesWrong: 0, notesOverdue: 0, notesMastered: 0, profSum: 0 },
+    english: { notesFsrs: 0, notesStarted: 0, notesDue: 0, notesWrong: 0, notesOverdue: 0, notesMastered: 0, profSum: 0 },
+    politics: { notesFsrs: 0, notesStarted: 0, notesDue: 0, notesWrong: 0, notesOverdue: 0, notesMastered: 0, profSum: 0 },
+    other: { notesFsrs: 0, notesStarted: 0, notesDue: 0, notesWrong: 0, notesOverdue: 0, notesMastered: 0, profSum: 0 },
+  };
   for (const meta of idx.notesByRel.values()) {
     notesBySubject.total++;
     notesBySubject[meta.subject]++;
+    if (meta.hasFsrs) {
+      const c = conceptBySubj[meta.subject];
+      c.notesFsrs++;
+      if (meta.reps >= 1) {
+        c.notesStarted++;
+        c.profSum += meta.proficiency;
+      }
+      if (meta.reps >= 1 && meta.nextReview && meta.nextReview <= todayIso) c.notesDue++;
+      if (meta.reps >= 1 && meta.nextReview && meta.nextReview < todayIso) c.notesOverdue++;
+      if (meta.errors > 0 || meta.lastRating === '忘了') c.notesWrong++;
+      if (meta.reps >= 1 && meta.proficiency >= 100) c.notesMastered++;
+    }
   }
+
+  const conceptSubjs: VaultSubject[] = subject === 'all' ? ['math', 'control', 'english', 'politics', 'other'] : [subject];
+  let cTotal = 0;
+  let cStarted = 0;
+  let cDue = 0;
+  let cOverdue = 0;
+  let cWrong = 0;
+  let cMastered = 0;
+  let cProfSum = 0;
+  for (const sKey of conceptSubjs) {
+    const cs = conceptBySubj[sKey];
+    cTotal += cs.notesFsrs;
+    cStarted += cs.notesStarted;
+    cDue += cs.notesDue;
+    cOverdue += cs.notesOverdue;
+    cWrong += cs.notesWrong;
+    cMastered += cs.notesMastered;
+    cProfSum += cs.profSum;
+  }
+  const conceptQueue = Array.from(idx.notesByRel.values()).filter(
+    (m) =>
+      m.hasFsrs &&
+      (subject === 'all' || m.subject === subject) &&
+      ((m.reps >= 1 && Boolean(m.nextReview) && m.nextReview <= todayIso) || m.errors > 0 || m.lastRating === '忘了')
+  ).length;
 
   const buildSubStats = (subj: 'math' | 'control') => {
     const qs = idx.questionsList.filter((q) => q.subject === subj);
@@ -1155,6 +1495,10 @@ export async function computeVaultSubjectStats(
       wrong,
       ai,
       avgProficiency: started > 0 ? Math.round(profSum / started) : 0,
+      notesFsrs: conceptBySubj[subj].notesFsrs,
+      notesStarted: conceptBySubj[subj].notesStarted,
+      notesDue: conceptBySubj[subj].notesDue,
+      notesWrong: conceptBySubj[subj].notesWrong,
     };
   };
 
@@ -1404,9 +1748,37 @@ export async function computeVaultSubjectStats(
     subjectBreakdown: {
       math: buildSubStats('math'),
       control: buildSubStats('control'),
-      english: { notes: notesBySubject.english },
-      politics: { notes: notesBySubject.politics },
-      other: { notes: notesBySubject.other },
+      english: {
+        notes: notesBySubject.english,
+        notesFsrs: conceptBySubj.english.notesFsrs,
+        notesStarted: conceptBySubj.english.notesStarted,
+        notesDue: conceptBySubj.english.notesDue,
+        notesWrong: conceptBySubj.english.notesWrong,
+      },
+      politics: {
+        notes: notesBySubject.politics,
+        notesFsrs: conceptBySubj.politics.notesFsrs,
+        notesStarted: conceptBySubj.politics.notesStarted,
+        notesDue: conceptBySubj.politics.notesDue,
+        notesWrong: conceptBySubj.politics.notesWrong,
+      },
+      other: {
+        notes: notesBySubject.other,
+        notesFsrs: conceptBySubj.other.notesFsrs,
+        notesStarted: conceptBySubj.other.notesStarted,
+        notesDue: conceptBySubj.other.notesDue,
+        notesWrong: conceptBySubj.other.notesWrong,
+      },
+    },
+    conceptSummary: {
+      total: cTotal,
+      started: cStarted,
+      dueToday: cDue,
+      overdue: cOverdue,
+      wrong: cWrong,
+      queue: conceptQueue,
+      mastered: cMastered,
+      avgProficiency: cStarted > 0 ? Math.round(cProfSum / cStarted) : 0,
     },
   };
 }

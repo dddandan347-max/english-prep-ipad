@@ -46,6 +46,7 @@ import {
   scheduleFsrsCard,
 } from '../src/services/fsrsScheduler.ts';
 import {
+  atomicWriteVaultFile,
   buildNotesTree,
   classifySubject,
   computeVaultSubjectStats,
@@ -56,6 +57,8 @@ import {
   getVaultIndex,
   getVaultRoot,
   queryVaultQuestions,
+  queryVaultReviewNotes,
+  rateVaultQuestion,
   resolveVaultAsset,
   upsertMarkdownSection,
 } from '../server/vaultEngine.ts';
@@ -64,6 +67,7 @@ import {
   computeBacklinksFromData,
   computeStatsFromData,
   queryQuestionsFromData,
+  queryReviewNotesFromData,
   searchNotesFromData,
   splitFrontmatterClient,
 } from '../src/services/vaultOfflineLogic.ts';
@@ -1827,4 +1831,181 @@ test('politics Vault notes (56 files), 298 MCQs (118 Core Case real + 180 core),
     notesSrc.includes("subject === 'politics'") && notesSrc.includes('saveLastStudyContext'),
     'VaultNotesWorkspace must preserve politics in LastStudyContext'
   );
+});
+
+test('concept review mode: pure query/stats parity, exclusion, priority sort & incremental FSRS rating refresh', async () => {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const yesterdayIso = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const nextWeekIso = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+  const mkNote = (rel, subject, fm = {}) => ({
+    rel,
+    title: path.posix.basename(rel, '.md'),
+    subject,
+    sp: 10,
+    tags: [],
+    frontmatter: fm,
+    content: '# test',
+    raw: '# test',
+    updatedAt: Date.now(),
+  });
+
+  const sampleNotes = [
+    mkNote('考研数学/01-极限/考点-未学新考点.md', 'math', {
+      上次评分: '未做',
+      复习次数: 0,
+      熟练度: 0,
+      错误次数: 0,
+    }),
+    mkNote('考研数学/01-极限/考点-今日到期.md', 'math', {
+      上次评分: '良好',
+      上次复习: yesterdayIso,
+      下次复习: todayIso,
+      复习次数: 2,
+      熟练度: 65,
+      错误次数: 0,
+    }),
+    mkNote('考研数学/01-极限/考点-历史逾期.md', 'math', {
+      上次评分: '困难',
+      上次复习: yesterdayIso,
+      下次复习: yesterdayIso,
+      复习次数: 2,
+      熟练度: 40,
+      错误次数: 1,
+    }),
+    mkNote('考研数学/01-极限/考点-仅错未到期.md', 'math', {
+      上次评分: '忘了',
+      上次复习: todayIso,
+      下次复习: nextWeekIso,
+      复习次数: 3,
+      熟练度: 30,
+      错误次数: 2,
+    }),
+    mkNote('考研数学/01-极限/考点-已排未来.md', 'math', {
+      上次评分: '简单',
+      上次复习: todayIso,
+      下次复习: nextWeekIso,
+      复习次数: 4,
+      熟练度: 100,
+      错误次数: 0,
+    }),
+    mkNote('考研数学/01-极限/01 总览无FSRS.md', 'math', { tags: ['总览'] }),
+    mkNote('考研复习/_备份-归档幽灵页-20261101/幽灵.md', 'other', {
+      上次评分: '困难',
+      下次复习: yesterdayIso,
+      复习次数: 1,
+    }),
+    mkNote('考研政治/01-马原/01-导论.md', 'politics', {
+      上次评分: '未做',
+      复习次数: 0,
+      熟练度: 0,
+    }),
+    mkNote('离散数学/01-命题逻辑-考点精讲.md', 'other', {
+      上次评分: '未做',
+      复习次数: 0,
+      熟练度: 0,
+    }),
+  ];
+
+  // Queue excludes future-scheduled non-wrong notes, non-FSRS notes, and _备份 ghost notes
+  const mathQueue = queryReviewNotesFromData(sampleNotes, { subject: 'math', status: 'queue' });
+  assert.equal(mathQueue.counts.total, 5);
+  assert.equal(mathQueue.counts.started, 4);
+  assert.equal(mathQueue.counts.due, 2);
+  assert.equal(mathQueue.counts.overdue, 1);
+  assert.equal(mathQueue.counts.wrong, 2);
+  assert.equal(mathQueue.counts.queue, 3);
+  assert.equal(mathQueue.counts.unstarted, 1);
+  assert.deepEqual(
+    mathQueue.items.map((x) => x.title),
+    ['考点-历史逾期', '考点-今日到期', '考点-仅错未到期']
+  );
+
+  // _备份 ghost note must be excluded even under all
+  const allNotes = queryReviewNotesFromData(sampleNotes, { subject: 'all', status: 'all' });
+  assert.ok(!allNotes.items.some((x) => x.rel.includes('_备份')));
+  assert.ok(allNotes.items.some((x) => x.subject === 'politics'));
+  assert.ok(allNotes.items.some((x) => x.rel.startsWith('离散数学/')));
+
+  // Offline stats includes conceptSummary and subjectBreakdown concept counts
+  const sampleStats = computeStatsFromData(sampleNotes, [], 'all');
+  assert.equal(sampleStats.conceptSummary?.dueToday, 2);
+  assert.equal(sampleStats.subjectBreakdown.math.notesDue, 2);
+  assert.equal(sampleStats.subjectBreakdown.politics?.notesFsrs, 1);
+  assert.equal(sampleStats.subjectBreakdown.other.notesFsrs, 1);
+
+  // Server queryVaultReviewNotes vs offline queryReviewNotesFromData parity on real Vault
+  const [bundle, serverMathQueue, serverPolUnstarted, serverAllStats] = await Promise.all([
+    exportVaultOfflineBundle(),
+    queryVaultReviewNotes({ subject: 'math', status: 'queue', limit: 300 }),
+    queryVaultReviewNotes({ subject: 'politics', status: 'unstarted', limit: 100 }),
+    computeVaultSubjectStats('all'),
+  ]);
+  assert.equal(serverMathQueue.ok, true);
+  assert.ok(serverMathQueue.counts.total > 500, 'real math vault should have >500 FSRS concept notes');
+  assert.ok(serverMathQueue.items.length > 0, 'real math vault should have due/wrong concept notes');
+  assert.ok(
+    !serverMathQueue.items.some((it) => it.rel.includes('_备份') || it.rel.includes('_归档')),
+    'concept review queue must exclude _备份 / _归档 files'
+  );
+  assert.ok(serverPolUnstarted.items.length >= 50, 'politics unstarted concepts should cover core case notes');
+  assert.ok((serverAllStats.conceptSummary?.total || 0) > 800);
+
+  const clientNotes = bundle.notes.map((n) => ({ ...n, updatedAt: Date.now() }));
+  const offlineMathQueue = queryReviewNotesFromData(clientNotes, { subject: 'math', status: 'queue', limit: 300 });
+  assert.equal(offlineMathQueue.total, serverMathQueue.total);
+  assert.equal(offlineMathQueue.counts.due, serverMathQueue.counts.due);
+
+  // Isolated temp vault incremental cache refresh test on rateVaultQuestion
+  const os = await import('node:os');
+  const tmpVault = fs.mkdtempSync(path.join(os.tmpdir(), 'engprep-concept-review-'));
+  const prevKbRoot = process.env.KB_VAULT_ROOT;
+  try {
+    const relNote = '考研数学/01-测试/考点-增量刷新验证.md';
+    const absNote = path.join(tmpVault, ...relNote.split('/'));
+    fs.mkdirSync(path.dirname(absNote), { recursive: true });
+    fs.writeFileSync(
+      absNote,
+      [
+        '---',
+        'tags: [考研数学, 核心考点]',
+        '上次评分: 未做',
+        '上次复习: ',
+        '下次复习: ',
+        '间隔天: 0',
+        '熟练度: 0',
+        '复习次数: 0',
+        '错误次数: 0',
+        'ease: 2.5',
+        '---',
+        '',
+        '# 考点-增量刷新验证',
+        '',
+        '内容正文',
+      ].join('\n'),
+      'utf8'
+    );
+    process.env.KB_VAULT_ROOT = tmpVault;
+    await getVaultIndex(true);
+
+    const before = await queryVaultReviewNotes({ subject: 'math', status: 'unstarted' });
+    assert.equal(before.items.length, 1);
+    assert.equal(before.items[0].reps, 0);
+
+    // Rate "忘了" -> reps becomes 1, errors becomes 1 -> immediately appears in queue without rescan!
+    const rateRes = await rateVaultQuestion(relNote, '忘了', ['概念混淆']);
+    assert.equal(rateRes.ok, true);
+
+    const after = await queryVaultReviewNotes({ subject: 'math', status: 'queue' });
+    assert.equal(after.counts.unstarted, 0);
+    assert.equal(after.items.length, 1);
+    assert.equal(after.items[0].reps, 1);
+    assert.equal(after.items[0].errors, 1);
+    assert.deepEqual(after.items[0].errorTags, ['概念混淆']);
+  } finally {
+    if (prevKbRoot === undefined) delete process.env.KB_VAULT_ROOT;
+    else process.env.KB_VAULT_ROOT = prevKbRoot;
+    await getVaultIndex(true);
+    fs.rmSync(tmpVault, { recursive: true, force: true });
+  }
 });

@@ -14,6 +14,7 @@ import {
   isForceVaultOfflineMode,
   posixBasename,
   queryQuestionsFromData,
+  queryReviewNotesFromData,
   saveOfflineVaultMeta,
   searchNotesFromData,
   setForceVaultOfflineMode,
@@ -23,9 +24,11 @@ import {
 } from './vaultOfflineLogic';
 import type {
   NoteBacklinksResponse,
+  VaultConceptReviewStatus,
   VaultNoteResponse,
   VaultQuestionItem,
   VaultQuestionsResponse,
+  VaultReviewNotesResponse,
   VaultSearchHit,
   VaultSubject,
   VaultSubjectStatsResponse,
@@ -38,6 +41,7 @@ export {
   getOfflineVaultMeta,
   isForceVaultOfflineMode,
   queryQuestionsFromData,
+  queryReviewNotesFromData,
   searchNotesFromData,
   setForceVaultOfflineMode,
   splitFrontmatterClient,
@@ -222,6 +226,18 @@ export async function queryOfflineVaultQuestions(params: {
 }): Promise<VaultQuestionsResponse> {
   const questions = await db.vaultQuestions.toArray();
   return queryQuestionsFromData(questions, params);
+}
+
+export async function queryOfflineVaultReviewNotes(params: {
+  subject?: VaultSubject | 'all';
+  status?: VaultConceptReviewStatus;
+  chapter?: string;
+  q?: string;
+  limit?: number;
+  offset?: number;
+}): Promise<VaultReviewNotesResponse> {
+  const notes = await db.vaultNotes.toArray();
+  return queryReviewNotesFromData(notes, params);
 }
 
 export async function computeOfflineVaultStats(

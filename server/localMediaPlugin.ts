@@ -21,7 +21,9 @@ import {
   getNoteBacklinks,
   getVaultIndex,
   queryVaultQuestions,
+  queryVaultReviewNotes,
   rateVaultQuestion,
+  type VaultConceptReviewStatus,
   readVaultNote,
   resolveVaultAsset,
   searchVaultNotes,
@@ -1788,6 +1790,25 @@ function attachMediaMiddlewares(
           res.statusCode = 500;
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'OCR 识别失败' }));
+        });
+      return;
+    }
+
+    if (parsed.pathname === '/api/vault/review-notes' && req.method === 'GET') {
+      const subject = (parsed.searchParams.get('subject') || 'all') as VaultSubject | 'all';
+      const status = (parsed.searchParams.get('status') || 'queue') as VaultConceptReviewStatus;
+      const chapter = parsed.searchParams.get('chapter') || 'all';
+      const q = parsed.searchParams.get('q') || '';
+      const limit = Number(parsed.searchParams.get('limit')) || 200;
+      const offset = Number(parsed.searchParams.get('offset')) || 0;
+      void queryVaultReviewNotes({ subject, status, chapter, q, limit, offset })
+        .then((data) => {
+          sendJsonCompressed(req, res, data);
+        })
+        .catch((err) => {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : '考点复习队列加载失败' }));
         });
       return;
     }
