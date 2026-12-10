@@ -4,34 +4,44 @@ import {
   ChevronLeft,
   ChevronRight,
   Columns2,
+  Eraser,
   Eye,
   EyeOff,
   FilePlus2,
   Grid,
   Hand,
+  Highlighter,
+  Lasso,
   Maximize2,
   Minimize2,
   MoveVertical,
   PenTool,
   Play,
+  Redo2,
   Shapes,
   Trash2,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import type { InkStroke } from '@/types/ink';
 import { vaultAssetUrl } from '@/services/vaultService';
 import {
+  clampScratchpadHeight,
   clampScratchpadZoom,
   computePinchAnchorScroll,
+  computeResponsivePaperSize,
   detectMaxScratchpadPage,
   getScratchpadAnchorId,
+  loadScratchpadHeight,
   loadScratchpadTemplate,
   PAPER_BASE_H,
   PAPER_BASE_W,
   renderStrokesToPngDataUrl,
   savePencilOnlyPreference,
+  saveScratchpadHeight,
   saveScratchpadTemplate,
+  SCRATCHPAD_DEFAULT_HEIGHT,
   SCRATCHPAD_MAX_ZOOM,
   SCRATCHPAD_MIN_ZOOM,
   SCRATCHPAD_TEMPLATES,
@@ -56,6 +66,10 @@ interface ZoomableScratchpadProps {
   onTogglePrevInk: () => void;
   onInkHistoryPush: (action: InkHistoryAction) => void;
   onClearPageStrokes: (anchorId: string, strokes: InkStroke[]) => Promise<void>;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
   onDiagnoseScratchpad?: (pngDataUrl: string) => void;
   diagnosing?: boolean;
   externalAddPageSignal?: number;
@@ -64,27 +78,49 @@ interface ZoomableScratchpadProps {
   onPencilToggleAction?: () => void;
 }
 
+const PEN_COLOR_PRESETS = [
+  { color: '#1e293b', label: '墨黑', swatch: '#1e293b' },
+  { color: '#2563eb', label: '经典蓝', swatch: '#2563eb' },
+  { color: '#dc2626', label: '批改红', swatch: '#dc2626' },
+  { color: '#059669', label: '翠绿', swatch: '#059669' },
+] as const;
+
+const PEN_SIZE_PRESETS = [
+  { size: 2.0, label: '细', dotPx: 4 },
+  { size: 3.2, label: '中', dotPx: 6 },
+  { size: 5.0, label: '粗', dotPx: 8 },
+] as const;
+
 const TEMPLATE_STYLE: Record<ScratchpadTemplate, React.CSSProperties> = {
   dot: {
-    backgroundImage: 'radial-gradient(rgba(148, 163, 184, 0.55) 1px, transparent 1px)',
+    backgroundImage: 'radial-gradient(rgba(120, 113, 108, 0.36) 1.05px, transparent 1.05px)',
     backgroundSize: '20px 20px',
   },
   grid: {
     backgroundImage:
-      'linear-gradient(to right, rgba(148, 163, 184, 0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px)',
+      'linear-gradient(to right, rgba(120, 113, 108, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(120, 113, 108, 0.16) 1px, transparent 1px)',
     backgroundSize: '24px 24px',
   },
   lined: {
-    backgroundImage: 'linear-gradient(to bottom, rgba(148, 163, 184, 0.28) 1px, transparent 1px)',
+    backgroundImage: 'linear-gradient(to bottom, rgba(120, 113, 108, 0.22) 1px, transparent 1px)',
     backgroundSize: '100% 30px',
   },
   axes: {
     backgroundImage:
-      'linear-gradient(to right, rgba(148, 163, 184, 0.16) 1px, transparent 1px), linear-gradient(to bottom, rgba(148, 163, 184, 0.16) 1px, transparent 1px)',
+      'linear-gradient(to right, rgba(120, 113, 108, 0.13) 1px, transparent 1px), linear-gradient(to bottom, rgba(120, 113, 108, 0.13) 1px, transparent 1px)',
     backgroundSize: '22px 22px',
   },
   blank: {},
 };
+
+function isSameColor(a: string, b: string): boolean {
+  const norm = (c: string) => {
+    const low = c.toLowerCase();
+    if (low === '#1d4ed8') return '#2563eb';
+    return low;
+  };
+  return norm(a) === norm(b);
+}
 
 export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   paperId,
@@ -101,6 +137,10 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   onTogglePrevInk,
   onInkHistoryPush,
   onClearPageStrokes,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
   onDiagnoseScratchpad,
   diagnosing = false,
   externalAddPageSignal = 0,
@@ -110,7 +150,10 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
 }) => {
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const [zoom, setZoom] = useState(1);
-  const [tallMode, setTallMode] = useState(false);
+  const [viewportHeight, setViewportHeight] = useState<number>(() => loadScratchpadHeight());
+  const [resizingHeight, setResizingHeight] = useState(false);
+  const [viewportWidth, setViewportWidth] = useState<number>(PAPER_BASE_W);
+
   const [fullscreen, setFullscreen] = useState(false);
   const [showFsQuestion, setShowFsQuestion] = useState(false);
   const [page, setPage] = useState(1);
@@ -123,12 +166,50 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
   const pinchStateRef = useRef<{ dist: number; zoom: number } | null>(null);
+  const resizeDragRef = useRef<{ startY: number; startH: number } | null>(null);
 
   useEffect(() => {
     setPage(1);
     setExtraPages(1);
     setReplayCount(null);
   }, [sectionId]);
+
+  // Measure actual container width so 100% zoom always spans edge-to-edge cleanly
+  useEffect(() => {
+    const vp = viewportRef.current;
+    if (!vp) return;
+    const measure = () => {
+      const avail = Math.floor(vp.clientWidth - 2);
+      if (avail > 0) {
+        setViewportWidth((prev) => (Math.abs(prev - avail) < 2 ? prev : avail));
+      }
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(vp);
+    return () => ro.disconnect();
+  }, [fullscreen, splitCompare]);
+
+  // Esc exits fullscreen drafting mode
+  useEffect(() => {
+    if (!fullscreen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [fullscreen]);
+
+  const paperSize = useMemo(
+    () =>
+      computeResponsivePaperSize(
+        splitCompare && mode === 'review' ? Math.max(640, viewportWidth) : viewportWidth
+      ),
+    [viewportWidth, splitCompare, mode]
+  );
 
   const maxSavedPage = useMemo(
     () => detectMaxScratchpadPage(allRoundStrokes.map((s) => s.anchorId)),
@@ -156,7 +237,6 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     return prevPageStrokes.slice(0, replayCount);
   }, [prevPageStrokes, replayCount]);
 
-  // Replay timer when replayCount !== null
   useEffect(() => {
     if (replayCount === null) return;
     if (replayCount >= prevPageStrokes.length) return;
@@ -179,39 +259,49 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     return [...ghosted, ...pageStrokes];
   }, [pageStrokes, prevPageStrokes, visiblePrevForReplay, showPrevInk, replayCount, mode]);
 
-  const applyZoomAnchored = useCallback((targetZoom: number, focalClientX?: number, focalClientY?: number) => {
-    const clamped = clampScratchpadZoom(targetZoom);
-    const vp = viewportRef.current;
-    if (!vp) {
+  const applyZoomAnchored = useCallback(
+    (targetZoom: number, focalClientX?: number, focalClientY?: number) => {
+      const clamped = clampScratchpadZoom(targetZoom);
+      const vp = viewportRef.current;
+      if (!vp) {
+        setZoom(clamped);
+        return;
+      }
+      const rect = vp.getBoundingClientRect();
+      const focalX = focalClientX !== undefined ? focalClientX - rect.left : vp.clientWidth / 2;
+      const focalY = focalClientY !== undefined ? focalClientY - rect.top : vp.clientHeight / 2;
+      const nextScroll = computePinchAnchorScroll({
+        oldZoom: zoomRef.current,
+        newZoom: clamped,
+        scrollLeft: vp.scrollLeft,
+        scrollTop: vp.scrollTop,
+        focalX,
+        focalY,
+      });
+      zoomRef.current = clamped;
       setZoom(clamped);
-      return;
-    }
-    const rect = vp.getBoundingClientRect();
-    const focalX = focalClientX !== undefined ? focalClientX - rect.left : vp.clientWidth / 2;
-    const focalY = focalClientY !== undefined ? focalClientY - rect.top : vp.clientHeight / 2;
-    const nextScroll = computePinchAnchorScroll({
-      oldZoom: zoomRef.current,
-      newZoom: clamped,
-      scrollLeft: vp.scrollLeft,
-      scrollTop: vp.scrollTop,
-      focalX,
-      focalY,
-    });
-    zoomRef.current = clamped;
-    setZoom(clamped);
-    window.requestAnimationFrame(() => {
-      if (!viewportRef.current) return;
-      viewportRef.current.scrollLeft = nextScroll.scrollLeft;
-      viewportRef.current.scrollTop = nextScroll.scrollTop;
-    });
-  }, []);
+      window.requestAnimationFrame(() => {
+        if (!viewportRef.current) return;
+        viewportRef.current.scrollLeft = nextScroll.scrollLeft;
+        viewportRef.current.scrollTop = nextScroll.scrollTop;
+      });
+    },
+    []
+  );
 
   const handleFitWidth = useCallback(() => {
     const vp = viewportRef.current;
-    if (!vp) return;
-    const available = Math.max(320, vp.clientWidth - 16);
-    applyZoomAnchored(available / PAPER_BASE_W);
-  }, [applyZoomAnchored]);
+    if (!vp) {
+      setZoom(1);
+      return;
+    }
+    const available = Math.max(320, vp.clientWidth - 2);
+    const targetZoom = available >= paperSize.width ? 1 : available / paperSize.width;
+    applyZoomAnchored(targetZoom);
+    window.requestAnimationFrame(() => {
+      if (viewportRef.current) viewportRef.current.scrollLeft = 0;
+    });
+  }, [applyZoomAnchored, paperSize.width]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -278,6 +368,31 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     };
   }, [applyZoomAnchored, fullscreen]);
 
+  // Drag resize handle at bottom of scratchpad viewport
+  useEffect(() => {
+    if (!resizingHeight) return;
+    let latestHeight = viewportHeight;
+    const onMove = (e: PointerEvent) => {
+      if (!resizeDragRef.current) return;
+      const dy = e.clientY - resizeDragRef.current.startY;
+      latestHeight = clampScratchpadHeight(resizeDragRef.current.startH + dy);
+      setViewportHeight(latestHeight);
+    };
+    const onUp = () => {
+      resizeDragRef.current = null;
+      setResizingHeight(false);
+      saveScratchpadHeight(latestHeight);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onUp);
+    return () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onUp);
+    };
+  }, [resizingHeight, viewportHeight]);
+
   const pencilOnly = !inkConfig.allowTouchOrMouseDraw;
   const togglePencilOnly = () => {
     const nextPencilOnly = !pencilOnly;
@@ -328,30 +443,194 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
     saveScratchpadTemplate(next);
   };
 
+  const isTall = viewportHeight >= 600;
+  const toggleTallMode = () => {
+    const next = isTall ? SCRATCHPAD_DEFAULT_HEIGHT : 680;
+    setViewportHeight(next);
+    saveScratchpadHeight(next);
+  };
+
   const activeTemplateLabel = SCRATCHPAD_TEMPLATES.find((t) => t.key === template)?.label || '点阵';
+  const scaledW = Math.round(paperSize.width * zoom);
+  const scaledH = Math.round(paperSize.height * zoom);
 
   const outerClass = fullscreen
     ? 'fixed inset-0 z-50 flex flex-col bg-[var(--bg-panel)] p-3 sm:p-4'
-    : 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-3 shadow-2xs';
-
-  const viewportHeightClass = fullscreen
-    ? 'flex-1 min-h-0'
-    : tallMode
-    ? 'h-[600px]'
-    : 'h-[380px]';
+    : 'ui-card rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-panel)] p-2.5 sm:p-3';
 
   return (
-    <div className={outerClass}>
-      {/* Scratchpad Toolbar */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+    <div data-testid="scratchpad-container" className={outerClass}>
+      {/* Unified Compact Scratchpad Toolbar */}
+      <div
+        data-testid="scratchpad-toolbar"
+        className="mb-2 flex flex-wrap items-center justify-between gap-1.5 text-xs"
+      >
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex items-center gap-1.5 font-bold">
+          <span className="inline-flex items-center gap-1 font-extrabold text-[var(--text-primary)]">
             <PenTool className="h-3.5 w-3.5 text-indigo-600 dark:text-indigo-300" />
             <span>
-              演算草稿纸
-              {mode === 'review' ? `（第 ${round} 轮重做）` : ''}
+              草稿纸
+              {mode === 'review' ? `（第${round}轮）` : ''}
             </span>
           </span>
+
+          {/* Direct Pen Colors + Stroke Widths + Highlighter + Eraser + Lasso + Undo/Redo */}
+          <div className="inline-flex flex-wrap items-center gap-0.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/90 px-1 py-0.5">
+            {PEN_COLOR_PRESETS.map((preset) => {
+              const active =
+                inkConfig.enabled &&
+                inkConfig.tool === 'pen' &&
+                isSameColor(inkConfig.color, preset.color);
+              return (
+                <button
+                  key={preset.color}
+                  type="button"
+                  data-testid={`scratchpad-color-${preset.label}`}
+                  title={preset.label}
+                  onClick={() =>
+                    onChangeInkConfig((c) => ({
+                      ...c,
+                      enabled: true,
+                      tool: 'pen',
+                      color: preset.color,
+                    }))
+                  }
+                  className={`ui-press flex h-6 w-6 items-center justify-center rounded-lg transition-all ${
+                    active
+                      ? 'bg-indigo-600/15 ring-2 ring-indigo-500'
+                      : 'hover:bg-[var(--bg-panel)]'
+                  }`}
+                >
+                  <span
+                    className="h-3 w-3 rounded-full border border-black/15"
+                    style={{ backgroundColor: preset.swatch }}
+                  />
+                </button>
+              );
+            })}
+
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+
+            {PEN_SIZE_PRESETS.map((sp) => {
+              const active = Math.abs(inkConfig.size - sp.size) < 0.7;
+              return (
+                <button
+                  key={sp.label}
+                  type="button"
+                  title={`笔粗：${sp.label}`}
+                  onClick={() =>
+                    onChangeInkConfig((c) => ({
+                      ...c,
+                      enabled: true,
+                      size: sp.size,
+                    }))
+                  }
+                  className={`ui-press flex h-6 w-6 items-center justify-center rounded-lg ${
+                    active
+                      ? 'bg-indigo-600/15 text-indigo-700 ring-1 ring-indigo-500/50 dark:text-indigo-200'
+                      : 'text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]'
+                  }`}
+                >
+                  <span
+                    className="rounded-full bg-current"
+                    style={{ width: `${sp.dotPx}px`, height: `${sp.dotPx}px` }}
+                  />
+                </button>
+              );
+            })}
+
+            <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+
+            <button
+              type="button"
+              title="荧光笔"
+              onClick={() =>
+                onChangeInkConfig((c) => ({
+                  ...c,
+                  enabled: true,
+                  tool: 'highlighter',
+                  color: '#facc15',
+                }))
+              }
+              className={`ui-press flex h-6 w-6 items-center justify-center rounded-lg ${
+                inkConfig.enabled && inkConfig.tool === 'highlighter'
+                  ? 'bg-amber-400/30 text-amber-800 ring-1 ring-amber-500 dark:text-amber-200'
+                  : 'text-amber-600 hover:bg-[var(--bg-panel)]'
+              }`}
+            >
+              <Highlighter className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="scratchpad-tool-eraser"
+              title="橡皮擦"
+              onClick={() =>
+                onChangeInkConfig((c) => ({
+                  ...c,
+                  enabled: true,
+                  tool: c.tool === 'eraser' ? 'pen' : 'eraser',
+                }))
+              }
+              className={`ui-press flex h-6 w-6 items-center justify-center rounded-lg ${
+                inkConfig.enabled && inkConfig.tool === 'eraser'
+                  ? 'bg-rose-500/20 text-rose-700 ring-1 ring-rose-500 dark:text-rose-300'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]'
+              }`}
+            >
+              <Eraser className="h-3.5 w-3.5" />
+            </button>
+
+            <button
+              type="button"
+              data-testid="scratchpad-tool-lasso"
+              title="套索圈选并拖动调整草稿布局"
+              onClick={() =>
+                onChangeInkConfig((c) => ({
+                  ...c,
+                  enabled: true,
+                  tool: c.tool === 'lasso' ? 'pen' : 'lasso',
+                }))
+              }
+              className={`ui-press flex h-6 w-6 items-center justify-center rounded-lg ${
+                inkConfig.enabled && inkConfig.tool === 'lasso'
+                  ? 'bg-indigo-600/20 text-indigo-700 ring-1 ring-indigo-500 dark:text-indigo-200'
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--bg-panel)]'
+              }`}
+            >
+              <Lasso className="h-3.5 w-3.5" />
+            </button>
+
+            {(onUndo || onRedo) && (
+              <>
+                <span aria-hidden="true" className="mx-0.5 h-4 w-px bg-[var(--border-subtle)]" />
+                {onUndo && (
+                  <button
+                    type="button"
+                    data-testid="scratchpad-undo-btn"
+                    disabled={!canUndo}
+                    title="撤销上一笔 (Ctrl/Cmd+Z)"
+                    onClick={onUndo}
+                    className="ui-press flex h-6 w-6 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-panel)] disabled:opacity-35"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+                {onRedo && (
+                  <button
+                    type="button"
+                    data-testid="scratchpad-redo-btn"
+                    disabled={!canRedo}
+                    title="重做 (Ctrl/Cmd+Shift+Z)"
+                    onClick={onRedo}
+                    className="ui-press flex h-6 w-6 items-center justify-center rounded-lg text-[var(--text-primary)] hover:bg-[var(--bg-panel)] disabled:opacity-35"
+                  >
+                    <Redo2 className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
 
           <button
             type="button"
@@ -361,44 +640,43 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
                 ? '已开启「仅 Apple Pencil 书写」：手掌/手指可自由拖拽平移与捏合缩放，绝不误触'
                 : '当前允许手指/鼠标书写：点击切回「仅笔书写」防手掌误触'
             }
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-bold transition-colors ${
+            className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-bold transition-colors ${
               pencilOnly
                 ? 'bg-indigo-600 text-white shadow-2xs'
                 : 'border border-amber-500/45 bg-amber-500/15 text-amber-800 dark:text-amber-200'
             }`}
           >
             {pencilOnly ? <PenTool className="h-3 w-3" /> : <Hand className="h-3 w-3" />}
-            <span>{pencilOnly ? '仅笔书写' : '笔+手/鼠标'}</span>
+            <span>{pencilOnly ? '仅笔' : '笔+手'}</span>
           </button>
 
-          {/* #2 Template Switcher */}
           <button
             type="button"
+            data-testid="scratchpad-template-btn"
             onClick={cycleTemplate}
             title="切换草稿底纹（点阵 / 方格 / 横线 / 坐标轴 / 空白）"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold hover:border-indigo-500"
+            className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[11px] font-semibold hover:border-indigo-500"
           >
             <Grid className="h-3 w-3" />
             <span>底纹:{activeTemplateLabel}</span>
           </button>
 
-          {/* #3 Geometric shape snapping */}
           <button
             type="button"
             onClick={() => setShapeSnap((v) => !v)}
             title="绘制直线、圆、直角坐标轴后自动规整吸附"
-            className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+            className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
               shapeSnap
                 ? 'bg-emerald-600 text-white'
                 : 'border border-[var(--border-subtle)] bg-[var(--bg-card)] hover:border-indigo-500'
             }`}
           >
             <Shapes className="h-3 w-3" />
-            <span>{shapeSnap ? '规整:开' : '图形规整'}</span>
+            <span className="hidden sm:inline">{shapeSnap ? '规整:开' : '规整'}</span>
           </button>
 
           {/* Zoom Controls */}
-          <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
+          <div className="inline-flex h-7 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
             <button
               type="button"
               disabled={zoom <= SCRATCHPAD_MIN_ZOOM}
@@ -412,7 +690,7 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
               type="button"
               onClick={() => applyZoomAnchored(1)}
               title="重置为 100%"
-              className="min-w-[44px] px-1 text-center font-mono font-bold hover:text-indigo-600 dark:hover:text-indigo-300"
+              className="num-tabular min-w-[40px] px-1 text-center font-mono font-bold hover:text-indigo-600 dark:hover:text-indigo-300"
             >
               {Math.round(zoom * 100)}%
             </button>
@@ -427,16 +705,17 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
             </button>
             <button
               type="button"
+              data-testid="scratchpad-fit-btn"
               onClick={handleFitWidth}
-              title="缩放以适应当前可视宽度"
+              title="铺满当前可用宽度"
               className="border-l border-[var(--border-subtle)] px-1.5 py-0.5 font-semibold hover:text-indigo-600 dark:hover:text-indigo-300"
             >
-              适应
+              满宽
             </button>
           </div>
 
           {/* Multi-Page Sheet Controls */}
-          <div className="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
+          <div className="inline-flex h-7 items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] p-0.5 text-[11px]">
             <button
               type="button"
               disabled={activePage <= 1}
@@ -446,8 +725,8 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
             >
               <ChevronLeft className="h-3.5 w-3.5" />
             </button>
-            <span className="px-1.5 font-mono font-bold">
-              第 {activePage}/{totalPages} 页
+            <span className="num-tabular px-1.5 font-mono font-bold">
+              {activePage}/{totalPages}页
             </span>
             <button
               type="button"
@@ -480,7 +759,7 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
                 if (png) onDiagnoseScratchpad(png);
               }}
               title="把当前手写演算步骤发给多模态 AI 逐行批改纠错"
-              className="inline-flex items-center gap-1 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-2xs disabled:opacity-40"
+              className="ui-press inline-flex h-7 items-center gap-1 rounded-lg bg-gradient-to-r from-violet-600 to-indigo-600 px-2.5 text-[11px] font-bold text-white shadow-2xs disabled:opacity-40"
             >
               <Bot className="h-3 w-3" />
               <span>{diagnosing ? '批改中…' : 'AI 批改草稿'}</span>
@@ -491,7 +770,7 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
             <button
               type="button"
               onClick={() => setShowFsQuestion((v) => !v)}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold"
+              className="ui-press h-7 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[11px] font-semibold"
             >
               {showFsQuestion ? '收起原题图' : `看原题 (${questionTitle.slice(0, 14)})`}
             </button>
@@ -500,26 +779,27 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
           {!fullscreen && (
             <button
               type="button"
-              onClick={() => setTallMode((v) => !v)}
-              title="切换草稿视口高度"
-              className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
-                tallMode
+              data-testid="scratchpad-tall-btn"
+              onClick={toggleTallMode}
+              title="切换常规高/加高（也可拖拽底部手柄任意调高）"
+              className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
+                isTall
                   ? 'bg-indigo-600/15 text-indigo-700 ring-1 ring-indigo-500/40 dark:text-indigo-300'
                   : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
               }`}
             >
               <MoveVertical className="h-3 w-3" />
-              <span>{tallMode ? '常规高' : '加高'}</span>
+              <span>{isTall ? '常规高' : '加高'}</span>
             </button>
           )}
 
           <button
             type="button"
             onClick={() => setFullscreen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold hover:border-indigo-500"
+            className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[11px] font-semibold hover:border-indigo-500"
           >
             {fullscreen ? <Minimize2 className="h-3 w-3" /> : <Maximize2 className="h-3 w-3" />}
-            <span>{fullscreen ? '退出全屏' : '全屏演算'}</span>
+            <span>{fullscreen ? '退出全屏' : '全屏'}</span>
           </button>
 
           {mode === 'review' && (
@@ -527,42 +807,40 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
               <button
                 type="button"
                 onClick={onTogglePrevInk}
-                className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                   showPrevInk
                     ? 'bg-amber-600 text-white'
                     : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
                 }`}
               >
                 {showPrevInk ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
-                <span>{showPrevInk ? '对比中' : '叠层对比'}</span>
+                <span>{showPrevInk ? '对比中' : '叠层'}</span>
               </button>
               {prevPageStrokes.length > 0 && (
                 <>
                   <button
                     type="button"
                     onClick={() => setSplitCompare((v) => !v)}
-                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                    className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                       splitCompare
                         ? 'bg-blue-600 text-white'
                         : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
                     }`}
                   >
                     <Columns2 className="h-3 w-3" />
-                    <span>分屏对比</span>
+                    <span>分屏</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setReplayCount((c) => (c === null ? 0 : null))
-                    }
-                    className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                    onClick={() => setReplayCount((c) => (c === null ? 0 : null))}
+                    className={`ui-press inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11px] font-semibold ${
                       replayCount !== null
                         ? 'bg-violet-600 text-white'
                         : 'border border-[var(--border-subtle)] bg-[var(--bg-card)]'
                     }`}
                   >
                     <Play className="h-3 w-3" />
-                    <span>{replayCount !== null ? `回放 ${replayCount}/${prevPageStrokes.length}` : '回放笔顺'}</span>
+                    <span>{replayCount !== null ? `回放 ${replayCount}/${prevPageStrokes.length}` : '回放'}</span>
                   </button>
                 </>
               )}
@@ -574,10 +852,10 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
             disabled={pageStrokes.length === 0}
             onClick={() => void onClearPageStrokes(currentAnchorId, pageStrokes)}
             title="清空当前页草稿笔迹（支持撤销恢复）"
-            className="inline-flex items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 py-1 text-[11px] font-semibold hover:border-rose-500/50 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
+            className="ui-press inline-flex h-7 items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-card)] px-2 text-[11px] font-semibold hover:border-rose-500/50 hover:text-rose-600 disabled:opacity-40 dark:hover:text-rose-400"
           >
             <Trash2 className="h-3 w-3" />
-            <span>清空草稿</span>
+            <span>清空</span>
           </button>
         </div>
       </div>
@@ -599,21 +877,26 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
       {/* Optional Split-Compare Pane showing previous round side-by-side */}
       <div className={splitCompare && mode === 'review' ? 'grid grid-cols-1 gap-2 lg:grid-cols-2' : ''}>
         {splitCompare && mode === 'review' && (
-          <div className={`${viewportHeightClass} overflow-auto rounded-xl border border-amber-500/40 bg-amber-500/[0.04]`}>
+          <div
+            style={{ height: fullscreen ? undefined : `${viewportHeight}px` }}
+            className={`${
+              fullscreen ? 'flex-1 min-h-0' : ''
+            } overflow-auto rounded-xl border border-amber-500/40 bg-amber-500/[0.04]`}
+          >
             <div className="border-b border-amber-500/20 px-3 py-1 text-[11px] font-bold text-amber-700 dark:text-amber-300">
               上一轮草稿（第 {Math.max(1, round - 1)} 轮 · 只读对照）
             </div>
             <div
               style={{
-                width: `${Math.round(PAPER_BASE_W * zoom)}px`,
-                height: `${Math.round(PAPER_BASE_H * zoom)}px`,
+                width: `${scaledW}px`,
+                height: `${scaledH}px`,
               }}
               className="relative"
             >
               <div
                 style={{
-                  width: `${PAPER_BASE_W}px`,
-                  height: `${PAPER_BASE_H}px`,
+                  width: `${paperSize.width}px`,
+                  height: `${paperSize.height}px`,
                   transform: `scale(${zoom})`,
                   transformOrigin: '0 0',
                 }}
@@ -626,8 +909,12 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
                   currentLayer="review"
                   inkConfig={{ ...inkConfig, enabled: false, showReviewLayer: true, showExamLayer: true }}
                   strokes={prevPageStrokes}
-                  style={{ width: `${PAPER_BASE_W}px`, height: `${PAPER_BASE_H}px`, ...TEMPLATE_STYLE[template] }}
-                  className="h-full w-full bg-white dark:bg-stone-900"
+                  style={{
+                    width: `${paperSize.width}px`,
+                    height: `${paperSize.height}px`,
+                    ...TEMPLATE_STYLE[template],
+                  }}
+                  className="h-full w-full bg-[#fffdf9] dark:bg-[#1b1a18]"
                 >
                   <div className="pointer-events-none p-2 text-[10px] text-stone-400">上一轮笔迹</div>
                 </InkAnchorOverlay>
@@ -636,78 +923,138 @@ export const ZoomableScratchpad: React.FC<ZoomableScratchpadProps> = ({
           </div>
         )}
 
-        {/* Primary Scrollable + Pinch-Zoomable Drafting Viewport */}
+        {/* Primary Full-Width Scrollable + Pinch-Zoomable Drafting Viewport */}
         <div
           ref={viewportRef}
-          style={{ touchAction: 'pan-x pan-y' }}
-          className={`${viewportHeightClass} overflow-auto rounded-xl border border-dashed border-stone-400/50 bg-stone-100/70 dark:bg-stone-950/70`}
+          data-testid="scratchpad-viewport"
+          style={{
+            touchAction: 'pan-x pan-y',
+            height: fullscreen ? undefined : `${viewportHeight}px`,
+          }}
+          className={`${
+            fullscreen ? 'flex-1 min-h-0' : ''
+          } overflow-auto rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-card)]/55`}
         >
           <div
             style={{
-              width: `${Math.round(PAPER_BASE_W * zoom)}px`,
-              height: `${Math.round(PAPER_BASE_H * zoom)}px`,
+              width: `${scaledW}px`,
+              height: `${scaledH}px`,
             }}
-            className="relative shrink-0"
+            className={`relative shrink-0 ${zoom < 1 ? 'mx-auto shadow-sm' : ''}`}
           >
             <div
               style={{
-                width: `${PAPER_BASE_W}px`,
-                height: `${PAPER_BASE_H}px`,
+                width: `${paperSize.width}px`,
+                height: `${paperSize.height}px`,
                 transform: `scale(${zoom})`,
                 transformOrigin: '0 0',
               }}
             >
-              <InkAnchorOverlay
-                paperId={paperId}
-                sectionId={sectionId}
-                anchorId={currentAnchorId}
-                round={round}
-                currentLayer="exam"
-                inkConfig={inkConfig}
-                strokes={combinedStrokes}
-                shapeSnap={shapeSnap}
-                idleTouchAction="pan-x pan-y"
-                onInkHistoryPush={onInkHistoryPush}
-                onPencilToggleTool={() => {
-                  if (onPencilToggleAction) {
-                    onPencilToggleAction();
-                  } else {
-                    onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }))
-                  }
-                }}
-                style={{
-                  width: `${PAPER_BASE_W}px`,
-                  height: `${PAPER_BASE_H}px`,
-                  ...TEMPLATE_STYLE[template],
-                }}
-                className="relative h-full w-full bg-white dark:bg-stone-900"
-              >
-                {template === 'axes' && (
-                  <svg
-                    viewBox={`0 0 ${PAPER_BASE_W} ${PAPER_BASE_H}`}
-                    className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
-                  >
-                    <line x1={PAPER_BASE_W / 2} y1={24} x2={PAPER_BASE_W / 2} y2={PAPER_BASE_H - 24} stroke="#64748b" strokeWidth="1.5" />
-                    <line x1={32} y1={PAPER_BASE_H / 2} x2={PAPER_BASE_W - 32} y2={PAPER_BASE_H / 2} stroke="#64748b" strokeWidth="1.5" />
-                    <polygon points={`${PAPER_BASE_W / 2},16 ${PAPER_BASE_W / 2 - 5},28 ${PAPER_BASE_W / 2 + 5},28`} fill="#64748b" />
-                    <polygon points={`${PAPER_BASE_W - 22},${PAPER_BASE_H / 2} ${PAPER_BASE_W - 34},${PAPER_BASE_H / 2 - 5} ${PAPER_BASE_W - 34},${PAPER_BASE_H / 2 + 5}`} fill="#64748b" />
-                  </svg>
-                )}
-                <div className="pointer-events-none flex items-center justify-between px-4 py-2.5 text-[11px] text-stone-400 select-none">
-                  <span>
-                    {pencilOnly
-                      ? '仅 Apple Pencil 可书写 · 单指拖拽平移画布 · 双指捏合缩放 · 右侧「+ 加纸」可无限续页'
-                      : '当前允许手指/鼠标书写（工具栏可切回「仅笔书写」防误触）'}
-                  </span>
-                  <span className="font-mono">
-                    第 {activePage}/{totalPages} 页 · {Math.round(zoom * 100)}%
-                  </span>
-                </div>
-              </InkAnchorOverlay>
+              <div data-testid="scratchpad-paper" className="h-full w-full">
+                <InkAnchorOverlay
+                  paperId={paperId}
+                  sectionId={sectionId}
+                  anchorId={currentAnchorId}
+                  round={round}
+                  currentLayer="exam"
+                  inkConfig={inkConfig}
+                  strokes={combinedStrokes}
+                  shapeSnap={shapeSnap}
+                  idleTouchAction="pan-x pan-y"
+                  onInkHistoryPush={onInkHistoryPush}
+                  onPencilToggleTool={() => {
+                    if (onPencilToggleAction) {
+                      onPencilToggleAction();
+                    } else {
+                      onChangeInkConfig((c) => ({ ...c, tool: c.tool === 'eraser' ? 'pen' : 'eraser' }));
+                    }
+                  }}
+                  style={{
+                    width: `${paperSize.width}px`,
+                    height: `${paperSize.height}px`,
+                    ...TEMPLATE_STYLE[template],
+                  }}
+                  className={`relative h-full w-full bg-[#fffdf9] dark:bg-[#1b1a18] ${
+                    zoom < 1 ? 'border border-[var(--border-subtle)]' : ''
+                  }`}
+                >
+                  {template === 'axes' && (
+                    <svg
+                      viewBox={`0 0 ${paperSize.width} ${paperSize.height}`}
+                      className="pointer-events-none absolute inset-0 h-full w-full opacity-55"
+                    >
+                      <line
+                        x1={paperSize.width / 2}
+                        y1={24}
+                        x2={paperSize.width / 2}
+                        y2={paperSize.height - 24}
+                        stroke="#64748b"
+                        strokeWidth="1.5"
+                      />
+                      <line
+                        x1={32}
+                        y1={paperSize.height / 2}
+                        x2={paperSize.width - 32}
+                        y2={paperSize.height / 2}
+                        stroke="#64748b"
+                        strokeWidth="1.5"
+                      />
+                      <polygon
+                        points={`${paperSize.width / 2},16 ${paperSize.width / 2 - 5},28 ${paperSize.width / 2 + 5},28`}
+                        fill="#64748b"
+                      />
+                      <polygon
+                        points={`${paperSize.width - 22},${paperSize.height / 2} ${paperSize.width - 34},${
+                          paperSize.height / 2 - 5
+                        } ${paperSize.width - 34},${paperSize.height / 2 + 5}`}
+                        fill="#64748b"
+                      />
+                    </svg>
+                  )}
+
+                  {pageStrokes.length === 0 && (
+                    <div
+                      data-testid="scratchpad-empty-hint"
+                      className="pointer-events-none flex items-center justify-between px-4 py-2 text-[11px] text-stone-400/80 select-none"
+                    >
+                      <span>
+                        {pencilOnly
+                          ? '仅 Apple Pencil 可书写（点击上方工具栏可切「笔+手」用鼠标/手指书写）· 右侧「+ 加纸」无限续页'
+                          : '支持鼠标 / 手指 / Apple Pencil 直接演算 · 套索工具可圈选拖动笔迹'}
+                      </span>
+                      <span className="num-tabular font-mono">
+                        第 {activePage}/{totalPages} 页 · {Math.round(zoom * 100)}%
+                      </span>
+                    </div>
+                  )}
+                </InkAnchorOverlay>
+              </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Draggable Bottom Height Resize Handle */}
+      {!fullscreen && (
+        <div
+          data-testid="scratchpad-resize-handle"
+          role="separator"
+          aria-orientation="horizontal"
+          title="上下拖拽调整草稿纸高度"
+          onPointerDown={(e) => {
+            e.preventDefault();
+            resizeDragRef.current = { startY: e.clientY, startH: viewportHeight };
+            setResizingHeight(true);
+          }}
+          className="group mt-1 flex h-3.5 w-full cursor-row-resize touch-none items-center justify-center rounded-b-lg hover:bg-indigo-500/8"
+        >
+          <span
+            className={`h-1 w-12 rounded-full transition-colors ${
+              resizingHeight ? 'bg-indigo-500' : 'bg-[var(--border-subtle)] group-hover:bg-indigo-400'
+            }`}
+          />
+        </div>
+      )}
     </div>
   );
 };

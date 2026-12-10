@@ -8,12 +8,19 @@ import {
   UI_THEME_LIST,
 } from '../src/config/uiThemes.ts';
 import {
+  clampScratchpadHeight,
   clampScratchpadZoom,
   computePinchAnchorScroll,
+  computeResponsivePaperSize,
   detectMaxScratchpadPage,
   findScribbleErasedStrokeIds,
   getScratchpadAnchorId,
   isStrokeVisibleInConfig,
+  PAPER_BASE_H,
+  PAPER_BASE_W,
+  SCRATCHPAD_DEFAULT_HEIGHT,
+  SCRATCHPAD_MAX_HEIGHT,
+  SCRATCHPAD_MIN_HEIGHT,
   snapStrokeToGeometricShape,
   stepScratchpadZoom,
 } from '../src/services/scratchpadHelpers.ts';
@@ -862,6 +869,21 @@ test('scratchpadHelpers handles zoom bounds, multi-page anchors, and focal pinch
   });
   // Unscaled point (250, 200) at 2x is (500, 400); minus focal (200, 160) => (300, 240)
   assert.deepEqual(anchored, { scrollLeft: 300, scrollTop: 240 });
+
+  // Responsive proportional paper sizing preserves canonical aspect ratio across narrow, standard & widescreen
+  const baseRatio = PAPER_BASE_H / PAPER_BASE_W;
+  for (const vpW of [500, 1240, 1880]) {
+    const sz = computeResponsivePaperSize(vpW);
+    assert.ok(sz.width >= Math.max(640, vpW));
+    assert.ok(Math.abs(sz.height - Math.round(sz.width * baseRatio)) <= 1);
+  }
+  assert.deepEqual(computeResponsivePaperSize(Number.NaN), { width: PAPER_BASE_W, height: PAPER_BASE_H });
+
+  // Draggable viewport height bounds
+  assert.equal(clampScratchpadHeight(120), SCRATCHPAD_MIN_HEIGHT);
+  assert.equal(clampScratchpadHeight(1400), SCRATCHPAD_MAX_HEIGHT);
+  assert.equal(clampScratchpadHeight(Number.NaN), SCRATCHPAD_DEFAULT_HEIGHT);
+  assert.equal(clampScratchpadHeight(612.4), 612);
 });
 
 test('parseSimpleMermaidGraph parses subgraphs & labeled edges and notes renderer avoids solid black boxes', () => {

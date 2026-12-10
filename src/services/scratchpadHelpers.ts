@@ -5,7 +5,54 @@ export const SCRATCHPAD_MAX_ZOOM = 3.0;
 export const SCRATCHPAD_ZOOM_STEP = 0.25;
 export const PAPER_BASE_W = 1100;
 export const PAPER_BASE_H = 760;
+export const SCRATCHPAD_DEFAULT_HEIGHT = 460;
+export const SCRATCHPAD_MIN_HEIGHT = 280;
+export const SCRATCHPAD_MAX_HEIGHT = 960;
+export const SCRATCHPAD_HEIGHT_STORAGE_KEY = 'engprep_scratchpad_height_v1';
 export const PENCIL_ONLY_STORAGE_KEY = 'engprep_pencil_only';
+
+/**
+ * Compute proportional paper pixel size from container width while preserving
+ * the canonical PAPER_BASE_H / PAPER_BASE_W aspect ratio for normalized [0..1] ink strokes.
+ */
+export function computeResponsivePaperSize(viewportWidth: number): { width: number; height: number } {
+  const safeW =
+    Number.isFinite(viewportWidth) && viewportWidth > 0
+      ? Math.max(640, Math.floor(viewportWidth))
+      : PAPER_BASE_W;
+  const safeH = Math.round(safeW * (PAPER_BASE_H / PAPER_BASE_W));
+  return { width: safeW, height: safeH };
+}
+
+export function clampScratchpadHeight(height: number): number {
+  if (!Number.isFinite(height)) return SCRATCHPAD_DEFAULT_HEIGHT;
+  return Math.round(
+    Math.min(SCRATCHPAD_MAX_HEIGHT, Math.max(SCRATCHPAD_MIN_HEIGHT, height))
+  );
+}
+
+export function loadScratchpadHeight(): number {
+  try {
+    const raw = localStorage.getItem(SCRATCHPAD_HEIGHT_STORAGE_KEY);
+    if (raw) {
+      const parsed = Number(raw);
+      if (Number.isFinite(parsed) && parsed > 0) {
+        return clampScratchpadHeight(parsed);
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return SCRATCHPAD_DEFAULT_HEIGHT;
+}
+
+export function saveScratchpadHeight(height: number): void {
+  try {
+    localStorage.setItem(SCRATCHPAD_HEIGHT_STORAGE_KEY, String(clampScratchpadHeight(height)));
+  } catch {
+    // ignore
+  }
+}
 
 export function clampScratchpadZoom(zoom: number): number {
   if (!Number.isFinite(zoom)) return 1;

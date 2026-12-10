@@ -201,7 +201,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
   const [inkConfig, setInkConfig] = useState<ActiveInkConfig>(() => ({
     enabled: true,
     tool: 'pen',
-    color: '#1d4ed8',
+    color: '#2563eb',
     size: 2.8,
     thinning: 0.45,
     allowTouchOrMouseDraw: !loadPencilOnlyPreference(),
@@ -210,6 +210,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     showReviewLayer: true,
   }));
   const [inkUndoStack, setInkUndoStack] = useState<InkHistoryAction[]>([]);
+  const [inkRedoStack, setInkRedoStack] = useState<InkHistoryAction[]>([]);
 
   const showToast = (msg: string) => {
     setToast(msg);
@@ -478,6 +479,8 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     setDrawerOverrideLink(null);
     setUserStuckDraft(currentQ?.userStuck || '');
     setSelectedErrorTags(currentQ?.errorTags || []);
+    setInkUndoStack([]);
+    setInkRedoStack([]);
   }, [currentQ?.rel]);
 
   const stopAiStream = () => {
@@ -674,12 +677,14 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
 
   const pushInkHistory = useCallback((action: InkHistoryAction) => {
     setInkUndoStack((prev) => [...prev.slice(-29), action]);
+    setInkRedoStack([]);
   }, []);
 
   const handleUndoInk = useCallback(async () => {
     const last = inkUndoStack[inkUndoStack.length - 1];
     if (!last) return;
     setInkUndoStack((prev) => prev.slice(0, -1));
+    setInkRedoStack((prev) => [...prev.slice(-29), last]);
     if (last.kind === 'add') {
       await db.inkStrokes.bulkDelete(last.strokes.map((s) => s.id));
     } else if (last.kind === 'delete') {
@@ -688,6 +693,20 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
       await db.inkStrokes.bulkPut(last.before);
     }
   }, [inkUndoStack]);
+
+  const handleRedoInk = useCallback(async () => {
+    const next = inkRedoStack[inkRedoStack.length - 1];
+    if (!next) return;
+    setInkRedoStack((prev) => prev.slice(0, -1));
+    setInkUndoStack((prev) => [...prev.slice(-29), next]);
+    if (next.kind === 'add') {
+      await db.inkStrokes.bulkPut(next.strokes);
+    } else if (next.kind === 'delete') {
+      await db.inkStrokes.bulkDelete(next.strokes.map((s) => s.id));
+    } else if (next.kind === 'update') {
+      await db.inkStrokes.bulkPut(next.after);
+    }
+  }, [inkRedoStack]);
 
   const handleClearPageStrokes = useCallback(
     async (_anchorId: string, pageStrokes: InkStroke[]) => {
@@ -795,7 +814,7 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
 
   const keyActionRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyActionRef.current = (e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || zoomImg) return;
+    if (zoomImg) return;
     const target = e.target as HTMLElement | null;
     if (
       target &&
@@ -806,6 +825,26 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
     ) {
       return;
     }
+    if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k === 'z' && e.shiftKey) {
+        e.preventDefault();
+        void handleRedoInk();
+        return;
+      }
+      if (k === 'y') {
+        e.preventDefault();
+        void handleRedoInk();
+        return;
+      }
+      if (k === 'z') {
+        e.preventDefault();
+        void handleUndoInk();
+        return;
+      }
+      return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (!currentQ) return;
     const hotkeys = loadCustomHotkeys();
     const isMock = practiceStyle === 'mock' && mockStarted;
@@ -1670,6 +1709,10 @@ export const QuestionBankWorkspace: React.FC<QuestionBankWorkspaceProps> = ({
                   onTogglePrevInk={() => setShowPrevInk((v) => !v)}
                   onInkHistoryPush={pushInkHistory}
                   onClearPageStrokes={handleClearPageStrokes}
+                  canUndo={inkUndoStack.length > 0}
+                  canRedo={inkRedoStack.length > 0}
+                  onUndo={() => void handleUndoInk()}
+                  onRedo={() => void handleRedoInk()}
                   onDiagnoseScratchpad={(png) => void handleDiagnoseScratchpad(png)}
                   diagnosing={aiDiagnoseBusy}
                   externalAddPageSignal={externalAddPageSignal}
